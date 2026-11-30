@@ -189,7 +189,18 @@ namespace CluckWars.Balance
         public float LootHuntOverlapSeconds;
         /// <summary>Peck casts this seat started, landed or cut (BL-228: how much of a match a kit spends foraging).</summary>
         public int PeckCasts;
+        /// <summary>
+        /// Casts of this seat's non-Peck slots (the game's <c>AbilityResolved</c> count minus its Peck casts, which are <see cref="PeckCasts"/>:
+        /// in the game the Peck goes through <c>AbilityController.TryActivate</c> too, so <c>Casts + PeckCasts</c> is what a round's tally holds).
+        /// </summary>
         public int Casts;
+        /// <summary>
+        /// Casts of <see cref="Casts"/> that reached a rival, by the game's rule (<c>AbilityResolved(connected: hitCount &gt; 0)</c>): a rival in the
+        /// ability's reach and not behind a base wall counts even when its shell or immunity then refuses the effect, as the game's
+        /// <c>GatherTargets</c> still gathers it. Families that never report hits (<c>AbilityBaseSO.ReportsCastHits</c> false: self-buffs, auras, placed
+        /// zones) and the Death Mark count 0; the Peck is not in <see cref="Casts"/> and never connects. A cast counts once however many rivals it reaches.
+        /// </summary>
+        public int Connected;
         public int Steals;
         /// <summary>Hits of this seat's Stun, Shove or Slow that took food (the Bully's hit-steal).</summary>
         public int HitTakes;
