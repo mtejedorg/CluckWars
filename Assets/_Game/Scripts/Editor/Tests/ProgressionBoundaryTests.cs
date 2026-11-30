@@ -67,6 +67,8 @@ namespace CluckWars.Tests
         /// <c>RampStepView</c>, <c>GoalView</c> and <c>DailyTaskView</c> live inside it, so
         /// <c>RampController</c>, <c>RampStepSO</c>, <c>GoalTemplateSO</c>, <c>GoalRotation</c>,
         /// <c>DailyTask</c>, <c>UnlocksFold</c> and <c>IAbilityCategoryIndex</c> stay off the surface.
+        /// Batch C added exactly one: <see cref="PublicNameplateRules"/>, the receiver's rule for which name of another
+        /// player's nameplate may be shown (D5b). <c>NameGenerator</c> itself stays off the surface.
         /// </remarks>
         private static readonly string[] UiSurface = ContractSurface.Concat(new[]
         {
@@ -78,6 +80,7 @@ namespace CluckWars.Tests
             nameof(ProgressionFault),
             nameof(ProgressionFaultKind),
             nameof(ProgressionUnlocks),
+            nameof(PublicNameplateRules),
         }).ToArray();
 
         [Test]

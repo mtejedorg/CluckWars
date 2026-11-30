@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using CluckWars.Gameplay;
 using CluckWars.Localization;
+using CluckWars.Progression;
 
 namespace CluckWars.UI
 {
@@ -19,6 +20,11 @@ namespace CluckWars.UI
     /// <see cref="SoloBotClasses"/>[i], the same order the Coop seats them), and only a remote
     /// human, who has no other identity yet, is "P{corner + 1}", the number the in-match lobby
     /// grid and the HUD use for them.
+    /// <para>
+    /// <b>Public nameplate (D5b).</b> A remote human who sent a generated name is called by it instead of "P{n}", with
+    /// their title under it; see <see cref="PlateLabel"/> and <see cref="PlateTitle"/>. Both take raw peer input and show
+    /// only what this build can recognise itself, so nothing a peer sends is displayed as free text.
+    /// </para>
     /// </remarks>
     public static class MatchStandings
     {
@@ -42,11 +48,17 @@ namespace CluckWars.UI
             public readonly ChickenClass Class;
             /// <summary>False when no live chicken stands on this corner's base (left the match).</summary>
             public readonly bool HasChicken;
+            /// <summary>The raw name off the chicken's plate; null or empty when it has none. Untrusted: <see cref="PlateLabel"/> validates it.</summary>
+            public readonly string PlateName;
+            /// <summary>The raw title key off the chicken's plate; null or empty when it has none. Untrusted: <see cref="PlateTitle"/> validates it.</summary>
+            public readonly string PlateTitleKey;
 
-            public Entry(int corner, float total, int kills, bool isLocal, bool isBot, ChickenClass cls, bool hasChicken = true)
+            public Entry(int corner, float total, int kills, bool isLocal, bool isBot, ChickenClass cls, bool hasChicken = true,
+                string plateName = null, string plateTitleKey = null)
             {
                 Corner = corner; Total = total; Kills = kills;
                 IsLocal = isLocal; IsBot = isBot; Class = cls; HasChicken = hasChicken;
+                PlateName = plateName; PlateTitleKey = plateTitleKey;
             }
         }
 
@@ -76,7 +88,37 @@ namespace CluckWars.UI
             return UiText.Format(UiKeys.LobbyPlayerTag, ("n", corner + 1));
         }
 
-        public static string DisplayName(in Entry e) => DisplayName(e.IsLocal, e.IsBot, e.Class, e.Corner);
+        /// <summary>
+        /// <see cref="DisplayName(bool, bool, ChickenClass, int)"/>, except that a remote human whose plate carries a name
+        /// this build recognises (<see cref="PublicNameplateRules.IsShowableName"/>) is called by it. The local player stays
+        /// "You" and a bot keeps its bot name whatever its plate says; any other plate (empty, old, tampered, unknown
+        /// word) falls back to "P{n}".
+        /// </summary>
+        public static string PlateLabel(bool isLocal, bool isBot, ChickenClass cls, int corner, string plateName) =>
+            !isLocal && !isBot && PublicNameplateRules.IsShowableName(plateName)
+                ? plateName
+                : DisplayName(isLocal, isBot, cls, corner);
+
+        public static string DisplayName(in Entry e) => PlateLabel(e.IsLocal, e.IsBot, e.Class, e.Corner, e.PlateName);
+
+        /// <summary>
+        /// The title line under a name: the title of the record <paramref name="titleKey"/> names, resolved against
+        /// <paramref name="records"/> (this player's own records, every record the build defines), or null for none.
+        /// Null for a bot, an empty key, a key that is not one of the records or names a record that grants no title, and
+        /// when <paramref name="records"/> is null (progression not ready). The text comes from this build's own wording
+        /// (<see cref="ProgressionText"/>), never from the key's sender.
+        /// </summary>
+        public static string PlateTitle(bool isBot, string titleKey, IReadOnlyList<ProgressionIdentity.RecordView> records)
+        {
+            if (isBot || string.IsNullOrEmpty(titleKey) || records == null) return null;
+            for (int i = 0; i < records.Count; i++)
+            {
+                var record = records[i];
+                if (!string.Equals(record.Key, titleKey, System.StringComparison.Ordinal)) continue;
+                return string.IsNullOrEmpty(record.Title) ? null : ProgressionText.RecordTitle(record.Key, record.Title);
+            }
+            return null;
+        }
 
         /// <summary>Player-facing class name from the wording dictionary (class.*.short).</summary>
         public static string ClassName(ChickenClass cls) => UiText.Get(ChickenClasses.Of(cls).ShortNameKey);
@@ -103,7 +145,18 @@ namespace CluckWars.UI
             if (SharesTop(ranked, idx, out bool koDecided) && !koDecided) return UiText.Get(UiKeys.PostmatchTiedTop);
             var winner = ranked[idx];
             if (winner.IsLocal) return UiText.Get(UiKeys.PostmatchYouWin);
-            return UiText.Format(UiKeys.PostmatchWins, ("name", DisplayName(winner).ToUpperInvariant()));
+            return UiText.Format(UiKeys.PostmatchWins, ("name", BannerName(winner).ToUpperInvariant()));
+        }
+
+        /// <summary>
+        /// The winner's name for the ribbon only: the plate name without its "#dddd" discriminator, so a long generated
+        /// name fits the ribbon. The podium and the rows keep the full name.
+        /// </summary>
+        public static string BannerName(Entry e)
+        {
+            string name = DisplayName(e);
+            int hash = name.IndexOf('#');
+            return hash > 0 ? name.Substring(0, hash) : name;
         }
 
         /// <summary>Index of the entry on <paramref name="corner"/>, or -1 (also for corner &lt; 0).</summary>

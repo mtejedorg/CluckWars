@@ -50,6 +50,8 @@ namespace CluckWars.Progression
             "Talon", "Thresher", "Trough", "Windmill", "Wing",
         };
 
+        private static readonly HashSet<string> NounSet = new HashSet<string>(Nouns, StringComparer.Ordinal);
+
         /// <summary>How many distinct word pairs exist, for the tests and for diagnostics.</summary>
         public static int Combinations => Adjectives.Count * Nouns.Count;
 
@@ -73,6 +75,32 @@ namespace CluckWars.Progression
             // the loop being trusted.
             if (Equal(name, current)) name = NudgeDiscriminator(name);
             return name;
+        }
+
+        /// <summary>
+        /// True when <paramref name="name"/> is exactly a name this generator can make: one of the <see cref="Adjectives"/>,
+        /// one of the <see cref="Nouns"/>, <c>#</c> and <see cref="DiscriminatorDigits"/> ASCII digits, and nothing else.
+        /// A name received from another player is shown only when this holds (<see cref="PublicNameplateRules"/>), so a
+        /// peer cannot put any other text on this screen.
+        /// </summary>
+        public static bool IsGenerated(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.Length > ProfileEvent.MaxNameLength) return false;
+
+            int hash = name.IndexOf('#');
+            if (hash <= 0 || name.Length - hash - 1 != DiscriminatorDigits) return false;
+            for (int i = hash + 1; i < name.Length; i++)
+            {
+                if (name[i] < '0' || name[i] > '9') return false;
+            }
+
+            for (int a = 0; a < Adjectives.Count; a++)
+            {
+                string adjective = Adjectives[a];
+                if (!name.StartsWith(adjective, StringComparison.Ordinal) || adjective.Length >= hash) continue;
+                if (NounSet.Contains(name.Substring(adjective.Length, hash - adjective.Length))) return true;
+            }
+            return false;
         }
 
         private static string Draw(System.Random random) =>

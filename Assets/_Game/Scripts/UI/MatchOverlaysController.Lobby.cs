@@ -52,6 +52,18 @@ namespace CluckWars.UI
             LeaveSession(changeBird: true, "CHANGE BIRD");
         }
 
+        // The waiting room's title line under each seat's name (D5b). Kept here, not on SeatView, so the title belongs to
+        // this overlay's file; built in BuildSeats, one per corner.
+        private readonly Label[] _seatTitles = new Label[4];
+
+        /// <summary>
+        /// A player's title line (a rival's, and the local player's own): the title of the record <paramref name="titleKey"/> names, resolved against this player's own
+        /// records, or null (nothing shown) when progression is not ready, the key is empty or unknown, or it is a bot's.
+        /// Shared by the waiting room and the results screen.
+        /// </summary>
+        private string PlateTitleFor(bool isBot, string titleKey) =>
+            MatchStandings.PlateTitle(isBot, titleKey, _progression != null && _progression.IsReady ? _progression.Identity.Records : null);
+
         private void RefreshLobby(GameManager gm, bool poll)
         {
             bool show = gm != null && gm.State == MatchState.WaitingForPlayers;
@@ -154,6 +166,12 @@ namespace CluckWars.UI
                 v.NameRow.Add(v.Name); v.NameRow.Add(v.Pn); v.NameRow.Add(v.Tag);
                 v.Plate.Add(v.NameRow);
 
+                var title = new Label { pickingMode = PickingMode.Ignore };
+                title.AddToClassList("cw-seat__title");
+                title.style.display = DisplayStyle.None;   // shown only when the seat's player wears a title
+                v.Plate.Add(title);
+                _seatTitles[corner] = title;
+
                 v.ClassLine = new Label();
                 v.ClassLine.AddToClassList("cw-seat__class");
                 v.Plate.Add(v.ClassLine);
@@ -228,10 +246,23 @@ namespace CluckWars.UI
                 UiElements.SetShown(v.Hexes, filled);
                 UiElements.SetShown(v.State, filled);
                 UiElements.SetShown(v.Waiting, !filled);
-                if (!filled) continue;
+                if (!filled)
+                {
+                    UiElements.SetShown(_seatTitles[corner], false);
+                    continue;
+                }
 
                 var cls = chicken.Class;
-                v.Name.text = MatchStandings.DisplayName(corner == localCorner, chicken.IsBot, cls, corner);
+                // The owner's public plate (D5b): a recognised generated name replaces "P{n}" for a remote human and the
+                // title goes under it. Raw peer input; MatchStandings validates both before they are shown.
+                chicken.TryReadPlate(out string plateName, out string plateTitleKey);
+                v.Name.text = MatchStandings.PlateLabel(corner == localCorner, chicken.IsBot, cls, corner, plateName);
+                string plateTitle = PlateTitleFor(chicken.IsBot, plateTitleKey);
+                if (_seatTitles[corner] != null)
+                {
+                    _seatTitles[corner].text = plateTitle ?? string.Empty;
+                    UiElements.SetShown(_seatTitles[corner], plateTitle != null);
+                }
                 bool host = WaitingRoomRules.ShowHostTag(solo, master != PlayerRef.None && chicken.Object.InputAuthority == master, chicken.IsBot);
                 v.Tag.text = host ? UiText.Get(UiKeys.TagHost) : chicken.IsBot ? UiText.Get(UiKeys.TagCpu) : string.Empty;
                 UiElements.SetShown(v.Tag, host || chicken.IsBot);

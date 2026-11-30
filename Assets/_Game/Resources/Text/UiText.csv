@@ -321,6 +321,7 @@ profile.mastery.label,{class} {level}
 progression.grain.balance,{n} GRAIN
 progression.results.grain,+{n} Grain
 progression.results.bonus,+{n} bonus
+progression.results.grainBonus,"+{n} Grain, +{bonus} bonus"
 progression.daily.play_a_round.name,Play a Round
 progression.daily.play_a_round.desc,"Finish one round, win or lose."
 progression.daily.bank_5.name,Bank {n}

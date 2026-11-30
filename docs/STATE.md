@@ -11,6 +11,17 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## Progression on fixed kits, batch C (2026-11-30, branch `feature/progression`, not compiled, not run, not committed; layout unseen)
+
+Spec: `docs/superpowers/plans/2026-11-30-progression-fixed-kits.md` section 5 and "Batch C". Written without Unity: nothing compiled, no test ran, no screenshot.
+- **Nameplate on the network (D5b).** `ChickenController` is `partial`; `Gameplay/ChickenController.Plate.cs` holds `[Networked] NetworkString<_32> PlateName` and `PlateTitleKey` (private setters), written only by `StampPlate` from `MatchBootstrapper.HandlePlayerJoined`'s `onBeforeSpawned` on the owner's own chicken. Bots are never stamped. No RPC. `NetworkProtocol.Version` is 4 (fingerprint `d9b4874d`, computed by replaying the test's scan, not by Unity).
+- **Data path.** `UI/PublicPlateBridge.cs` (NonLazy in `ProjectInstaller`) follows `OnIdentityChanged` and writes `ISessionSelectionService.PublicPlateName` / `PublicPlateTitleKey`; empty while progression is not ready. It publishes a name only if `PublicNameplateRules.IsShowableName` holds.
+- **Receiver rule.** `NameGenerator.IsGenerated` + `Progression/PublicNameplateRules.cs`; `MatchStandings.PlateLabel` (local "You", bot keeps its name, human with a recognised generated name shows it, else "P{n}") and `MatchStandings.PlateTitle` (the key must be one of the receiver's own records that grants a title, wording from `ProgressionText`). The waiting-room seat, the podium plate and the standings row show name and a title line.
+- **Results panel (BL-240, D5b).** The panel fills `RoundAnnouncer.EndSettleSeconds` after the edge it sees, the moment the journal snapshot is taken; until then the overlay carries `cw-me--settling` (podium, rows and banner texts hidden). The Grain line uses `progression.results.grain` and appends `progression.results.bonus` when `RoundAward.BonusGrain > 0` ("+37 Grain, +15 bonus").
+- **Outstanding Maestro steps.** Run the EditMode suite; run the section 5.4 two-client check (`proto=p4` in F1 on both) and the BL-240 four-client check; look at the seat title line, the podium plate and a standings row with a title at phone and PC size (the title lines add a row of height; not seen). No prefab or scene edit is needed. `UiTextTests` still scans only `MatchOverlaysController.cs` for text literals, not its partials.
+
+---
+
 ## Progression on fixed kits, batch B (2026-11-30, branch `feature/progression`, not compiled, not run, not committed; layout unseen)
 
 Spec: `docs/superpowers/plans/2026-11-30-progression-fixed-kits.md` sections 3.3, 4, "Batch B". The Unity bridge was down, so no test ran and no screenshot was taken.

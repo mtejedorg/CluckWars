@@ -211,6 +211,11 @@ namespace CluckWars.Installers
                 .AsSingle()
                 .NonLazy();
 
+            // The public nameplate (D5b): follows the identity and hands the generated name and the title key to the
+            // session selection, where MatchBootstrapper stamps them onto the local chicken at spawn. NonLazy so it
+            // is listening before the journal loads; Gameplay never reads progression itself (ARCH-PRG-01).
+            Container.BindInterfacesTo<PublicPlateBridge>().AsSingle().NonLazy();
+
             // The presentation half of composing a chicken (tint, model root, head lift, foot rings, cached plate /
             // indicator / badges). Gameplay sees only the interface; stateless, so one instance for every chicken.
             Container.Bind<IChickenModelPresenter>().FromInstance(new ChickenModelPresenter()).AsSingle();

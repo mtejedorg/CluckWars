@@ -111,7 +111,7 @@ namespace CluckWars.Gameplay
     /// </remarks>
     [RequireComponent(typeof(NetworkObject))]
     [RequireComponent(typeof(CharacterController))]
-    public sealed class ChickenController : NetworkBehaviour, IAfterTick
+    public sealed partial class ChickenController : NetworkBehaviour, IAfterTick
     {
         private const string Source = "Chicken";
 

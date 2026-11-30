@@ -1154,6 +1154,24 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void TheLineText_AddsTheBonusPart_OnlyForAPositiveBonus()
+        {
+            var previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("es-ES");
+                Assert.AreEqual("+37 Grain, +15 bonus", MatchOverlaysController.GrainLineText(37, 15));
+                Assert.AreEqual("+1234 Grain, +1500 bonus", MatchOverlaysController.GrainLineText(1234, 1500), "No thousands separator.");
+                Assert.AreEqual("+37 Grain", MatchOverlaysController.GrainLineText(37, 0));
+                Assert.AreEqual("+37 Grain", MatchOverlaysController.GrainLineText(37, -5), "A negative bonus shows no bonus part.");
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previous;
+            }
+        }
+
+        [Test]
         public void MatchOverlaysUxml_HasTheGrainLine_BetweenTheRowsAndTheActions_HiddenByDefault()
         {
             string uxml = File.ReadAllText(TestAssets.MatchOverlaysUxmlPath);

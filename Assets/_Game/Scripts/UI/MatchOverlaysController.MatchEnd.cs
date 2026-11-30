@@ -54,7 +54,7 @@ namespace CluckWars.UI
             bool show = ShowsGrainLine(panelShown, _progression, _staleGrainRoundId, out var award);
             if (show && award.RoundId != _meGrainRoundId)
             {
-                _meGrain.text = GrainLineText(award.Grain);
+                _meGrain.text = GrainLineText(award.Grain, award.BonusGrain);
                 _meGrainRoundId = award.RoundId; // built once per award, not per frame
             }
             UiElements.SetShown(_meGrain, show);
@@ -89,9 +89,30 @@ namespace CluckWars.UI
             return true;
         }
 
-        /// <summary>"+37 Grain". Invariant digits, no separators, no icon (LilitaOne has ~225 glyphs).</summary>
-        public static string GrainLineText(int grain) =>
-            "+" + grain.ToString(CultureInfo.InvariantCulture) + " Grain";
+        /// <summary>
+        /// "+37 Grain", and "+37 Grain, +15 bonus" when the round also completed a weekly goal or the daily task
+        /// (<paramref name="bonusGrain"/> above 0). Both parts come from the dictionary; invariant digits, no
+        /// separators, no icon (LilitaOne has ~225 glyphs).
+        /// </summary>
+        public static string GrainLineText(int grain, int bonusGrain = 0)
+        {
+            string grainText = grain.ToString(CultureInfo.InvariantCulture);
+            if (bonusGrain <= 0) return UiText.Format(UiKeys.ProgressionResultsGrain, ("n", grainText));
+            // One key for the whole line, so a language pack owns the separator and the order of the two parts.
+            return UiText.Format(UiKeys.ProgressionResultsGrainBonus,
+                ("n", grainText), ("bonus", bonusGrain.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        // The overlay carries this class from the Ended edge until the panel is filled (EndSettleSeconds later): the podium,
+        // the rows and the banner texts are hidden, so the previous round's text never shows and no half-settled total does.
+        private const string SettlingClass = "cw-me--settling";
+
+        // When this panel first saw Ended (unscaled time), or -1 while it is not up. The panel fills EndSettleSeconds
+        // after this, the same moment RoundAnnouncer takes the journal's snapshot, so panel and journal agree (BL-240).
+        private float _matchEndEdgeAt = -1f;
+
+        // The podium step's title line (D5b), one per step, created on first use under the step's name.
+        private readonly Label[] _podTitles = new Label[4];
 
         private void RefreshMatchEnd(GameManager gm)
         {
@@ -102,23 +123,30 @@ namespace CluckWars.UI
             {
                 if (_matchEndPopulated) DisposeStage();
                 _matchEndPopulated = false;
+                _matchEndEdgeAt = -1f;
                 _podiumBedStarted = false;
                 _celebration?.Stop();
                 return;
             }
 
-            // Scores freeze once the match ends, so build the podium + rows once on entry; only
+            // A base's total is another object than the GameManager: a deposit settle in flight can land a few frames
+            // after Ended (BL-240). The panel therefore waits RoundAnnouncer.EndSettleSeconds from the edge it sees, the
+            // very moment the journal takes its snapshot, and shows its ribbon only until then.
+            if (_matchEndEdgeAt < 0f) _matchEndEdgeAt = Time.unscaledTime;
+
+            // Scores freeze once the match ends, so build the podium + rows once, when they have settled; only
             // the action buttons track live state (authority can migrate with the host).
-            if (!_matchEndPopulated)
+            if (!_matchEndPopulated && Time.unscaledTime - _matchEndEdgeAt >= RoundAnnouncer.EndSettleSeconds)
             {
                 PopulateMatchEnd(gm);
                 _matchEndPopulated = true;
                 _podiumShownAt = Time.unscaledTime;
             }
+            _matchEndOverlay?.EnableInClassList(SettlingClass, !_matchEndPopulated);
 
             // The match loop fades out at the round's end (GameManager); the menu loop comes in under the podium
             // and stays through the solo PLAY AGAIN countdown (the match loop replaces it at GO).
-            if (!_leavingToLobby && MatchPresentationRules.StartsPodiumBed(true, _podiumBedStarted, Time.unscaledTime - _podiumShownAt))
+            if (_matchEndPopulated && !_leavingToLobby && MatchPresentationRules.StartsPodiumBed(true, _podiumBedStarted, Time.unscaledTime - _podiumShownAt))
             {
                 _podiumBedStarted = true;
                 _audio.StartMenuBed();
@@ -274,7 +302,7 @@ namespace CluckWars.UI
                 int idx = draw ? slot : slot < MatchStandings.PodiumRankBySlot.Length ? MatchStandings.PodiumRankBySlot[slot] : int.MaxValue;
                 bool filled = idx < order.Count;
                 v.Root.EnableInClassList("cw-me-pod--hidden", !filled);
-                if (!filled) { ShowPodChicken(slot, v, null, false); continue; }
+                if (!filled) { ShowPodChicken(slot, v, null, false); ShowPodTitle(slot, v, null); continue; }
 
                 var e = order[idx];
                 int place = draw ? 0 : places[idx];
@@ -289,11 +317,28 @@ namespace CluckWars.UI
                     v.Name.text = e.IsLocal && youChip != null ? youChip : MatchStandings.DisplayName(e);
                     v.Name.EnableInClassList(PlayerPalette.YouMarkClass, e.IsLocal);
                 }
+                ShowPodTitle(slot, v, PlateTitleFor(e.IsBot, e.PlateTitleKey));
                 if (v.Score != null) v.Score.text = MatchStandings.Score(e).ToString();
                 if (v.Place != null) v.Place.text = place > 0 ? place.ToString() : string.Empty;
                 ShowPodChicken(slot, v, e.HasChicken ? e.Class : (ChickenClass?)null, cheer: slot < _crownSlots.Length && _crownSlots[slot]);
             }
             ApplyPodiumScales();
+        }
+
+        /// <summary>The title line under a podium step's name (D5b); hidden when <paramref name="title"/> is null.</summary>
+        private void ShowPodTitle(int slot, PodView v, string title)
+        {
+            var label = _podTitles[slot];
+            if (label == null)
+            {
+                if (title == null || v.Plate == null || v.Name == null) return;
+                label = new Label { pickingMode = PickingMode.Ignore };
+                label.AddToClassList("cw-me-pod__title");
+                v.Plate.Insert(v.Plate.IndexOf(v.Name) + 1, label);
+                _podTitles[slot] = label;
+            }
+            label.text = title ?? string.Empty;
+            UiElements.SetShown(label, title != null);
         }
 
         /// <summary>
@@ -438,6 +483,13 @@ namespace CluckWars.UI
             name.AddToClassList("cw-me-rowname");
             name.EnableInClassList(PlayerPalette.YouMarkClass, e.IsLocal);
             mid.Add(name);
+            string plateTitle = PlateTitleFor(e.IsBot, e.PlateTitleKey);
+            if (plateTitle != null)
+            {
+                var title = new Label(plateTitle);
+                title.AddToClassList("cw-me-rowtitle");
+                mid.Add(title);
+            }
             if (e.HasChicken)
             {
                 var classRow = new VisualElement();
@@ -497,9 +549,11 @@ namespace CluckWars.UI
                 if (b == null) continue;
                 var c = ChickenForCorner(b.CornerIndex);
                 if (!MatchStandings.Listed(c != null, b.FoodTotal)) continue;
+                string plateName = string.Empty, plateTitleKey = string.Empty;
+                if (c != null) c.TryReadPlate(out plateName, out plateTitleKey);
                 list.Add(c != null
                     ? new MatchStandings.Entry(b.CornerIndex, b.FoodTotal, GetKillsForCorner(b.CornerIndex),
-                        c.HasInputAuthority, c.IsBot, c.Class)
+                        c.HasInputAuthority, c.IsBot, c.Class, plateName: plateName, plateTitleKey: plateTitleKey)
                     : new MatchStandings.Entry(b.CornerIndex, b.FoodTotal, 0, false, false, ChickenClass.Warrior, hasChicken: false));
             }
             return list;

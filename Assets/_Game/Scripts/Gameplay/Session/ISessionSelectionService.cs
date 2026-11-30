@@ -82,6 +82,19 @@ namespace CluckWars.Services
         /// </summary>
         System.Collections.Generic.IReadOnlyList<ChickenSubclass> DevBotSubclasses { get; set; }
 
+        /// <summary>
+        /// The public nameplate the local player's chicken spawns with (D5b): the generated display name, or empty for
+        /// none. Plain text written by <c>PublicPlateBridge</c> from the progression identity; <c>MatchBootstrapper</c>
+        /// stamps it onto the chicken in <c>onBeforeSpawned</c>. Gameplay never reads progression itself (ARCH-PRG-01).
+        /// </summary>
+        string PublicPlateName { get; set; }
+
+        /// <summary>
+        /// The key of the record whose title the local player wears, or empty for none. A key, never display text:
+        /// rivals resolve it against their own records.
+        /// </summary>
+        string PublicPlateTitleKey { get; set; }
+
         event Action<ChickenClass> OnSelectionChanged;
     }
 }

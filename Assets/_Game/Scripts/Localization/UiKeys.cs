@@ -445,6 +445,7 @@ namespace CluckWars.Localization
         [UiArgs("n")] public const string ProgressionGrainBalance = "progression.grain.balance";
         // ---- Progression text: Match end ----
         [UiArgs("n")] public const string ProgressionResultsGrain = "progression.results.grain";
+        [UiArgs("n", "bonus")] public const string ProgressionResultsGrainBonus = "progression.results.grainBonus";
         [UiArgs("n")] public const string ProgressionResultsBonus = "progression.results.bonus";
         // ---- Progression text: Daily task catalogue ----
         public const string ProgressionDailyPlayARoundName = "progression.daily.play_a_round.name";
