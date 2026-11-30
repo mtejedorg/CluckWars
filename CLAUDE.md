@@ -222,7 +222,7 @@ Full diagnostic playbook: `docs/TESTING.md`.
 
 ## Latest tag
 
-`v0.1+26458919` and `v0.1+26458925` — the v0.1 alpha playtest builds, cut from the branch that is now `develop` (package `com.wugnar.games.wars.cluck`). Tags are `v<semver>+<build number>`; `git describe --tags --abbrev=0` gives the newest. `simplify-abilities` was merged into `balance` and deleted on 2026-11-14. See `docs/STATE.md` and `docs/RELEASE_NOTES_v0.1.md`.
+`v0.1+26458919` and `v0.1+26458925` — the v0.1 alpha playtest builds, cut from the branch that is now `develop` (package `com.wugnar.games.wars.cluck`). Tags are `v<semver>+<build number>` for a release (made by `tools/build/release.ps1` at the merge to `main`) and `v<semver>-rc+<build number>` for a release candidate on `develop` (made by `build.ps1` after a clean production build); `git describe --tags --abbrev=0` gives the newest. Candidate `v0.1-rc+26476131` (2026-11-27, Thief mark v2 and flatter speeds) is waiting for the human test. `simplify-abilities` was merged into `balance` and deleted on 2026-11-14. See `docs/STATE.md` and `docs/RELEASE_NOTES_v0.1.md`.
 
 ---
 

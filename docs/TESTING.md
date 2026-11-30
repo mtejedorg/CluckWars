@@ -51,8 +51,15 @@ commit's number (the build info's `+dirty` tells them apart). The same number is
   at or above the number, the build uses that code + 1 and warns;
 - the `buildNumber` in the in-game build info: the `[Build] BuildInfo: build=...` log line and
   `build=` in the `Session` line (`unknown` for builds from before it existed, `editor` in the Editor);
-- the git **tag**, `v<semver>+<build number>`, e.g. `v0.5.0-alpha+26457265`. The run's last log line
-  is `[Build] Build number 26457265 - tag this commit as v0.5.0-alpha+26457265`; copy the tag from it.
+- the git **tag**, in two stages (Maestro, 2026-11-30). A production build on `develop` makes a **release
+  candidate** tag, `v<semver>-rc+<build number>` (e.g. `v0.1-rc+26476131`): `tools\build\build.ps1` creates it on
+  `PASS`, locally, only when the tree had no uncommitted tracked changes when the build started and HEAD did not move
+  (never for `TestSession`); push it with `git push origin "<tag>"`. The **release** tag, `v<semver>+<build number>`,
+  is made at the merge to `main`, once Maestro has approved the candidate: on `main`, run
+  `tools\build\release.ps1 -Candidate "v0.1-rc+26476131"`. It refuses unless the branch is `main`, the candidate
+  exists and `main`'s files are identical to it. The agent that runs the merge Maestro asked for runs it; nobody
+  tags a release without that ask. The Unity log line `tag this commit as v<semver>+<build>` is the plain name;
+  the script adds `-rc`.
 
 ### Play Store internal testing (builds arrive as Play updates)
 
