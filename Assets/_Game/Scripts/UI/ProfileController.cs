@@ -251,7 +251,7 @@ namespace CluckWars.UI
             foreach (var banner in identity.Banners)
             {
                 string key = banner.Key;
-                _bannerChoices.Add(Pick(banner.DisplayName.ToUpperInvariant(), banner.Owned,
+                _bannerChoices.Add(Pick(ProgressionText.BannerName(key, banner.DisplayName).ToUpperInvariant(), banner.Owned,
                     string.Equals(key, identity.Plate.BannerKey, StringComparison.Ordinal),
                     () => Select(NameplateSlot.Banner, key)));
             }
@@ -288,7 +288,7 @@ namespace CluckWars.UI
             foreach (string group in ProgressionIdentity.RecordGroups)
             {
                 string chosen = group;
-                _recordFilters.Add(Filter(group.ToUpperInvariant(),
+                _recordFilters.Add(Filter(ProgressionText.GroupName(group).ToUpperInvariant(),
                     !_losingOnly && string.Equals(_groupFilter, chosen, StringComparison.Ordinal), () =>
                     {
                         _groupFilter = chosen;
@@ -385,7 +385,7 @@ namespace CluckWars.UI
 
             return record.HasProgress
                 ? UiText.Format(UiKeys.ProfileRecordBest, ("value", Number(record.Progress)), ("target", Number(record.Target)))
-                : record.Group.ToUpperInvariant();
+                : ProgressionText.GroupName(record.Group).ToUpperInvariant();
         }
 
         private static VisualElement ProgressTrack(float progress, float target)

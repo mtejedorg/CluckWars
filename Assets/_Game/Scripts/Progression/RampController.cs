@@ -16,8 +16,8 @@ namespace CluckWars.Progression
 
         public RampState(int stepNumber, bool isComplete, IReadOnlyList<string> unlockedAbilityKeys,
             IReadOnlyList<string> unlockedRoleKeys, IReadOnlyList<string> unlockedVariantKeys = null,
-            int completedAtRoundIndex = -1, string pendingRoleKey = "", string pendingVariantKey = "",
-            int chainDone = 0, int chainTotal = 0)
+            int completedAtRoundIndex = -1, IReadOnlyList<RampGrant> offeredGrants = null,
+            string lastClaimedRoleKey = "", int chainDone = 0, int chainTotal = 0)
         {
             ChainDone = chainDone;
             ChainTotal = chainTotal;
@@ -27,8 +27,8 @@ namespace CluckWars.Progression
             UnlockedRoleKeys = unlockedRoleKeys ?? Array.Empty<string>();
             UnlockedVariantKeys = unlockedVariantKeys ?? Array.Empty<string>();
             CompletedAtRoundIndex = isComplete ? completedAtRoundIndex : -1;
-            PendingRoleKey = pendingRoleKey ?? string.Empty;
-            PendingVariantKey = pendingVariantKey ?? string.Empty;
+            OfferedGrants = offeredGrants ?? Array.Empty<RampGrant>();
+            LastClaimedRoleKey = lastClaimedRoleKey ?? string.Empty;
         }
 
         /// <summary>1-based current step, capped at <see cref="RampController.StepCount"/> even once <see cref="IsComplete"/>.</summary>
@@ -50,18 +50,21 @@ namespace CluckWars.Progression
         public int CompletedAtRoundIndex { get; }
 
         /// <summary>
-        /// While the sequential step is running: the class of the kit the player must play a round with to move on
-        /// (the first opened entry no round has matched yet). Empty otherwise.
+        /// While the choice step runs (step 4): the grants that are open and not yet claimed, in asset order. These are the
+        /// kits marked NEW; playing a round with one claims it. Empty on every other step and once <see cref="IsComplete"/>.
         /// </summary>
-        public string PendingRoleKey { get; }
+        public IReadOnlyList<RampGrant> OfferedGrants { get; }
 
-        /// <summary>The kit key paired with <see cref="PendingRoleKey"/>; empty when that entry names only a class, or nothing is pending.</summary>
-        public string PendingVariantKey { get; }
+        /// <summary>
+        /// While the choice step runs: the class (role key) of the grant claimed most recently, which the offers hold back
+        /// for one round. Empty before the first claim, on every other step and once <see cref="IsComplete"/>.
+        /// </summary>
+        public string LastClaimedRoleKey { get; }
 
-        /// <summary>While the sequential step runs: how many of its entries a round has already matched. Zero otherwise.</summary>
+        /// <summary>While the choice step runs: how many of its grants a round has already claimed. Zero otherwise.</summary>
         public int ChainDone { get; }
 
-        /// <summary>While the sequential step runs: how many entries it has in all. Zero otherwise.</summary>
+        /// <summary>While the choice step runs: how many grants it has in all. Zero otherwise.</summary>
         public int ChainTotal { get; }
     }
 
@@ -70,11 +73,20 @@ namespace CluckWars.Progression
     /// remarks for why the advance conditions are hard-coded here rather than data on the asset.
     /// </summary>
     /// <remarks>
-    /// <b>Matching a round against a sequential entry.</b> A round satisfies an entry when
-    /// <c>round.RoleKey == entry.RoleKey</c> and either the round carries no kit (a line written before the
-    /// journal recorded kits: it matches by class alone, so a profile that finished the older ramp stays complete
-    /// and nobody is re-locked) or <c>round.VariantKey == entry.VariantKey</c>. An entry that names only a class
-    /// is satisfied by any round of that class. Order does not matter: like the sums, "a round exists".
+    /// <b>Claiming a grant of the choice step (step 4, <see cref="RampStepSO.Sequential"/>).</b> A round claims a grant
+    /// when <c>round.RoleKey == grant.RoleKey</c> and either the round carries no kit (a line written before the
+    /// journal recorded kits: it claims every kit of its class, so a profile that finished the older ramp stays complete
+    /// and nobody is re-locked) or <c>round.VariantKey == grant.VariantKey</c>. A grant that names only a class is
+    /// claimed by any round of that class. Claims are order-free, like the sums: "a round exists".
+    /// <para>
+    /// <b>What is on offer.</b> The first grant of every class is on offer when the step starts. A later grant of a class
+    /// is on offer once the grant before it in that class is claimed AND its class is not the class claimed last, unless
+    /// no other class has an unclaimed grant on offer. Only this alternation reads order: the class of the grant with the
+    /// highest first-match round index (a tie, possible only with a kit-less legacy round, goes to the later grant in asset
+    /// order). The player's choice is the journalled round itself; nothing else is stored. A claimed or offered grant is
+    /// open, and an open grant never closes: a later grant can only become the last class by being claimed itself.
+    /// </para>
+    /// The ramp is complete when every grant of the step is claimed.
     /// </remarks>
     public static class RampController
     {
@@ -100,6 +112,10 @@ namespace CluckWars.Progression
             var played = new PlayedSet();
             int completedAt = -1;
 
+            var choice = ChoiceStep(usableSteps);
+            var claimedAt = new int[choice?.Grants.Length ?? 0];
+            for (int g = 0; g < claimedAt.Length; g++) claimedAt[g] = -1;
+
             for (int i = 0; rounds != null && i < rounds.Count; i++)
             {
                 var round = rounds[i];
@@ -108,6 +124,10 @@ namespace CluckWars.Progression
                 bankedTotal += round.BankedTotal;
                 stolenTotal += round.StolenTotal;
                 played.Add(round);
+                for (int g = 0; g < claimedAt.Length; g++)
+                {
+                    if (claimedAt[g] < 0 && played.Matches(choice.Grants[g])) claimedAt[g] = i;
+                }
 
                 // Every input is monotonic over the rounds, so the first prefix that is complete is the round
                 // that completed the ramp.
@@ -120,7 +140,8 @@ namespace CluckWars.Progression
             var abilityKeys = new List<string>();
             var roleKeys = new List<string>();
             var variantKeys = new List<string>();
-            string pendingRole = string.Empty, pendingVariant = string.Empty;
+            var offered = new List<RampGrant>();
+            string lastClaimedRole = string.Empty;
             int chainDone = 0, chainTotal = 0;
 
             for (int stepIndex = 0; stepIndex < reachedStep; stepIndex++)
@@ -128,44 +149,99 @@ namespace CluckWars.Progression
                 var step = usableSteps[stepIndex];
                 foreach (string key in step.AbilityKeysGranted) if (!string.IsNullOrEmpty(key)) abilityKeys.Add(key);
 
-                if (!step.Sequential)
+                if (!ReferenceEquals(step, choice))
                 {
                     foreach (var grant in step.Grants) Open(grant, roleKeys, variantKeys);
                     continue;
                 }
 
-                // Sequential grant: Grants[0] the moment the step is active; each next entry only once a round
-                // matches the PREVIOUS entry. The first opened entry no round has matched yet is what the player
-                // has to play next.
-                bool isLastStep = stepIndex == reachedStep - 1;
-                for (int j = 0; j < step.Grants.Length; j++)
+                // The choice step: a grant is open when a round claimed it or when it is on offer.
+                var onOffer = new bool[step.Grants.Length];
+                ResolveChoice(step.Grants, claimedAt, onOffer, out lastClaimedRole, out chainDone);
+                chainTotal = step.Grants.Length;
+                for (int g = 0; g < step.Grants.Length; g++)
                 {
-                    if (j > 0 && !played.Matches(step.Grants[j - 1])) break;
-                    Open(step.Grants[j], roleKeys, variantKeys);
-
-                    if (isLastStep)
-                    {
-                        chainTotal = step.Grants.Length;
-                        if (played.Matches(step.Grants[j])) chainDone = j + 1;
-                    }
-
-                    if (isLastStep && pendingRole.Length == 0 && !played.Matches(step.Grants[j]))
-                    {
-                        pendingRole = step.Grants[j].RoleKey ?? string.Empty;
-                        pendingVariant = step.Grants[j].VariantKey ?? string.Empty;
-                    }
+                    if (claimedAt[g] >= 0 || onOffer[g]) Open(step.Grants[g], roleKeys, variantKeys);
+                    if (onOffer[g]) offered.Add(step.Grants[g]);
                 }
             }
 
             bool complete = IsComplete(usableSteps, reachedStep, played);
             return new RampState(Math.Min(reachedStep, StepCount), complete, abilityKeys, roleKeys, variantKeys,
-                completedAt, complete ? string.Empty : pendingRole, complete ? string.Empty : pendingVariant,
+                completedAt, complete ? null : offered, complete ? string.Empty : lastClaimedRole,
                 complete ? 0 : chainDone, complete ? 0 : chainTotal);
+        }
+
+        /// <summary>The choice step: the last usable step when it is <see cref="RampStepSO.Sequential"/> and has grants; otherwise none.</summary>
+        private static RampStepSO ChoiceStep(List<RampStepSO> usableSteps)
+        {
+            var last = usableSteps[usableSteps.Count - 1];
+            return last.Sequential && last.Grants.Length > 0 ? last : null;
+        }
+
+        /// <summary>
+        /// The offer rules of the choice step (see the class remarks): which grants are on offer (a claimed grant never is),
+        /// the class claimed last and how many grants are claimed. <paramref name="claimedAt"/> holds, per grant, the index
+        /// of the first round that claimed it, or -1.
+        /// </summary>
+        private static void ResolveChoice(RampGrant[] grants, int[] claimedAt, bool[] onOffer, out string lastClaimedRole, out int claimedCount)
+        {
+            lastClaimedRole = string.Empty;
+            claimedCount = 0;
+            int latest = -1;
+            for (int g = 0; g < grants.Length; g++)
+            {
+                if (claimedAt[g] < 0) continue;
+                claimedCount++;
+                if (claimedAt[g] >= latest) { latest = claimedAt[g]; lastClaimedRole = grants[g].RoleKey; }
+            }
+
+            for (int g = 0; g < grants.Length; g++)
+            {
+                if (claimedAt[g] >= 0 || !PredecessorClaimed(grants, claimedAt, g)) continue;
+
+                bool first = PreviousInClass(grants, g) < 0;
+                bool held = !first && string.Equals(grants[g].RoleKey, lastClaimedRole, StringComparison.Ordinal)
+                            && OtherClassHasOffer(grants, claimedAt, grants[g].RoleKey);
+                onOffer[g] = !held;
+            }
+        }
+
+        private static int PreviousInClass(RampGrant[] grants, int index)
+        {
+            for (int g = index - 1; g >= 0; g--)
+            {
+                if (string.Equals(grants[g].RoleKey, grants[index].RoleKey, StringComparison.Ordinal)) return g;
+            }
+
+            return -1;
+        }
+
+        /// <summary>True for a class's first grant and for a grant whose predecessor in the class is claimed.</summary>
+        private static bool PredecessorClaimed(RampGrant[] grants, int[] claimedAt, int index)
+        {
+            int previous = PreviousInClass(grants, index);
+            return previous < 0 || claimedAt[previous] >= 0;
+        }
+
+        /// <summary>
+        /// True when a class other than <paramref name="role"/> has an unclaimed grant that would be on offer. Called only for
+        /// the class claimed last, so every other class passes the "not the last class" test by definition.
+        /// </summary>
+        private static bool OtherClassHasOffer(RampGrant[] grants, int[] claimedAt, string role)
+        {
+            for (int g = 0; g < grants.Length; g++)
+            {
+                if (string.Equals(grants[g].RoleKey, role, StringComparison.Ordinal)) continue;
+                if (claimedAt[g] < 0 && PredecessorClaimed(grants, claimedAt, g)) return true;
+            }
+
+            return false;
         }
 
         /// <summary>
         /// The number a step's objective asks for (bank 10, bank 20, steal 5), for the text that names it; zero for
-        /// a step with no single number (the sequential one). The one home of these figures besides the advance rule.
+        /// a step with no single number (the choice step). The one home of these figures besides the advance rule.
         /// </summary>
         public static float TargetOfStep(int stepNumber) => stepNumber switch
         {
@@ -208,17 +284,22 @@ namespace CluckWars.Progression
         }
 
         /// <summary>
-        /// The ramp is only ever "complete" by clearing the LAST usable step's sequential chain: every usable step
-        /// reached, and a round matching the chain's last entry. A ramp shorter than <see cref="StepCount"/> usable
-        /// steps, or one whose last step is not sequential (a misconfigured build), never claims completion.
+        /// The ramp is only ever "complete" by clearing the LAST usable step's choice: every usable step reached and every
+        /// grant of that step claimed. A ramp shorter than <see cref="StepCount"/> usable steps, or one whose last step is
+        /// not the choice step (a misconfigured build), never claims completion.
         /// </summary>
         private static bool IsComplete(List<RampStepSO> usableSteps, int reachedStep, PlayedSet played)
         {
             if (reachedStep < usableSteps.Count) return false;
 
-            var last = usableSteps[usableSteps.Count - 1];
-            if (!last.Sequential || last.Grants.Length == 0) return false;
-            return played.Matches(last.Grants[last.Grants.Length - 1]);
+            var last = ChoiceStep(usableSteps);
+            if (last == null) return false;
+            foreach (var grant in last.Grants)
+            {
+                if (!played.Matches(grant)) return false;
+            }
+
+            return true;
         }
 
         private static void Open(RampGrant grant, List<string> roleKeys, List<string> variantKeys)

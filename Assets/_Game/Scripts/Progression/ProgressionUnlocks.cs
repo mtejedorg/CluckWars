@@ -48,15 +48,27 @@ namespace CluckWars.Progression
             public RampView(int stepNumber, bool isComplete, IReadOnlyList<string> unlockedAbilityKeys,
                 IReadOnlyList<string> unlockedRoleKeys, string stepName, string objectiveText, string refreshesOnDay,
                 string stepKey = "", IReadOnlyList<string> unlockedVariantKeys = null,
-                string pendingRoleKey = "", string pendingVariantKey = "",
+                IReadOnlyList<RampGrant> offeredGrants = null, string lastClaimedRoleKey = "",
                 float target = 0f, int chainDone = 0, int chainTotal = 0)
             {
                 Target = target;
                 ChainDone = chainDone;
                 ChainTotal = chainTotal;
                 StepKey = stepKey ?? string.Empty;
-                PendingRoleKey = pendingRoleKey ?? string.Empty;
-                PendingVariantKey = pendingVariantKey ?? string.Empty;
+                LastClaimedRoleKey = lastClaimedRoleKey ?? string.Empty;
+                var offeredVariants = new List<string>();
+                _offeredVariantKeys = new HashSet<string>(StringComparer.Ordinal);
+                _offeredRoleKeys = new HashSet<string>(StringComparer.Ordinal);
+                if (offeredGrants != null)
+                {
+                    foreach (var grant in offeredGrants)
+                    {
+                        if (!string.IsNullOrEmpty(grant.VariantKey) && _offeredVariantKeys.Add(grant.VariantKey))
+                            offeredVariants.Add(grant.VariantKey);
+                        if (!string.IsNullOrEmpty(grant.RoleKey)) _offeredRoleKeys.Add(grant.RoleKey);
+                    }
+                }
+                OfferedVariantKeys = offeredVariants;
                 _variantKeys = new HashSet<string>(unlockedVariantKeys ?? Array.Empty<string>(), StringComparer.Ordinal);
                 StepNumber = stepNumber;
                 IsComplete = isComplete;
@@ -70,6 +82,8 @@ namespace CluckWars.Progression
             private readonly HashSet<string> _abilityKeys;
             private readonly HashSet<string> _roleKeys;
             private readonly HashSet<string> _variantKeys;
+            private readonly HashSet<string> _offeredVariantKeys;
+            private readonly HashSet<string> _offeredRoleKeys;
 
             /// <summary>1-based current step, capped at <see cref="RampController.StepCount"/>.</summary>
             public int StepNumber { get; }
@@ -87,13 +101,24 @@ namespace CluckWars.Progression
             public string StepKey { get; }
 
             /// <summary>
-            /// While the sequential step runs: the class of the kit to play a round with next. Empty otherwise, and
-            /// once <see cref="IsComplete"/>.
+            /// While the choice step runs: the kits on offer (open, not yet played), in asset order. The menu marks them NEW;
+            /// a round with one claims it. Empty on every other step and once <see cref="IsComplete"/>.
             /// </summary>
-            public string PendingRoleKey { get; }
+            public IReadOnlyList<string> OfferedVariantKeys { get; }
 
-            /// <summary>The kit key paired with <see cref="PendingRoleKey"/>; empty when none is pending or only a class is named.</summary>
-            public string PendingVariantKey { get; }
+            /// <summary>
+            /// While the choice step runs: the class claimed last, whose next kit is held back for one round. Empty before
+            /// the first claim, on every other step and once <see cref="IsComplete"/>.
+            /// </summary>
+            public string LastClaimedRoleKey { get; }
+
+            /// <summary>True while this kit is on offer (open and marked NEW). False for null, claimed, locked and, once complete, every kit.</summary>
+            public bool IsVariantOffered(string variantKey) =>
+                !string.IsNullOrEmpty(variantKey) && _offeredVariantKeys.Contains(variantKey);
+
+            /// <summary>True while at least one kit of this class is on offer. False for a null key.</summary>
+            public bool IsRoleOffered(string roleKey) =>
+                !string.IsNullOrEmpty(roleKey) && _offeredRoleKeys.Contains(roleKey);
 
             /// <summary>The number the current step's objective asks for (see <c>RampController.TargetOfStep</c>); zero when it has none.</summary>
             public float Target { get; }
@@ -101,10 +126,10 @@ namespace CluckWars.Progression
             /// <summary>The ramp's step count, for "step n of m".</summary>
             public int StepCount => RampController.StepCount;
 
-            /// <summary>While the sequential step runs: entries a round has already matched, out of <see cref="ChainTotal"/>.</summary>
+            /// <summary>While the choice step runs: kits a round has already claimed, out of <see cref="ChainTotal"/>.</summary>
             public int ChainDone { get; }
 
-            /// <summary>While the sequential step runs: how many entries it has. Zero otherwise.</summary>
+            /// <summary>While the choice step runs: how many kits it has. Zero otherwise.</summary>
             public int ChainTotal { get; }
 
             /// <summary>Unused while the ramp runs (there is no weekly rotation yet); kept for symmetry with <see cref="GoalView"/>.</summary>

@@ -298,5 +298,27 @@ namespace CluckWars.Tests
                     $"{roleKey} must open on its signature kit: the menu's default pick is never locked.");
             }
         }
+
+        [Test]
+        public void InsideTheChoiceStep_EveryClassListsItsSignatureKitFirst_SoItIsOnOfferBeforeAnyOtherKitOfItsClass()
+        {
+            // The offer rule opens a class on its first grant in asset order (RampController), so that grant must be the signature kit.
+            var registry = TestAssets.Load<AbilityRegistrySO>(TestAssets.AbilityRegistryPath);
+            var steps = Config().RampSteps;
+            var choice = steps[steps.Length - 1];
+            Assert.IsTrue(choice.Sequential, "The last ramp step is the choice step.");
+
+            foreach (ChickenClass cls in Enum.GetValues(typeof(ChickenClass)))
+            {
+                string roleKey = UnlockKeyTable.RoleKey(cls);
+                var inChoice = choice.Grants.Where(g => g.RoleKey == roleKey).ToList();
+                if (inChoice.Count == 0) continue;   // Warrior's two kits open at steps 1 and 2, not in the choice
+
+                Assert.AreEqual(registry.GetDefaultPassiveForClass(cls).UnlockKey, inChoice[0].VariantKey,
+                    $"{roleKey}: the choice step must list the signature kit first, or the class would open on a lesser kit.");
+            }
+
+            Assert.GreaterOrEqual(choice.Grants.Select(g => g.RoleKey).Distinct().Count(), 3, "The choice step is for Fatty, Speedy and Assassin.");
+        }
     }
 }

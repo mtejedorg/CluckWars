@@ -140,13 +140,14 @@ namespace CluckWars.UI
             {
                 PopulateMatchEnd(gm);
                 _matchEndPopulated = true;
-                _podiumShownAt = Time.unscaledTime;
             }
             _matchEndOverlay?.EnableInClassList(SettlingClass, !_matchEndPopulated);
 
+            // BL-249: timed from the Ended edge, like the fade-out it follows, not from the populated panel. The bed reads no
+            // totals, and 0.6 s is later than the 0.5 s settle window, so it never starts over an empty panel.
             // The match loop fades out at the round's end (GameManager); the menu loop comes in under the podium
             // and stays through the solo PLAY AGAIN countdown (the match loop replaces it at GO).
-            if (_matchEndPopulated && !_leavingToLobby && MatchPresentationRules.StartsPodiumBed(true, _podiumBedStarted, Time.unscaledTime - _podiumShownAt))
+            if (!_leavingToLobby && MatchPresentationRules.StartsPodiumBed(true, _podiumBedStarted, Time.unscaledTime - _matchEndEdgeAt))
             {
                 _podiumBedStarted = true;
                 _audio.StartMenuBed();

@@ -1888,6 +1888,14 @@
     border-top-left-radius: 12px; border-top-right-radius: 12px;
     border-bottom-left-radius: 12px; border-bottom-right-radius: 12px;
 }
+/* NEW: a kit the ramp has on offer (step 4). Same shape as LOCKED, green so the two never read alike; the font
+   size is inherited from the base rule (30px, the menu floor), never set here. */
+.cw-chip-lock--new, .cw-perk-badge__lock--new { background-color: rgb(132, 204, 104); }
+
+/* PICK YOUR BIRD tile corners (BL-238): top-right is the selected check alone (.cw-class-tile__check);
+   top-left shows exactly one of LOCKED, NEW (.cw-chip-lock) or the mastery ring (RampTileRules.TopLeft). */
+.cw-class-tile__mastery { position: absolute; top: 6px; left: 6px; }
+
 /* The refusal text replaces #PerkDetail until the page next repaints. */
 .cw-perk-detail--refusal { color: rgb(160, 52, 36); }
 

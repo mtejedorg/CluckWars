@@ -347,7 +347,7 @@ progression.ramp.getting_robbed.objective,Bank {n} food in total.
 progression.ramp.your_loadout.name,Sticky Beak
 progression.ramp.your_loadout.objective,Steal {n} food from rivals.
 progression.ramp.other_chickens.name,Other Chickens
-progression.ramp.other_chickens.objective,Play one round with each new bird as it opens.
+progression.ramp.other_chickens.objective,Play one round with each new bird.
 progression.record.full_coop.name,Full Coop
 progression.record.full_coop.desc,Bank {n} in a single round.
 progression.record.the_unbanked.name,The Unbanked
@@ -364,11 +364,19 @@ progression.record.highway_hen.name,Highway Hen
 progression.record.highway_hen.desc,Steal {n} in a single round as Assassin.
 progression.record.empty_beak.name,Empty Beak
 progression.record.empty_beak.desc,Steal more than you bank in one round as Assassin.
+progression.record.group.foraging,Foraging
+progression.record.group.thievery,Thievery
+progression.record.group.denial,Denial
+progression.record.group.mastery,Mastery
+progression.banner.barnwood,Barnwood
+progression.banner.harvest,Harvest
+progression.banner.midnight,Midnight
 progression.ramp.head,OPEN MORE BIRDS
 progression.ramp.step,STEP {n} OF {total}
 progression.ramp.line,{name}: {objective}
 progression.ramp.done,ALL BIRDS OPEN
-progression.ramp.kit.objective,Play a round as {kit}.
+progression.ramp.offer.objective,Play a round as a bird marked NEW.
+progression.ramp.new,NEW
 progression.ramp.kit.progress,{done} OF {total} BIRDS TRIED
 progression.kit.bully,Bully
 progression.kit.enforcer,Enforcer
@@ -379,7 +387,7 @@ progression.kit.featherfoot,Featherfoot
 progression.kit.spoiler,Spoiler
 progression.kit.thief,Thief
 progression.locked.kit,{kit} is locked. Next: {objective}
-progression.locked.kit.queue,{kit} is locked. Play a round as {prev} first.
+progression.locked.kit.wait,{kit} is locked. Play a round as a NEW bird first.
 progression.locked.class,{class} is locked. Next: {objective}
 progression.week.head,THIS WEEK
 progression.goal.line,{done}/{target}

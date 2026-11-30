@@ -35,7 +35,7 @@ namespace CluckWars.Progression
     /// <b>What advances a step is not on this asset.</b> The ramp is exactly four fixed, hand-designed
     /// steps for this pitch milestone (never designer-extended without a code change — the plan pins
     /// the table), so <see cref="RampController"/> hard-codes each step's advance condition (bank 10,
-    /// bank 20, steal 5, one round per sequential kit) the same way
+    /// bank 20, steal 5, one round per kit of the choice step) the same way
     /// <see cref="RecordEngine"/> hard-codes <c>CareerRecordKind</c>'s two questions rather than
     /// modelling a general predicate language for two cases. This asset supplies the two things that
     /// genuinely are data: what the step unlocks, and what it says about itself.
@@ -67,9 +67,10 @@ namespace CluckWars.Progression
         public RampGrant[] Grants = Array.Empty<RampGrant>();
 
         [Tooltip("False (default): every grant opens the moment this step becomes active. " +
-                 "True (step 4 only): Grants[0] opens on entry, and each next grant opens only once a round has been " +
-                 "played with the PREVIOUS grant's class and kit — see RampController. The ramp completes after a " +
-                 "round with the LAST grant.")]
+                 "True (step 4 only, the choice step): the first grant of every class is on offer on entry, a class's next " +
+                 "grant is offered once its previous one was played and its class was not the one played last (see " +
+                 "RampController), and a round with a grant claims it. The ramp completes once EVERY grant is claimed. " +
+                 "The field keeps its old serialized name.")]
         public bool Sequential;
 
         /// <summary>Why this step cannot be used, or null when it can.</summary>

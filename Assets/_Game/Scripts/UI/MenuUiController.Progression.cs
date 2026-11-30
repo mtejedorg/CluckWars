@@ -33,7 +33,7 @@ namespace CluckWars.UI
         /// <summary>Per class tile: the mastery ring and its level digit, added at build time.</summary>
         private readonly Dictionary<ChickenClass, (VisualElement Ring, Label Level)> _chipMastery = new();
         /// <summary>Per class tile: the lock badge added by the ramp gate (progression slice 4).</summary>
-        private readonly Dictionary<ChickenClass, VisualElement> _tileLocks = new();
+        private readonly Dictionary<ChickenClass, Label> _tileLocks = new();
         /// <summary>
         /// PICK YOUR BIRD: the ramp objective line under the tiles, and the class-refusal message that lives in it (a
         /// refused class tile says why here, not in GEAR UP's labels).
@@ -182,9 +182,7 @@ namespace CluckWars.UI
             var ring = new VisualElement { name = chipName + "Mastery", pickingMode = PickingMode.Ignore };
             ring.AddToClassList("cw-emblem");
             ring.AddToClassList("cw-emblem--small");
-            ring.style.position = Position.Absolute;
-            ring.style.right = 6;
-            ring.style.top = 6;
+            ring.AddToClassList("cw-class-tile__mastery");   // top-left; top-right is the selected check's alone (RampTileRules)
             ring.style.display = DisplayStyle.None;
             var ringLevel = new Label { name = chipName + "MasteryLevel", pickingMode = PickingMode.Ignore };
             ringLevel.AddToClassList("cw-emblem__level");
@@ -193,7 +191,7 @@ namespace CluckWars.UI
             _chipMastery[cls] = (ring, ringLevel);
         }
 
-        /// <summary>The mastery ring on each class chip. Hidden until the journal loads.</summary>
+        /// <summary>The mastery ring's content on each class chip (tint and level); whether it shows is the corner rule's call.</summary>
         private void RefreshClassMastery()
         {
             bool ready = _progression != null && _progression.IsReady;
@@ -202,24 +200,46 @@ namespace CluckWars.UI
                 var (ring, level) = pair.Value;
                 if (ring == null) continue;
 
-                ring.style.display = ready ? DisplayStyle.Flex : DisplayStyle.None;
-                if (!ready) continue;
+                if (ready)
+                {
+                    SetBorder(ring, TintOf(pair.Key));
+                    if (level != null) level.text = MasteryOf(pair.Key).ToString(CultureInfo.InvariantCulture);
+                }
 
-                SetBorder(ring, TintOf(pair.Key));
-                if (level != null) level.text = MasteryOf(pair.Key).ToString(CultureInfo.InvariantCulture);
+                ApplyTileCorner(pair.Key);
             }
         }
 
-        /// <summary>Marks each class tile locked or not, per the ramp.</summary>
+        /// <summary>Marks each class tile locked or not, per the ramp, and redraws its top-left corner.</summary>
         private void RefreshClassLocks()
         {
             foreach (var kv in _classTiles)
             {
-                bool locked = IsClassLocked(kv.Key);
-                kv.Value.EnableInClassList("cw-class-tile--locked", locked);
-                if (_tileLocks.TryGetValue(kv.Key, out var badge) && badge != null)
-                    badge.style.display = locked ? DisplayStyle.Flex : DisplayStyle.None;
+                kv.Value.EnableInClassList("cw-class-tile--locked", IsClassLocked(kv.Key));
+                ApplyTileCorner(kv.Key);
             }
+        }
+
+        /// <summary>
+        /// The one mark in a class tile's top-left corner (<see cref="RampTileRules.TopLeft"/>): the lock label reads
+        /// LOCKED or NEW, or the mastery ring shows. The top-right corner is the selected check's alone.
+        /// </summary>
+        private void ApplyTileCorner(ChickenClass cls)
+        {
+            bool ready = _progression != null && _progression.IsReady;
+            var mark = RampTileRules.TopLeft(IsClassLocked(cls), IsClassOffered(cls), ready ? MasteryOf(cls) : 0);
+
+            if (_tileLocks.TryGetValue(cls, out var badge) && badge != null)
+            {
+                bool isNew = mark == TileCornerMark.New;
+                badge.text = UiText.Get(isNew ? UiKeys.ProgressionRampNew : UiKeys.RampLocked);
+                badge.EnableInClassList("cw-chip-lock--new", isNew);
+                bool showBadge = mark == TileCornerMark.Locked || isNew;
+                badge.style.display = showBadge ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
+            if (_chipMastery.TryGetValue(cls, out var mastery) && mastery.Ring != null)
+                mastery.Ring.style.display = mark == TileCornerMark.Mastery ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private int MasteryOf(ChickenClass cls)
@@ -293,31 +313,19 @@ namespace CluckWars.UI
             return !_progression.Unlocks.Ramp.IsVariantUnlocked(passive.UnlockKey);
         }
 
+        /// <summary>True while a kit of this class is on offer (open, marked NEW). Always false once the ramp stops gating (dev bypass included).</summary>
+        private bool IsClassOffered(ChickenClass cls) =>
+            RampGatesAnything && _progression.Unlocks.Ramp.IsRoleOffered(UnlockKeyTable.RoleKey(cls));
+
+        /// <summary>True while this kit is on offer: open and not yet played, so it shows NEW instead of nothing. A kit with no unlock key is never offered.</summary>
+        private bool IsVariantOffered(PassiveAbilitySO passive) =>
+            RampGatesAnything && passive != null && _progression.Unlocks.Ramp.IsVariantOffered(passive.UnlockKey);
+
         // An ability is never ramp-locked.
         private bool IsAbilityLocked(AbilityBaseSO ab) => false;
 
         // A class starter is equipped whatever the ramp says, so it never reads as locked (and no ability is ramp-locked at all).
         private bool IsRampLockedCard(AbilityBaseSO ab) => IsAbilityLocked(ab) && !IsPreEquipped(ab);
-
-        /// <summary>The kit the ramp wants a round with next (step 4), as its name, or the class name when only a class is pending.</summary>
-        private string PendingKitLabel(ProgressionUnlocks.RampView ramp) =>
-            string.IsNullOrEmpty(ramp.PendingVariantKey) ? RoleLabel(ramp.PendingRoleKey) : KitLabel(ramp.PendingVariantKey);
-
-        /// <summary>A kit's name by its key: the shipped wording, else the passive's own display name, else the key.</summary>
-        private string KitLabel(string variantKey)
-        {
-            string display = variantKey;
-            var passives = _abilityRegistry?.Passives;
-            if (passives != null)
-            {
-                foreach (var p in passives)
-                {
-                    if (p != null && string.Equals(p.UnlockKey, variantKey, StringComparison.Ordinal)) { display = p.DisplayName; break; }
-                }
-            }
-
-            return ProgressionText.KitName(variantKey, display);
-        }
 
         private string RampStepText()
         {
@@ -328,12 +336,15 @@ namespace CluckWars.UI
                 : name;
         }
 
-        /// <summary>What the player has to do next: the current step's objective, or, once the last step runs, the kit to play.</summary>
+        /// <summary>
+        /// What the player has to do next: the current step's objective, or, while kits are on offer (step 4), the one line
+        /// that points at the NEW marks (no kit names: the marks on the tiles and badges do the pointing).
+        /// </summary>
         private string RampObjectiveText()
         {
             var ramp = _progression.Unlocks.Ramp;
-            if (!string.IsNullOrEmpty(ramp.PendingRoleKey))
-                return UiText.Format(UiKeys.ProgressionRampKitObjective, ("kit", PendingKitLabel(ramp)));
+            if (ramp.OfferedVariantKeys.Count > 0)
+                return UiText.Get(UiKeys.ProgressionRampOfferObjective);
 
             return ProgressionText.RampObjective(ramp.StepKey, ramp.ObjectiveText, ramp.Target);
         }
@@ -347,15 +358,15 @@ namespace CluckWars.UI
                 ("objective", RampObjectiveText()));
 
         /// <summary>
-        /// Why a kit is locked. While the last step runs the kits open one at a time, so a kit that is not the next one
-        /// is told to wait for the one that is; before that, the current step's objective is what opens it.
+        /// Why a kit is locked. While kits are on offer (step 4) a locked kit is told to wait for a round with a NEW bird;
+        /// before that, the current step's objective is what opens it.
         /// </summary>
         private string KitLockedMessage(PassiveAbilitySO passive)
         {
             var ramp = _progression.Unlocks.Ramp;
             string kit = ProgressionText.KitName(passive.UnlockKey, passive.DisplayName);
-            return !string.IsNullOrEmpty(ramp.PendingRoleKey)
-                ? UiText.Format(UiKeys.ProgressionLockedKitQueue, ("kit", kit), ("prev", PendingKitLabel(ramp)))
+            return ramp.OfferedVariantKeys.Count > 0
+                ? UiText.Format(UiKeys.ProgressionLockedKitWait, ("kit", kit))
                 : UiText.Format(UiKeys.ProgressionLockedKit, ("kit", kit), ("objective", RampObjectiveText()));
         }
 

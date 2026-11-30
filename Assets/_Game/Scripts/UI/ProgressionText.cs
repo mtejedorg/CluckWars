@@ -6,7 +6,7 @@ namespace CluckWars.UI
 {
     /// <summary>
     /// The player-facing words of progression content: the name and description of every weekly goal, daily task,
-    /// ramp step and record, and the name of every kit the ramp opens, looked up by the content's stable key.
+    /// ramp step and record, and the name of every kit the ramp opens, record group and banner, looked up by the content's stable key.
     /// </summary>
     /// <remarks>
     /// <b>Why this lives in UI.</b> Progression compiles into Gameplay and may not import
@@ -69,11 +69,34 @@ namespace CluckWars.UI
             ["passive.thief"] = UiKeys.ProgressionKitThief,
         };
 
+        /// <summary>Record group (the <c>RecordGroup</c> member's name, as the identity lists it) to its name row: the profile's filter chips and a record's caption.</summary>
+        private static readonly Dictionary<string, string> Groups = new()
+        {
+            ["Foraging"] = UiKeys.ProgressionRecordGroupForaging,
+            ["Thievery"] = UiKeys.ProgressionRecordGroupThievery,
+            ["Denial"] = UiKeys.ProgressionRecordGroupDenial,
+            ["Mastery"] = UiKeys.ProgressionRecordGroupMastery,
+        };
+
+        /// <summary>Banner key (<c>banner.*</c>) to its name row.</summary>
+        private static readonly Dictionary<string, string> Banners = new()
+        {
+            ["banner.barnwood"] = UiKeys.ProgressionBannerBarnwood,
+            ["banner.harvest"] = UiKeys.ProgressionBannerHarvest,
+            ["banner.midnight"] = UiKeys.ProgressionBannerMidnight,
+        };
+
         /// <summary>Every content key this table has rows for.</summary>
         public static IEnumerable<string> ContentKeys => Table.Keys;
 
         /// <summary>Every kit key this table has a name for.</summary>
         public static IEnumerable<string> KitKeys => Kits.Keys;
+
+        /// <summary>Every record group this table has a name for.</summary>
+        public static IEnumerable<string> GroupKeys => Groups.Keys;
+
+        /// <summary>Every banner key this table has a name for.</summary>
+        public static IEnumerable<string> BannerKeys => Banners.Keys;
 
         /// <summary>The two <see cref="UiKeys"/> rows behind a content key, or false when the table has none.</summary>
         public static bool TryGetRows(string contentKey, out string nameRow, out string bodyRow)
@@ -91,6 +114,20 @@ namespace CluckWars.UI
         {
             nameRow = null;
             return !string.IsNullOrEmpty(variantKey) && Kits.TryGetValue(variantKey, out nameRow);
+        }
+
+        /// <summary>The record group's name row, or false when the table has none.</summary>
+        public static bool TryGetGroupRow(string group, out string nameRow)
+        {
+            nameRow = null;
+            return !string.IsNullOrEmpty(group) && Groups.TryGetValue(group, out nameRow);
+        }
+
+        /// <summary>The banner's name row, or false when the table has none.</summary>
+        public static bool TryGetBannerRow(string bannerKey, out string nameRow)
+        {
+            nameRow = null;
+            return !string.IsNullOrEmpty(bannerKey) && Banners.TryGetValue(bannerKey, out nameRow);
         }
 
         // ---- Goals ---------------------------------------------------------------------
@@ -133,6 +170,22 @@ namespace CluckWars.UI
         {
             if (TryGetKitRow(variantKey, out string row)) return UiText.Get(row);
             return Fallback("kit", variantKey, fallback);
+        }
+
+        // ---- Record groups and banners -----------------------------------------------------
+
+        /// <summary>The group's name for the player (callers upper-case it for a chip); the group's own name for one with no row, said once.</summary>
+        public static string GroupName(string group)
+        {
+            if (TryGetGroupRow(group, out string row)) return UiText.Get(row);
+            return Fallback("group", group, group);
+        }
+
+        /// <summary>The banner's name for the player; <paramref name="fallback"/> (its asset's display name) for a banner with no row.</summary>
+        public static string BannerName(string bannerKey, string fallback)
+        {
+            if (TryGetBannerRow(bannerKey, out string row)) return UiText.Get(row);
+            return Fallback("banner", bannerKey, fallback);
         }
 
         // ---- Shared ----------------------------------------------------------------------

@@ -280,8 +280,15 @@ namespace CluckWars.UI
                 if (b.Line != null) b.Line.text = p.PerkLine(_matchConfig);
                 b.Root.EnableInClassList("cw-perk-badge--selected", _selection?.Passive == p);
                 bool locked = IsVariantLocked(p);
+                bool offered = !locked && IsVariantOffered(p);
                 b.Root.EnableInClassList("cw-perk-badge--locked", locked);
-                UiElements.SetShown(b.Lock, locked);
+                // The one badge reads LOCKED on a locked kit and NEW on an offered one (D7a); an open, played kit shows neither.
+                if (b.Lock != null)
+                {
+                    b.Lock.text = UiText.Get(offered ? UiKeys.ProgressionRampNew : UiKeys.RampLocked);
+                    b.Lock.EnableInClassList("cw-perk-badge__lock--new", offered);
+                }
+                UiElements.SetShown(b.Lock, locked || offered);
             }
 
             if (_perkDetail != null)

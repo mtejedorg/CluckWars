@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.RampStepSO
   _key: ramp.other_chickens
   DisplayName: Other Chickens
-  ObjectiveDescription: Play one round with each new kit as it opens, from Hoarder to Thief.
+  ObjectiveDescription: Play one round with each new bird.
   AbilityKeysGranted: []
   Grants:
   - RoleKey: class.fatty

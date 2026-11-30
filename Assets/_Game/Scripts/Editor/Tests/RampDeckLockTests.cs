@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using CluckWars.Abilities;
 using CluckWars.Gameplay;
 using CluckWars.Progression;
+using CluckWars.UI;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -168,16 +169,112 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void TheRampObjectiveLine_IsPaintedOnEveryClassPageRefresh_AndNamesTheKitToPlay()
+        public void TheRampObjectiveLine_IsPaintedOnEveryClassPageRefresh_AndPointsAtTheNewMarks()
         {
             string src = ReadMenu();
             StringAssert.Contains("RefreshRampLine()", Body(src, "private void RefreshClassSelect("));
 
             string objective = Body(src, "private string RampObjectiveText(");
-            StringAssert.Contains("PendingRoleKey", objective, "the last step names the kit to play, not a number");
-            StringAssert.Contains("ProgressionRampKitObjective", objective);
+            StringAssert.Contains("OfferedVariantKeys", objective, "while kits are on offer the line points at the NEW marks, not a number");
+            StringAssert.Contains("ProgressionRampOfferObjective", objective);
 
             StringAssert.Contains("ChainDone", Body(src, "private void RefreshRampLine("), "the tried-count");
+        }
+
+        [Test]
+        public void ALockedKit_IsToldToWaitForANewBird_AndNoQueuePlumbingIsLeft()
+        {
+            string src = ReadMenu();
+            string locked = Body(src, "private string KitLockedMessage(");
+            StringAssert.Contains("OfferedVariantKeys", locked);
+            StringAssert.Contains("ProgressionLockedKitWait", locked);
+
+            foreach (string gone in new[] { "PendingKitLabel", "PendingRoleKey", "PendingVariantKey", "ProgressionLockedKitQueue", "ProgressionRampKitObjective" })
+                StringAssert.DoesNotContain(gone, src, $"{gone} belonged to the one-kit-at-a-time queue (D7a)");
+        }
+
+        // ---- NEW marks and the tile's corners (D7a, BL-238) ----------------------------------------------
+
+        [Test]
+        public void TheNewMarks_AreDrawnOnlyWhileTheRampGates_SoTheDevBypassHidesThem()
+        {
+            string src = ReadMenu();
+            StringAssert.Contains("RampGatesAnything", ExpressionOf(src, "private bool IsClassOffered("));
+            StringAssert.Contains("RampGatesAnything", ExpressionOf(src, "private bool IsVariantOffered("));
+        }
+
+        [Test]
+        public void AnOfferedKitBadge_ReadsNew_AndALockedOneReadsLocked()
+        {
+            string refresh = Body(ReadMenu(), "private void RefreshPerkBadges(");
+            StringAssert.Contains("IsVariantOffered(", refresh);
+            StringAssert.Contains("UiKeys.ProgressionRampNew", refresh);
+            StringAssert.Contains("UiKeys.RampLocked", refresh);
+            StringAssert.Contains("\"cw-perk-badge__lock--new\"", refresh);
+        }
+
+        [Test]
+        public void TheTopLeftCorner_IsDecidedByTheRule_AndTheRingNoLongerSitsTopRight()
+        {
+            string src = ReadMenu();
+
+            string corner = Body(src, "private void ApplyTileCorner(");
+            StringAssert.Contains("RampTileRules.TopLeft(", corner);
+            StringAssert.Contains("IsClassLocked(", corner);
+            StringAssert.Contains("IsClassOffered(", corner);
+            StringAssert.Contains("\"cw-chip-lock--new\"", corner);
+            StringAssert.Contains("UiKeys.ProgressionRampNew", corner);
+
+            StringAssert.Contains("ApplyTileCorner(", Body(src, "private void RefreshClassLocks("));
+            StringAssert.Contains("ApplyTileCorner(", Body(src, "private void RefreshClassMastery("));
+
+            string marks = Body(src, "private void AddTileProgressionMarks(");
+            StringAssert.Contains("\"cw-class-tile__mastery\"", marks);
+            StringAssert.DoesNotContain("style.right", marks, "the ring's corner is a USS class; top-right is the selected check's");
+            StringAssert.DoesNotContain("style.top", marks);
+        }
+
+        [Test]
+        public void TheCornerStyles_PutTheRingTopLeft_TheCheckTopRight_AndSetNoSmallFont()
+        {
+            string uss = Read(Theme);
+
+            string mastery = Regex.Match(uss, @"\.cw-class-tile__mastery\s*\{[^}]*\}").Value;
+            Assert.IsNotEmpty(mastery, ".cw-class-tile__mastery is missing from the theme");
+            StringAssert.Contains("left: 6px", mastery);
+            StringAssert.DoesNotContain("right", mastery);
+
+            string check = Regex.Match(uss, @"\.cw-class-tile__check\s*\{[^}]*\}").Value;
+            StringAssert.Contains("right: 10px", check, "the selected check keeps the top-right corner");
+
+            string newRule = Regex.Match(uss, @"\.cw-chip-lock--new[^{]*\{[^}]*\}").Value;
+            Assert.IsNotEmpty(newRule, "the NEW tag modifier is missing from the theme");
+            foreach (string rule in new[] { mastery, newRule })
+                StringAssert.DoesNotContain("font-size", rule, "the new rules inherit the lock label's 30px; none may set a smaller size");
+        }
+
+        [Test]
+        public void RampTileRules_TopLeft_ShowsExactlyOneMark_InTheOrderLockedNewMasteryNothing()
+        {
+            foreach (bool locked in new[] { false, true })
+            foreach (bool offer in new[] { false, true })
+            foreach (int level in new[] { 0, 1, 5 })
+            {
+                var mark = RampTileRules.TopLeft(locked, offer, level);
+                var expected = locked ? TileCornerMark.Locked
+                    : offer ? TileCornerMark.New
+                    : level > 0 ? TileCornerMark.Mastery
+                    : TileCornerMark.None;
+                Assert.AreEqual(expected, mark, $"locked={locked} offer={offer} level={level}");
+            }
+        }
+
+        [Test]
+        public void RampTileRules_TopLeft_NeverReturnsAMasteryRingForLevelZeroOrBelow()
+        {
+            Assert.AreEqual(TileCornerMark.None, RampTileRules.TopLeft(false, false, 0));
+            Assert.AreEqual(TileCornerMark.None, RampTileRules.TopLeft(false, false, -1));
+            Assert.AreEqual(TileCornerMark.New, RampTileRules.TopLeft(false, true, 9), "a kit on offer outranks a high mastery level");
         }
 
         [Test]

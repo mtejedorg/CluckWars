@@ -202,6 +202,9 @@ namespace CluckWars.Tests
             "Assets/_Game/Scripts/UI/ProgressionText.cs",
             "Assets/_Game/Scripts/UI/MatchSettingsText.cs",
             "Assets/_Game/Scripts/UI/MatchOverlaysController.cs",
+            "Assets/_Game/Scripts/UI/MatchOverlaysController.Lobby.cs",
+            "Assets/_Game/Scripts/UI/MatchOverlaysController.MatchEnd.cs",
+            "Assets/_Game/Scripts/UI/MatchOverlaysController.Intro.cs",
             "Assets/_Game/Scripts/UI/MatchStandings.cs",
             "Assets/_Game/Scripts/UI/MatchHudController.cs",
             "Assets/_Game/Scripts/UI/MatchHud.cs",
@@ -260,6 +263,22 @@ namespace CluckWars.Tests
                 }
                 .SelectMany(LiteralTextHits).ToList();
             Assert.IsEmpty(hits, "Player-facing literals in the progression UI (move to UiText.csv):\n" + string.Join("\n", hits));
+        }
+
+        [Test]
+        public void MatchOverlaysCode_HasNoPlayerFacingStringLiterals()
+        {
+            // BL-248: the overlay controller's partials (lobby, match end, intro) were outside the scan; the quoted words
+            // left in them are log reasons and USS class names, which LiteralText does not match.
+            var hits = new[]
+                {
+                    "Assets/_Game/Scripts/UI/MatchOverlaysController.cs",
+                    "Assets/_Game/Scripts/UI/MatchOverlaysController.Lobby.cs",
+                    "Assets/_Game/Scripts/UI/MatchOverlaysController.MatchEnd.cs",
+                    "Assets/_Game/Scripts/UI/MatchOverlaysController.Intro.cs",
+                }
+                .SelectMany(LiteralTextHits).ToList();
+            Assert.IsEmpty(hits, "Player-facing literals in the match overlays (move to UiText.csv):\n" + string.Join("\n", hits));
         }
 
         [Test]

@@ -493,12 +493,20 @@ namespace CluckWars.Localization
         [UiArgs("n")] public const string ProgressionRecordHighwayHenDesc = "progression.record.highway_hen.desc";
         public const string ProgressionRecordEmptyBeakName = "progression.record.empty_beak.name";
         public const string ProgressionRecordEmptyBeakDesc = "progression.record.empty_beak.desc";
+        public const string ProgressionRecordGroupForaging = "progression.record.group.foraging";
+        public const string ProgressionRecordGroupThievery = "progression.record.group.thievery";
+        public const string ProgressionRecordGroupDenial = "progression.record.group.denial";
+        public const string ProgressionRecordGroupMastery = "progression.record.group.mastery";
+        public const string ProgressionBannerBarnwood = "progression.banner.barnwood";
+        public const string ProgressionBannerHarvest = "progression.banner.harvest";
+        public const string ProgressionBannerMidnight = "progression.banner.midnight";
         // ---- Progression text: ramp objective on PICK YOUR BIRD ----
         public const string ProgressionRampHead = "progression.ramp.head";
         [UiArgs("n", "total")] public const string ProgressionRampStep = "progression.ramp.step";
         [UiArgs("name", "objective")] public const string ProgressionRampLine = "progression.ramp.line";
         public const string ProgressionRampDone = "progression.ramp.done";
-        [UiArgs("kit")] public const string ProgressionRampKitObjective = "progression.ramp.kit.objective";
+        public const string ProgressionRampOfferObjective = "progression.ramp.offer.objective";
+        public const string ProgressionRampNew = "progression.ramp.new";
         [UiArgs("done", "total")] public const string ProgressionRampKitProgress = "progression.ramp.kit.progress";
         // ---- Progression text: kit names ----
         public const string ProgressionKitBully = "progression.kit.bully";
@@ -511,7 +519,7 @@ namespace CluckWars.Localization
         public const string ProgressionKitThief = "progression.kit.thief";
         // ---- Progression text: locked refusals ----
         [UiArgs("kit", "objective")] public const string ProgressionLockedKit = "progression.locked.kit";
-        [UiArgs("kit", "prev")] public const string ProgressionLockedKitQueue = "progression.locked.kit.queue";
+        [UiArgs("kit")] public const string ProgressionLockedKitWait = "progression.locked.kit.wait";
         [UiArgs("class", "objective")] public const string ProgressionLockedClass = "progression.locked.class";
         // ---- Progression text: weekly goals block ----
         public const string ProgressionWeekHead = "progression.week.head";

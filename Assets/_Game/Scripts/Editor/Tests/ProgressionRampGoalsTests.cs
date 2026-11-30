@@ -306,7 +306,7 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void Fold_Steal5Cumulative_AdvancesToStep4_AndGrantsFattyOnly()
+        public void Fold_Steal5Cumulative_AdvancesToStep4_AndOpensEveryClassAtOnce()
         {
             var rounds = new[]
             {
@@ -316,13 +316,12 @@ namespace CluckWars.Tests
             var state = RampController.Fold(rounds, FourSteps());
             Assert.AreEqual(4, state.StepNumber);
             Assert.IsFalse(state.IsComplete);
-            CollectionAssert.Contains(state.UnlockedRoleKeys, UnlockKeyTable.RoleKey(ChickenClass.Fatty));
-            CollectionAssert.DoesNotContain(state.UnlockedRoleKeys, UnlockKeyTable.RoleKey(ChickenClass.Speedy));
-            CollectionAssert.DoesNotContain(state.UnlockedRoleKeys, UnlockKeyTable.RoleKey(ChickenClass.Assassin));
+            foreach (var cls in new[] { ChickenClass.Fatty, ChickenClass.Speedy, ChickenClass.Assassin })
+                CollectionAssert.Contains(state.UnlockedRoleKeys, UnlockKeyTable.RoleKey(cls), $"{cls} is on offer from the start of step 4");
         }
 
         [Test]
-        public void Fold_SequentialStep4_GrantsSpeedyOnlyAfterAFattyRound_AndAssassinOnlyAfterASpeedyRound()
+        public void Fold_Step4_ALegacyRoundWithNoKit_ClaimsEveryKitOfItsClass_AndTheThirdClassCompletes()
         {
             var toStep4 = new List<RoundOutcome>
             {
@@ -330,25 +329,18 @@ namespace CluckWars.Tests
                 RampGoalFixtures.RoundFor(ChickenClass.Warrior, stolen: 5f),
             };
 
-            var stateAtStep4 = RampController.Fold(toStep4, FourSteps());
-            CollectionAssert.Contains(stateAtStep4.UnlockedRoleKeys, UnlockKeyTable.RoleKey(ChickenClass.Fatty));
-            CollectionAssert.DoesNotContain(stateAtStep4.UnlockedRoleKeys, UnlockKeyTable.RoleKey(ChickenClass.Speedy));
+            var withFatty = new List<RoundOutcome>(toStep4) { RampGoalFixtures.RoundFor(ChickenClass.Fatty) };
+            var afterFatty = RampController.Fold(withFatty, FourSteps());
+            Assert.AreEqual(2, afterFatty.ChainDone, "A kit-less Fatty line claims both Fatty kits.");
+            Assert.IsFalse(afterFatty.IsComplete);
 
-            var withFattyRound = new List<RoundOutcome>(toStep4) { RampGoalFixtures.RoundFor(ChickenClass.Fatty) };
-            var stateAfterFatty = RampController.Fold(withFattyRound, FourSteps());
-            CollectionAssert.Contains(stateAfterFatty.UnlockedRoleKeys, UnlockKeyTable.RoleKey(ChickenClass.Speedy));
-            CollectionAssert.DoesNotContain(stateAfterFatty.UnlockedRoleKeys, UnlockKeyTable.RoleKey(ChickenClass.Assassin));
-            Assert.IsFalse(stateAfterFatty.IsComplete);
+            var withSpeedy = new List<RoundOutcome>(withFatty) { RampGoalFixtures.RoundFor(ChickenClass.Speedy) };
+            Assert.IsFalse(RampController.Fold(withSpeedy, FourSteps()).IsComplete, "Opening Assassin is not the same as having played as Assassin.");
 
-            var withSpeedyRound = new List<RoundOutcome>(withFattyRound) { RampGoalFixtures.RoundFor(ChickenClass.Speedy) };
-            var stateAfterSpeedy = RampController.Fold(withSpeedyRound, FourSteps());
-            CollectionAssert.Contains(stateAfterSpeedy.UnlockedRoleKeys, UnlockKeyTable.RoleKey(ChickenClass.Assassin));
-            Assert.IsFalse(stateAfterSpeedy.IsComplete, "Unlocking Assassin is not the same as having played as Assassin.");
-
-            var withAssassinRound = new List<RoundOutcome>(withSpeedyRound) { RampGoalFixtures.RoundFor(ChickenClass.Assassin) };
-            var stateComplete = RampController.Fold(withAssassinRound, FourSteps());
-            Assert.IsTrue(stateComplete.IsComplete);
-            Assert.AreEqual(RampController.StepCount, stateComplete.StepNumber);
+            var withAssassin = new List<RoundOutcome>(withSpeedy) { RampGoalFixtures.RoundFor(ChickenClass.Assassin) };
+            var complete = RampController.Fold(withAssassin, FourSteps());
+            Assert.IsTrue(complete.IsComplete);
+            Assert.AreEqual(RampController.StepCount, complete.StepNumber);
         }
 
         [Test]
@@ -395,49 +387,190 @@ namespace CluckWars.Tests
             RampGoalFixtures.RoundFor(ChickenClass.Warrior, stolen: 5f, variantKey: RampGoalFixtures.Enforcer),
         };
 
-        [Test]
-        public void Fold_SequentialStep4_OpensOneKitPerRound_EachAfterARoundWithThePreviousKit()
+        // ---- step 4: the player chooses (D7a) ----
+
+        private static readonly (ChickenClass Cls, string Kit)[] SixKits =
         {
-            var rounds = ToStep4();
-            var expectedOpen = new[]
-            {
-                (ChickenClass.Fatty, RampGoalFixtures.Hoarder), (ChickenClass.Fatty, RampGoalFixtures.Bulwark),
-                (ChickenClass.Speedy, RampGoalFixtures.Slippery), (ChickenClass.Speedy, RampGoalFixtures.Featherfoot),
-                (ChickenClass.Assassin, RampGoalFixtures.Spoiler), (ChickenClass.Assassin, RampGoalFixtures.Thief),
-            };
+            (ChickenClass.Fatty, RampGoalFixtures.Hoarder), (ChickenClass.Fatty, RampGoalFixtures.Bulwark),
+            (ChickenClass.Speedy, RampGoalFixtures.Slippery), (ChickenClass.Speedy, RampGoalFixtures.Featherfoot),
+            (ChickenClass.Assassin, RampGoalFixtures.Spoiler), (ChickenClass.Assassin, RampGoalFixtures.Thief),
+        };
 
-            for (int i = 0; i < expectedOpen.Length; i++)
+        private static RoundOutcome Play(string kit)
+        {
+            foreach (var entry in SixKits)
             {
-                var state = RampController.Fold(rounds, FourSteps());
-                var open = expectedOpen.Take(i + 1).Select(k => k.Item2).ToList();
-                var closed = expectedOpen.Skip(i + 1).Select(k => k.Item2).ToList();
-                foreach (string kit in open) CollectionAssert.Contains(state.UnlockedVariantKeys, kit, $"before round {i}: {kit} should be open");
-                foreach (string kit in closed) CollectionAssert.DoesNotContain(state.UnlockedVariantKeys, kit, $"before round {i}: {kit} must still be closed");
-                Assert.AreEqual(expectedOpen[i].Item2, state.PendingVariantKey, "The pending kit is the newest open one, the one to play next.");
-                Assert.AreEqual(UnlockKeyTable.RoleKey(expectedOpen[i].Item1), state.PendingRoleKey);
-                Assert.IsFalse(state.IsComplete);
-
-                rounds.Add(RampGoalFixtures.RoundFor(expectedOpen[i].Item1, variantKey: expectedOpen[i].Item2));
+                if (entry.Kit == kit) return RampGoalFixtures.RoundFor(entry.Cls, variantKey: kit);
             }
 
-            var done = RampController.Fold(rounds, FourSteps());
-            Assert.IsTrue(done.IsComplete, "One round with Thief, the last kit, completes the ramp.");
-            Assert.AreEqual(string.Empty, done.PendingVariantKey);
-            Assert.AreEqual(string.Empty, done.PendingRoleKey);
+            throw new ArgumentException("not one of the six kits: " + kit);
+        }
+
+        private static HashSet<string> Offered(RampState state) =>
+            new HashSet<string>(state.OfferedGrants.Select(g => g.VariantKey));
+
+        private static List<RoundOutcome> Rounds(IEnumerable<RoundOutcome> start, params string[] kits)
+        {
+            var rounds = new List<RoundOutcome>(start);
+            foreach (string kit in kits) rounds.Add(Play(kit));
+            return rounds;
+        }
+
+        private static string ClassOf(string kit) => UnlockKeyTable.RoleKey(SixKits.First(k => k.Kit == kit).Cls);
+
+        [Test]
+        public void Fold_Step4_OffersTheSignatureKitOfEveryClass()
+        {
+            var state = RampController.Fold(ToStep4(), FourSteps());
+
+            CollectionAssert.AreEquivalent(new[] { RampGoalFixtures.Hoarder, RampGoalFixtures.Slippery, RampGoalFixtures.Spoiler }, Offered(state),
+                "Classes first: the first kit of every class is on offer when step 4 starts.");
+            foreach (string kit in new[] { RampGoalFixtures.Hoarder, RampGoalFixtures.Slippery, RampGoalFixtures.Spoiler })
+                CollectionAssert.Contains(state.UnlockedVariantKeys, kit, $"{kit} is on offer, so it is open");
+            foreach (string kit in new[] { RampGoalFixtures.Bulwark, RampGoalFixtures.Featherfoot, RampGoalFixtures.Thief })
+                CollectionAssert.DoesNotContain(state.UnlockedVariantKeys, kit, $"{kit} waits for its signature kit");
+
+            Assert.AreEqual(string.Empty, state.LastClaimedRoleKey, "No round with a step 4 kit yet.");
+            Assert.AreEqual(0, state.ChainDone);
+            Assert.AreEqual(6, state.ChainTotal);
+            Assert.IsFalse(state.IsComplete);
         }
 
         [Test]
-        public void Fold_ARoundWithTheWrongKitOfTheRightClass_DoesNotAdvanceTheChain()
+        public void Fold_Step4_HoldsBackTheClassJustPlayed_ForOneRound()
         {
+            // The plan's worked example (1.2), one round at a time: the offers after each claim.
+            var steps = new (string Played, string[] OfferedAfter)[]
+            {
+                (RampGoalFixtures.Slippery, new[] { RampGoalFixtures.Hoarder, RampGoalFixtures.Spoiler }),                  // Featherfoot waits
+                (RampGoalFixtures.Spoiler, new[] { RampGoalFixtures.Hoarder, RampGoalFixtures.Featherfoot }),               // Thief waits
+                (RampGoalFixtures.Hoarder, new[] { RampGoalFixtures.Featherfoot, RampGoalFixtures.Thief }),                 // Bulwark waits
+                (RampGoalFixtures.Thief, new[] { RampGoalFixtures.Featherfoot, RampGoalFixtures.Bulwark }),
+                (RampGoalFixtures.Bulwark, new[] { RampGoalFixtures.Featherfoot }),
+            };
+
             var rounds = ToStep4();
-            rounds.Add(RampGoalFixtures.RoundFor(ChickenClass.Fatty, variantKey: RampGoalFixtures.Bulwark)); // Hoarder is the one that is open
+            foreach (var step in steps)
+            {
+                rounds.Add(Play(step.Played));
+                var state = RampController.Fold(rounds, FourSteps());
+                CollectionAssert.AreEquivalent(step.OfferedAfter, Offered(state), $"offers after {step.Played}");
+                Assert.AreEqual(ClassOf(step.Played), state.LastClaimedRoleKey, $"the class just played after {step.Played}");
+                Assert.IsFalse(state.IsComplete);
+            }
+
+            rounds.Add(Play(RampGoalFixtures.Featherfoot));
+            var done = RampController.Fold(rounds, FourSteps());
+            Assert.IsTrue(done.IsComplete, "The sixth kit completes it: always six rounds, never a dead end.");
+            CollectionAssert.IsEmpty(done.OfferedGrants);
+            Assert.AreEqual(string.Empty, done.LastClaimedRoleKey);
+        }
+
+        [Test]
+        public void Fold_Step4_OffersTheLastClassAtOnce_WhenNoOtherClassHasKitsLeft()
+        {
+            // Fatty and Speedy are finished; Spoiler was the last claim, so Thief would be held back if anything else were left.
+            var rounds = Rounds(ToStep4(), RampGoalFixtures.Hoarder, RampGoalFixtures.Slippery, RampGoalFixtures.Bulwark,
+                RampGoalFixtures.Featherfoot, RampGoalFixtures.Spoiler);
 
             var state = RampController.Fold(rounds, FourSteps());
-            CollectionAssert.Contains(state.UnlockedVariantKeys, RampGoalFixtures.Hoarder);
-            CollectionAssert.DoesNotContain(state.UnlockedVariantKeys, RampGoalFixtures.Bulwark,
-                "A Bulwark round is not a Hoarder round: Bulwark opens only after one with Hoarder.");
-            CollectionAssert.DoesNotContain(state.UnlockedRoleKeys, UnlockKeyTable.RoleKey(ChickenClass.Speedy));
-            Assert.AreEqual(RampGoalFixtures.Hoarder, state.PendingVariantKey);
+            CollectionAssert.AreEquivalent(new[] { RampGoalFixtures.Thief }, Offered(state));
+            Assert.AreEqual(ClassOf(RampGoalFixtures.Spoiler), state.LastClaimedRoleKey);
+            Assert.AreEqual(5, state.ChainDone);
+        }
+
+        [Test]
+        public void Fold_Step4_EveryPlayOrder_CompletesInSixRounds_AndNeverClosesAnOpenKit()
+        {
+            int finished = 0;
+            Walk(ToStep4(), 0, new HashSet<string>());
+
+            // Offers are 3, then 2 or 3, ... : the walk must have reached the end by more than one road.
+            Assert.Greater(finished, 1, "the walk visited no complete play order");
+
+            void Walk(List<RoundOutcome> rounds, int claimed, HashSet<string> openBefore)
+            {
+                var state = RampController.Fold(rounds, FourSteps());
+                foreach (string kit in openBefore)
+                    CollectionAssert.Contains(state.UnlockedVariantKeys, kit, $"{kit} was open and closed again after {claimed} claim(s)");
+                if (claimed == SixKits.Length)
+                {
+                    // The chain counters exist only while step 4 runs: a complete ramp reports none.
+                    Assert.IsTrue(state.IsComplete, "six claims complete the ramp whatever the order");
+                    finished++;
+                    return;
+                }
+
+                Assert.AreEqual(claimed, state.ChainDone, "each round with an offered kit claims exactly one kit");
+                Assert.IsFalse(state.IsComplete, $"complete after only {claimed} claim(s)");
+                var offered = state.OfferedGrants.ToList();
+                Assert.IsNotEmpty(offered, $"dead end after {claimed} claim(s): nothing is on offer");
+
+                if (state.LastClaimedRoleKey.Length > 0 && offered.Any(g => g.RoleKey == state.LastClaimedRoleKey))
+                    Assert.IsTrue(offered.All(g => g.RoleKey == state.LastClaimedRoleKey),
+                        "a kit of the class claimed last is offered only when nothing else is");
+
+                var openNow = new HashSet<string>(state.UnlockedVariantKeys);
+                foreach (var grant in offered)
+                {
+                    var next = new List<RoundOutcome>(rounds) { Play(grant.VariantKey) };
+                    Walk(next, claimed + 1, openNow);
+                }
+            }
+        }
+
+        [Test]
+        public void Fold_ARoundWithAKitNotOnOffer_ClaimsIt_AndWithdrawsNoOffer()
+        {
+            // Only reachable with the dev bypass: Bulwark was not on offer, and the round still claims it.
+            var before = RampController.Fold(ToStep4(), FourSteps());
+            var rounds = Rounds(ToStep4(), RampGoalFixtures.Bulwark);
+
+            var state = RampController.Fold(rounds, FourSteps());
+            Assert.AreEqual(1, state.ChainDone);
+            CollectionAssert.Contains(state.UnlockedVariantKeys, RampGoalFixtures.Bulwark, "a claimed kit is open");
+            CollectionAssert.DoesNotContain(Offered(state), RampGoalFixtures.Bulwark, "a claimed kit is not offered again");
+            foreach (var grant in before.OfferedGrants)
+                CollectionAssert.Contains(state.UnlockedVariantKeys, grant.VariantKey, $"{grant.VariantKey} was on offer and must stay open");
+            CollectionAssert.Contains(Offered(state), RampGoalFixtures.Hoarder, "the signature kit is on offer until it is played");
+        }
+
+        [Test]
+        public void Fold_Complete_NeedsEveryKit_NotOnlyTheLastGrant()
+        {
+            var rounds = RampGoalFixtures.RoundsThatClearTheCanonicalRampWithKits(RampGoalFixtures.Shipped);
+            rounds.RemoveAt(1);                                                       // no Hoarder round; Thief is still played last
+            Assert.IsFalse(RampController.Fold(rounds, FourSteps()).IsComplete, "A round with the last kit alone does not finish the ramp.");
+
+            rounds.Add(Play(RampGoalFixtures.Hoarder));
+            Assert.IsTrue(RampController.Fold(rounds, FourSteps()).IsComplete);
+        }
+
+        [Test]
+        public void Fold_AJournalThatWalkedTheOldFixedChain_StaysCompleteAtTheSameRound()
+        {
+            var rounds = RampGoalFixtures.RoundsThatClearTheCanonicalRampWithKits(RampGoalFixtures.Shipped);
+            for (int played = 1; played < rounds.Count; played++)
+                Assert.IsFalse(RampController.Fold(rounds.Take(played).ToList(), FourSteps()).IsComplete, $"complete after {played} rounds");
+
+            var state = RampController.Fold(rounds, FourSteps());
+            Assert.IsTrue(state.IsComplete);
+            Assert.AreEqual(rounds.Count - 1, state.CompletedAtRoundIndex, "the Thief round, as before");
+        }
+
+        [Test]
+        public void Fold_SameRoundsSameResult()
+        {
+            var rounds = Rounds(ToStep4(), RampGoalFixtures.Slippery, RampGoalFixtures.Spoiler);
+            var a = RampController.Fold(rounds, FourSteps());
+            var b = RampController.Fold(new List<RoundOutcome>(rounds), FourSteps());
+
+            CollectionAssert.AreEqual(a.OfferedGrants.Select(g => g.VariantKey).ToList(), b.OfferedGrants.Select(g => g.VariantKey).ToList());
+            CollectionAssert.AreEqual(a.UnlockedVariantKeys, b.UnlockedVariantKeys);
+            CollectionAssert.AreEqual(a.UnlockedRoleKeys, b.UnlockedRoleKeys);
+            Assert.AreEqual(a.LastClaimedRoleKey, b.LastClaimedRoleKey);
+            Assert.AreEqual(a.ChainDone, b.ChainDone);
+            Assert.AreEqual(a.StepNumber, b.StepNumber);
         }
 
         [Test]
@@ -495,7 +628,7 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void ShippedRamp_Step2AddsTheBully_Step4OpensTheOtherClassesOneKitAtATime()
+        public void ShippedRamp_Step2AddsTheBully_Step4OffersTheSignatureKitOfEveryClass()
         {
             var config = Config();
             var afterBank10 = RampController.Fold(new[]
@@ -511,9 +644,12 @@ namespace CluckWars.Tests
             };
             var atStep4 = RampController.Fold(rounds, config.RampSteps);
             Assert.AreEqual(4, atStep4.StepNumber);
-            CollectionAssert.Contains(atStep4.UnlockedVariantKeys, RampGoalFixtures.Hoarder);
-            CollectionAssert.DoesNotContain(atStep4.UnlockedVariantKeys, RampGoalFixtures.Bulwark);
-            CollectionAssert.DoesNotContain(atStep4.UnlockedRoleKeys, UnlockKeyTable.RoleKey(ChickenClass.Speedy));
+            foreach (string kit in new[] { RampGoalFixtures.Hoarder, RampGoalFixtures.Slippery, RampGoalFixtures.Spoiler })
+                CollectionAssert.Contains(atStep4.UnlockedVariantKeys, kit, $"{kit} is on offer at step 4");
+            foreach (string kit in new[] { RampGoalFixtures.Bulwark, RampGoalFixtures.Featherfoot, RampGoalFixtures.Thief })
+                CollectionAssert.DoesNotContain(atStep4.UnlockedVariantKeys, kit, $"{kit} waits for a round with its signature kit");
+            foreach (var cls in new[] { ChickenClass.Warrior, ChickenClass.Fatty, ChickenClass.Speedy, ChickenClass.Assassin })
+                CollectionAssert.Contains(atStep4.UnlockedRoleKeys, UnlockKeyTable.RoleKey(cls), $"{cls} is open at step 4");
         }
 
         [Test]
@@ -1042,7 +1178,7 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void Build_RampView_CarriesTheStepKey_TheKitLock_AndThePendingKit()
+        public void Build_RampView_CarriesTheStepKey_TheKitLock_AndTheOffers()
         {
             var config = Config();
             var rounds = new List<RoundOutcome>
@@ -1059,14 +1195,22 @@ namespace CluckWars.Tests
             Assert.IsTrue(ramp.IsVariantUnlocked(RampGoalFixtures.Hoarder));
             Assert.IsFalse(ramp.IsVariantUnlocked(RampGoalFixtures.Bulwark));
             Assert.IsFalse(ramp.IsVariantUnlocked(null));
-            Assert.AreEqual(RampGoalFixtures.Hoarder, ramp.PendingVariantKey);
-            Assert.AreEqual(UnlockKeyTable.RoleKey(ChickenClass.Fatty), ramp.PendingRoleKey);
+            CollectionAssert.AreEquivalent(new[] { RampGoalFixtures.Hoarder, RampGoalFixtures.Slippery, RampGoalFixtures.Spoiler }, ramp.OfferedVariantKeys);
+            Assert.IsTrue(ramp.IsVariantOffered(RampGoalFixtures.Hoarder));
+            Assert.IsFalse(ramp.IsVariantOffered(RampGoalFixtures.Bulwark), "waits for its signature kit");
+            Assert.IsFalse(ramp.IsVariantOffered(RampGoalFixtures.Enforcer), "played already: open, not offered");
+            Assert.IsFalse(ramp.IsVariantOffered(null));
+            foreach (var cls in new[] { ChickenClass.Fatty, ChickenClass.Speedy, ChickenClass.Assassin })
+                Assert.IsTrue(ramp.IsRoleOffered(UnlockKeyTable.RoleKey(cls)), $"{cls} has a kit on offer");
+            Assert.IsFalse(ramp.IsRoleOffered(UnlockKeyTable.RoleKey(ChickenClass.Warrior)), "Warrior has nothing left to offer");
+            Assert.IsFalse(ramp.IsRoleOffered(string.Empty));
 
             var done = UnlocksFold.Build(RampGoalFixtures.RoundsThatClearTheCanonicalRampWithKits(Start), SyntheticFromShipped(config), null, Utc, Start).Ramp;
             Assert.IsTrue(done.IsComplete);
             Assert.AreEqual(string.Empty, done.StepKey, "Nothing to show once the ramp is complete.");
             Assert.IsTrue(done.IsVariantUnlocked(RampGoalFixtures.Thief), "Every kit is open once the ramp is complete.");
-            Assert.AreEqual(string.Empty, done.PendingVariantKey);
+            CollectionAssert.IsEmpty(done.OfferedVariantKeys, "Nothing is on offer once the ramp is complete.");
+            Assert.IsFalse(done.IsRoleOffered(UnlockKeyTable.RoleKey(ChickenClass.Fatty)));
         }
 
         private static ProgressionConfigSO SyntheticFromShipped(ProgressionConfigSO shipped) =>

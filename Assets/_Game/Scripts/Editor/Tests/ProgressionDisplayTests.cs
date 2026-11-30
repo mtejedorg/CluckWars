@@ -225,13 +225,16 @@ namespace CluckWars.Tests
             };
             var ramp = UnlocksFold.Build(step4, _cfg, null, TimeZoneInfo.Utc, shipped).Ramp;
             Assert.AreEqual(0f, ramp.Target, "The sequential step has no single number.");
-            Assert.AreEqual(6, ramp.ChainTotal, "Six kits open one at a time: two Fatty, two Speedy, two Assassin.");
+            Assert.AreEqual(6, ramp.ChainTotal, "Six kits are played one round each: two Fatty, two Speedy, two Assassin.");
             Assert.AreEqual(0, ramp.ChainDone);
+            CollectionAssert.AreEquivalent(new[] { RampGoalFixtures.Hoarder, RampGoalFixtures.Slippery, RampGoalFixtures.Spoiler }, ramp.OfferedVariantKeys);
 
             step4.Add(RampGoalFixtures.RoundFor(ChickenClass.Fatty, variantKey: RampGoalFixtures.Hoarder));
             ramp = UnlocksFold.Build(step4, _cfg, null, TimeZoneInfo.Utc, shipped).Ramp;
             Assert.AreEqual(1, ramp.ChainDone, "One bird tried.");
-            Assert.AreEqual(RampGoalFixtures.Bulwark, ramp.PendingVariantKey);
+            CollectionAssert.AreEquivalent(new[] { RampGoalFixtures.Slippery, RampGoalFixtures.Spoiler }, ramp.OfferedVariantKeys,
+                "The Fatty kit just played is no longer offered and the other Fatty kit waits one round.");
+            Assert.AreEqual("class.fatty", ramp.LastClaimedRoleKey);
         }
 
         [Test]

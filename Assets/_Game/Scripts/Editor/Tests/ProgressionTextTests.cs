@@ -98,6 +98,50 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void EveryRecordGroup_AndEveryShippedBannerKey_HasAPlainNameRow()
+        {
+            var missing = new List<string>();
+
+            foreach (string group in Enum.GetNames(typeof(RecordGroup)))
+            {
+                if (!ProgressionText.TryGetGroupRow(group, out string row)) { missing.Add($"record group {group}: not in the ProgressionText table"); continue; }
+                if (!UiText.HasKey(row)) { missing.Add($"record group {group}: no csv row {row}"); continue; }
+                Assert.IsEmpty(PlaceholdersOf(row), $"{row}: a group name is a plain word, never a template.");
+                Assert.AreEqual(group, UiText.Get(row), $"{row} no longer names the {group} group; the wording changed, so update this check with it.");
+            }
+
+            var banners = Config().Banners;
+            Assert.GreaterOrEqual(banners.Length, 3, "Far too few banners collected; the config stopped being scanned.");
+            foreach (var banner in banners)
+            {
+                if (!ProgressionText.TryGetBannerRow(banner.Key, out string row)) { missing.Add($"banner {banner.Key}: not in the ProgressionText table"); continue; }
+                if (!UiText.HasKey(row)) { missing.Add($"banner {banner.Key}: no csv row {row}"); continue; }
+                Assert.IsEmpty(PlaceholdersOf(row), $"{row}: a banner name is a plain word, never a template.");
+                Assert.IsNotEmpty(UiText.Get(row));
+            }
+
+            Assert.IsEmpty(missing, string.Join("\n", missing));
+        }
+
+        [Test]
+        public void EveryGroupAndBannerTableEntry_BelongsToShippedContent_SoNoRowIsDead()
+        {
+            var groups = new HashSet<string>(Enum.GetNames(typeof(RecordGroup)));
+            var banners = new HashSet<string>(Config().Banners.Select(b => b.Key));
+            Assert.IsEmpty(ProgressionText.GroupKeys.Where(g => !groups.Contains(g)).ToList(), "a group row for a group that no longer exists");
+            Assert.IsEmpty(ProgressionText.BannerKeys.Where(k => !banners.Contains(k)).ToList(), "a banner row for a banner that no longer ships");
+        }
+
+        [Test]
+        public void AGroupOrBannerWithNoRow_ShowsItsOwnName_AndSaysSoOnce()
+        {
+            Assert.AreEqual("Mystery", ProgressionText.GroupName("Mystery"));
+            Assert.AreEqual("Mystery", ProgressionText.GroupName("Mystery"));
+            Assert.AreEqual("Moonlit", ProgressionText.BannerName("banner.moonlit", "Moonlit"));
+            Assert.AreEqual(2, UiText.Problems.Count, "one report per unknown key, not per read");
+        }
+
+        [Test]
         public void EveryRampStepKey_ThatTheRampCanShow_ResolvesAPlayerFacingName()
         {
             foreach (var step in Config().RampSteps.Where(s => s != null))

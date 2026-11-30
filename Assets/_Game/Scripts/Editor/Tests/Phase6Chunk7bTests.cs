@@ -171,6 +171,22 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void Music_ThePodiumBedIsTimedFromTheEndedEdge_NotFromThePopulatedPanel()
+        {
+            // BL-249: the bed starts EndMusicFadeOutSeconds after the Ended edge (as the fade-out does), not after the
+            // panel is populated 0.5 s later, and does not wait for the populate.
+            string src = Read("Assets/_Game/Scripts/UI/MatchOverlaysController.cs");
+            int at = src.IndexOf("MatchPresentationRules.StartsPodiumBed(", System.StringComparison.Ordinal);
+            Assert.GreaterOrEqual(at, 0);
+            int lineStart = src.LastIndexOf('\n', at) + 1;
+            string line = src.Substring(lineStart, src.IndexOf('\n', at) - lineStart);
+            StringAssert.Contains("Time.unscaledTime - _matchEndEdgeAt", line);
+            StringAssert.DoesNotContain("_matchEndPopulated", line, "the bed reads no totals, so it need not wait for the populate");
+            StringAssert.DoesNotContain("_podiumShownAt", src, "the populate no longer times the bed");
+            Assert.Less(RoundAnnouncer.EndSettleSeconds, MatchPresentationRules.EndMusicFadeOutSeconds, "still after the settle window: never over an empty panel");
+        }
+
+        [Test]
         public void Music_GoFadesTheMatchLoopIn_AndTheRoundEndFadesItOut_NeverCuts()
         {
             Assert.AreEqual(0.25f, MatchPresentationRules.GoMusicFadeInSeconds, 1e-6f);
