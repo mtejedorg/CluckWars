@@ -13,6 +13,7 @@
 .NOTES
   Exit codes: 0 every requested target built, 1 a target failed after the retries, 2 could not start
   (Unity or a game client is already running, Unity not found).
+  A production build of a clean tree also tags HEAD `v<semver>-rc+<build>` (release candidate, local only).
   It replaces Builds/Windows and Builds/Android. The build number is stamped by the build menu itself.
   The environment variables are inherited by UnityLinker and il2cpp. On 2026-11-26 their coreclr runtime crashed with
   0xC0000005 (exit -1073741819) at a different place on every run; with these set the full Android build passed.
@@ -75,6 +76,10 @@ function Get-Verdict([string]$log) {
     @{ ok = $okAll; crash = $crashed; why = ($bad -join ', ') }
 }
 
+# Release-candidate tag: only a production build of a clean tree is worth one (the tag must name what was built).
+$headAtStart = (git rev-parse HEAD)
+$cleanAtStart = -not (git status --porcelain --untracked-files=no)
+
 $attempt = 0; $verdict = $null; $log = ''
 do {
     $attempt++
@@ -95,7 +100,21 @@ $lines | ForEach-Object { Write-Host $_ }
 $dirty = git status --porcelain -- 'Assets/UniversalRenderPipelineGlobalSettings.asset'
 if ($dirty) { Write-Host '[build] NOTE: Assets/UniversalRenderPipelineGlobalSettings.asset was modified by the build; restore it with: git checkout -- Assets/UniversalRenderPipelineGlobalSettings.asset' }
 
-if ($verdict.ok) { Write-Host "[build] PASS ($Target)"; exit 0 }
+if ($verdict.ok) {
+    # Tags made here are release candidates: `v<semver>-rc+<build>`. The final `v<semver>+<build>` is made by
+    # tools\build\release.ps1 at the merge to main, once Maestro has approved the candidate.
+    $tagLine = Select-String -Path $log -Pattern 'tag this commit as (v\S+)' | Select-Object -Last 1
+    if ($Target -eq 'TestSession') { Write-Host '[build] no tag: dev-tools builds are not release candidates' }
+    elseif (-not $tagLine) { Write-Host '[build] no tag: the log carries no build-number line' }
+    elseif (-not $cleanAtStart) { Write-Host '[build] no tag: the tree had uncommitted tracked changes when the build started' }
+    elseif ((git rev-parse HEAD) -ne $headAtStart) { Write-Host '[build] no tag: HEAD moved during the build' }
+    else {
+        $rc = $tagLine.Matches[0].Groups[1].Value -replace '\+', '-rc+'
+        if (git tag -l $rc) { Write-Host "[build] tag $rc already exists" }
+        else { git tag $rc $headAtStart; Write-Host "[build] tagged $headAtStart as $rc (local; push with: git push origin `"$rc`")" }
+    }
+    Write-Host "[build] PASS ($Target)"; exit 0
+}
 Write-Host "[build] FAIL ($Target): $($verdict.why); first errors:"
 Select-String -Path $log -Pattern 'error CS\d+|Build failed|Tundra build failed|BuildFailedException' | Select-Object -First 8 | ForEach-Object { Write-Host ('  ' + $_.Line.Trim()) }
 exit 1
