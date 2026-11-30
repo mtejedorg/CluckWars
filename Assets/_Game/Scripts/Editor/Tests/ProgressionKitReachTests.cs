@@ -85,6 +85,16 @@ namespace CluckWars.Tests
             return feeds;
         }
 
+        /// <summary>
+        /// How many of a kit's moves can land a hit on a rival (a steal, stun, shove, slow or the death mark). Hits
+        /// landed are kit-bound: the Hoarder lands about one a round, the Enforcer about seven, so the metric is
+        /// forbidden in live goals and dailies even though every kit has some move that reports hits.
+        /// </summary>
+        private static int RivalHitMoves(Kit kit) =>
+            (kit.Passive.Kit ?? Array.Empty<AbilityBaseSO>()).Count(m => m != null && m.ReportsCastHits &&
+                (m.Job == AbilityJob.Steal || m.Job == AbilityJob.Stun || m.Job == AbilityJob.Shove ||
+                 m.Job == AbilityJob.Slow || m.Job == AbilityJob.DeathMark));
+
         private static List<Kit> KitsMissing(Feed feed) => Kits().Where(k => !k.Feeds.Contains(feed)).ToList();
 
         // An exhaustive switch over every metric: a metric added to either enum fails the test until it is mapped here.
@@ -97,6 +107,7 @@ namespace CluckWars.Tests
                 case GoalMetric.AbilitiesCast: return Feed.MovesUsed;
                 case GoalMetric.AbilitiesConnected: return Feed.HitsLanded;
                 case GoalMetric.RoundsAsRole: return Feed.RoundsAsClass;
+                case GoalMetric.RoundsBankedAtLeast: return Feed.Banked;
                 case GoalMetric.RivalsRobbed: return Feed.Steals;
                 case GoalMetric.RoundsStolenExceededBanked: return Feed.Steals;
                 case GoalMetric.ControlAbilitiesConnected: return Feed.ControlHits;
@@ -140,8 +151,31 @@ namespace CluckWars.Tests
             Assert.IsTrue(kits.Any(k => k.Feeds.Contains(Feed.Disables)), "Some kit must disable (the Spoiler's Hunt).");
             Assert.IsNotEmpty(KitsMissing(Feed.Disables), "Most kits cannot disable anyone.");
             Assert.IsNotEmpty(KitsMissing(Feed.ControlHits), "Some kit must lack a control hit (the Hoarder, the Thief).");
-            Assert.IsEmpty(KitsMissing(Feed.HitsLanded), "Every kit has a move that reports hits (Peck, Stun, Shove or Steal).");
             Assert.IsEmpty(KitsMissing(Feed.MovesUsed));
+        }
+
+        [Test]
+        public void Canary_HitsLandedAreNotUniversal_SoNoGoalOrDailyMayCountThem()
+        {
+            // Every kit has some move that reports hits, so the feed alone cannot tell the kits apart; what differs is
+            // how many moves can hit a rival. If every kit had the same count, the claim "hits are kit-bound" would be blind.
+            var counts = Kits().Select(RivalHitMoves).ToList();
+            Assert.Greater(counts.Distinct().Count(), 1,
+                "Every kit has the same number of rival-hitting moves; hits landed would be even and this guard's premise is gone. " +
+                "Re-measure with the simulator (casts and connected per kit) before allowing hits in a goal.");
+        }
+
+        [Test]
+        public void NoLiveGoalOrDaily_CountsHitsLanded()
+        {
+            foreach (var goal in Config().GoalTemplates.Where(t => t != null && IsLive(t.RetiredFromDay)))
+                Assert.AreNotEqual(GoalMetric.AbilitiesConnected, goal.Metric,
+                    $"{goal.Key} counts hits landed, which are kit-bound (Hoarder about 1 a round, Enforcer about 7). ARCH-PRG-07: bank, play or use moves instead.");
+
+            foreach (var daily in DailyTask.Templates.Where(t => IsLive(t.RetiredFromDay)))
+                foreach (var condition in daily.Conditions)
+                    Assert.AreNotEqual(RecordMetric.AbilitiesConnected, condition.Metric,
+                        $"{daily.Key} asks for hits landed, which are kit-bound. ARCH-PRG-07: ask for banked or moves used instead. Hits stay valid for records only.");
         }
 
         [Test]
@@ -174,7 +208,7 @@ namespace CluckWars.Tests
                 var missing = KitsMissing(FeedOf(goal.Metric));
                 Assert.IsEmpty(missing,
                     $"{goal.Key} counts {goal.Metric}, which {string.Join(", ", missing)} can never feed. ARCH-PRG-07: " +
-                    "a goal must be reachable by every kit. Count banked, rounds, moves, hits or rounds as a class instead.");
+                    "a goal must be reachable by every kit. Count banked, rounds, moves or rounds as a class instead.");
             }
         }
 

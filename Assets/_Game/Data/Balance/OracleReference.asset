@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6f1c0b7e9d3a4e58b2a47c10d5e8f391, type: 3}
   m_Name: OracleReference
   m_EditorClassIdentifier: 
-  AcceptedOn: 2026-11-25
-  Note: 'G7: the Enforcer replaces Relentless, the Bully''s kit and Peck x1.4 (BL-226)'
+  AcceptedOn: 2026-11-30
+  Note: speed flatten d052ff55 and Thief mark v2
   MapFingerprint: be5e5449aca95e44
   Origin: 1
   Entries:
@@ -24,13 +24,13 @@ MonoBehaviour:
     BestSeconds: 60
     OffsetSeconds: 0
   - Label: Fatty_Hoarder
-    BestSeconds: 19.44445
+    BestSeconds: 19.111116
     OffsetSeconds: 0
   - Label: Fatty_Bulwark
-    BestSeconds: 20.022224
+    BestSeconds: 19.622223
     OffsetSeconds: 0
   - Label: Warrior_Enforcer
-    BestSeconds: 57.18756
+    BestSeconds: 58.064575
     OffsetSeconds: 0
   - Label: Warrior_Bully
     BestSeconds: 56.25006

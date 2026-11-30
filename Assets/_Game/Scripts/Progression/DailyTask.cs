@@ -23,7 +23,7 @@ namespace CluckWars.Progression
     /// appending a template with a later start never re-deals a past day (<c>ProgressionCatalogueTests</c> pins
     /// the shipped entries against a committed snapshot; retire by date, never delete). Every template must be
     /// reachable by every kit (<c>ARCH-PRG-07</c>, <c>ProgressionKitReachTests</c>): only banking, finishing a
-    /// round, moves used and hits landed qualify.
+    /// round and moves used qualify (hits landed are kit-bound: the Hoarder lands about one a round, the Enforcer about seven).
     /// </para>
     /// </remarks>
     public static class DailyTask
@@ -82,6 +82,9 @@ namespace CluckWars.Progression
                 ShippedFromDay),
             new Template("daily.hits_3", "Land 3 Hits", "Land 3 hits with any move in one round.",
                 new[] { new RecordCondition { Metric = RecordMetric.AbilitiesConnected, Comparison = RecordComparison.AtLeast, Value = 3f } },
+                ShippedFromDay, retiredFromDay: "2026-11-30"),
+            new Template("daily.bank_10", "Bank 10", "Bank at least 10 in one round.",
+                new[] { new RecordCondition { Metric = RecordMetric.BankedTotal, Comparison = RecordComparison.AtLeast, Value = 10f } },
                 ShippedFromDay),
         };
 

@@ -1047,7 +1047,10 @@ namespace CluckWars.Tests
             for (var day = new DateTime(2026, 11, 30); day < new DateTime(2027, 11, 30); day = day.AddDays(1))
                 seen.Add(DailyTask.ForDay(ProgressionCalendar.FormatDay(day)).Key);
 
-            CollectionAssert.AreEquivalent(DailyTask.Templates.Select(t => t.Key).ToList(), seen);
+            // A template retired on its own start day (daily.hits_3) is never dealt: only the ones active that year.
+            var dealable = DailyTask.Templates.Where(t => t.IsActiveOn("2026-11-30") || t.IsActiveOn("2027-11-29")).Select(t => t.Key).ToList();
+            CollectionAssert.AreEquivalent(dealable, seen);
+            CollectionAssert.DoesNotContain(seen, "daily.hits_3", "Hits landed are kit-bound (ARCH-PRG-07): that daily is retired.");
         }
 
         [Test]
@@ -1101,29 +1104,50 @@ namespace CluckWars.Tests
             foreach (var template in DailyTask.Templates)
             {
                 var round = RampGoalFixtures.RoundFor(ChickenClass.Warrior,
-                    banked: 5f, abilities: new[] { RampGoalFixtures.Tally("ability.peck", 10, 3) });
+                    banked: 10f, abilities: new[] { RampGoalFixtures.Tally("ability.peck", 10, 3) });
                 Assert.IsTrue(DailyTask.IsSatisfiedBy(template, round),
                     $"'{template.Key}' must be completable without placing first.");
             }
         }
 
         [Test]
-        public void MovesAndHitsTemplates_ReadTheRoundsAbilityTallies_AcrossAbilities()
+        public void MovesTemplate_ReadsTheRoundsAbilityTallies_AcrossAbilities()
         {
             var moves = DailyTask.Templates.Single(t => t.Key == "daily.moves_10");
-            var hits = DailyTask.Templates.Single(t => t.Key == "daily.hits_3");
 
             var split = RampGoalFixtures.RoundFor(ChickenClass.Fatty, abilities: new[]
             {
                 RampGoalFixtures.Tally("ability.a", 6, 1), RampGoalFixtures.Tally("ability.b", 4, 2),
             });
             Assert.IsTrue(DailyTask.IsSatisfiedBy(moves, split), "6 + 4 casts across two moves is 10 moves.");
-            Assert.IsTrue(DailyTask.IsSatisfiedBy(hits, split), "1 + 2 connected across two moves is 3 hits.");
 
             var short9 = RampGoalFixtures.RoundFor(ChickenClass.Fatty, abilities: new[] { RampGoalFixtures.Tally("ability.a", 9, 2) });
             Assert.IsFalse(DailyTask.IsSatisfiedBy(moves, short9));
-            Assert.IsFalse(DailyTask.IsSatisfiedBy(hits, short9));
             Assert.IsFalse(DailyTask.IsSatisfiedBy(moves, RampGoalFixtures.RoundFor(ChickenClass.Fatty)), "No tallies: nothing counted.");
+        }
+
+        [Test]
+        public void Bank10Template_NeedsAtLeastTenBankedInOneRound_AndNeverReadsHits()
+        {
+            var bank10 = DailyTask.Templates.Single(t => t.Key == "daily.bank_10");
+            Assert.AreEqual(1, bank10.Conditions.Length, "A single condition on purpose.");
+            Assert.AreEqual(DailyTask.ShippedFromDay, bank10.ActiveFromDay);
+            Assert.IsTrue(bank10.IsActiveOn("2026-12-08"));
+
+            Assert.IsTrue(DailyTask.IsSatisfiedBy(bank10, RampGoalFixtures.RoundFor(ChickenClass.Fatty, banked: 10f)), "Exactly 10 counts.");
+            Assert.IsTrue(DailyTask.IsSatisfiedBy(bank10, RampGoalFixtures.RoundFor(ChickenClass.Fatty, banked: 25f)));
+            Assert.IsFalse(DailyTask.IsSatisfiedBy(bank10, RampGoalFixtures.RoundFor(ChickenClass.Fatty, banked: 9.9f)), "9.9 does not.");
+            Assert.IsFalse(DailyTask.IsSatisfiedBy(bank10, RampGoalFixtures.RoundFor(ChickenClass.Fatty, banked: 9f,
+                abilities: new[] { RampGoalFixtures.Tally("ability.a", 20, 20) })), "Casts and hits never stand in for banking.");
+        }
+
+        [Test]
+        public void HitsTemplate_IsRetiredFromItsFirstDay_SoItIsNeverDealt()
+        {
+            var hits = DailyTask.Templates.Single(t => t.Key == "daily.hits_3");
+            Assert.AreEqual("2026-11-30", hits.RetiredFromDay);
+            Assert.IsFalse(hits.IsActiveOn("2026-11-30"));
+            Assert.IsFalse(hits.IsActiveOn("2027-06-01"));
         }
 
         [Test]
@@ -1153,7 +1177,7 @@ namespace CluckWars.Tests
 
         /// <summary>A round that satisfies every daily task at once: banks 5, uses 10 moves, lands 3 hits.</summary>
         private static RoundOutcome RichRound(DateTime at, ChickenClass role = ChickenClass.Warrior) =>
-            RampGoalFixtures.RoundFor(role, at: at, placement: 4, banked: 5f,
+            RampGoalFixtures.RoundFor(role, at: at, placement: 4, banked: 10f,
                 abilities: new[] { RampGoalFixtures.Tally("ability.peck", 10, 3) });
 
         [Test]
@@ -1282,6 +1306,58 @@ namespace CluckWars.Tests
                 Assert.AreEqual(55, UnlocksFold.ComputeBonusGrain(rounds, cfg, null, Utc), "Goal 40 + daily 15 once the shown goal is met.");
             }
             finally { RampGoalFixtures.Destroy(cfg); RampGoalFixtures.Destroy(steps); RampGoalFixtures.Destroy(goals); }
+        }
+
+        private static float GoodRoundsProgress(float bar, params float[] banked)
+        {
+            var steps = RampGoalFixtures.CanonicalSteps();
+            var goal = RampGoalFixtures.Goal("goal.good", GoalMetric.RoundsBankedAtLeast, (3f, 40));
+            goal.PerRoundAtLeast = bar;
+            var goals = new[] { goal };
+            var cfg = SyntheticConfig(steps, goals);
+            try
+            {
+                var rounds = RampGoalFixtures.RoundsThatClearTheCanonicalRamp(Start);
+                for (int i = 0; i < banked.Length; i++)
+                    rounds.Add(RampGoalFixtures.RoundFor(ChickenClass.Warrior, at: Start.AddMinutes(10 + i), placement: 4, banked: banked[i]));
+                // A template with no bar is invalid (Problem()), so the fold refuses to deal it: no goal, no progress.
+                return UnlocksFold.Build(rounds, cfg, null, Utc, Start.AddMinutes(10 + banked.Length))
+                    .Goals.Select(g => g.Progress).DefaultIfEmpty(0f).Single();
+            }
+            finally { RampGoalFixtures.Destroy(cfg); RampGoalFixtures.Destroy(steps); RampGoalFixtures.Destroy(goals); }
+        }
+
+        [Test]
+        public void RoundsBankedAtLeast_CountsEachRoundAtTheBar_ExactlyTenCounts_NineNineDoesNot()
+        {
+            Assert.AreEqual(1f, GoodRoundsProgress(10f, 10f), "A round banking exactly 10 counts.");
+            Assert.AreEqual(0f, GoodRoundsProgress(10f, 9.9f), "9.9 does not.");
+            Assert.AreEqual(2f, GoodRoundsProgress(10f, 25f, 3f, 10f, 9.9f), "One per round, never the banked amount: 25 is one good round, not 2.5.");
+        }
+
+        [Test]
+        public void RoundsBankedAtLeast_WithNoBar_CountsNothingRatherThanEveryRound()
+        {
+            Assert.AreEqual(0f, GoodRoundsProgress(0f, 10f, 50f), "A missing bar counts nothing.");
+        }
+
+        [Test]
+        public void GoalProblem_RequiresABarForRoundsBankedAtLeast_AndForbidsItElsewhere()
+        {
+            var good = RampGoalFixtures.Goal("goal.good", GoalMetric.RoundsBankedAtLeast, (3f, 40));
+            var bank = RampGoalFixtures.Goal("goal.bank", GoalMetric.BankedTotal, (10f, 40));
+            try
+            {
+                good.PerRoundAtLeast = 0f;
+                Assert.IsNotNull(good.Problem(), "No bar, no goal.");
+                good.PerRoundAtLeast = 10f;
+                Assert.IsNull(good.Problem());
+                bank.PerRoundAtLeast = 10f;
+                Assert.IsNotNull(bank.Problem(), "Only the per-round metric may carry a bar.");
+                bank.PerRoundAtLeast = 0f;
+                Assert.IsNull(bank.Problem());
+            }
+            finally { RampGoalFixtures.Destroy(new[] { good, bank }); }
         }
 
         [Test]
@@ -1526,7 +1602,7 @@ namespace CluckWars.Tests
         {
             var byKey = Config().GoalTemplates.ToDictionary(t => t.Key);
             CollectionAssert.AreEquivalent(
-                new[] { "goal.play_rounds", "goal.bank_total", "goal.use_moves", "goal.land_hits", "goal.class_mission" },
+                new[] { "goal.play_rounds", "goal.bank_total", "goal.use_moves", "goal.land_hits", "goal.class_mission", "goal.good_rounds" },
                 byKey.Keys.ToList());
 
             void Tiers(string key, GoalMetric metric, params (float, int)[] expected)
@@ -1537,9 +1613,16 @@ namespace CluckWars.Tests
 
             Tiers("goal.play_rounds", GoalMetric.RoundsPlayed, (20f, 45), (30f, 70));
             Tiers("goal.bank_total", GoalMetric.BankedTotal, (100f, 40), (150f, 60), (200f, 85));
-            Tiers("goal.use_moves", GoalMetric.AbilitiesCast, (150f, 40), (250f, 65));
+            Tiers("goal.use_moves", GoalMetric.AbilitiesCast, (150f, 40), (225f, 65));
             Tiers("goal.land_hits", GoalMetric.AbilitiesConnected, (40f, 45), (70f, 70));
             Tiers("goal.class_mission", GoalMetric.RoundsAsRole, (5f, 50));
+            Tiers("goal.good_rounds", GoalMetric.RoundsBankedAtLeast, (8f, 45), (14f, 70));
+            Assert.AreEqual(10f, byKey["goal.good_rounds"].PerRoundAtLeast, "A good round banks 10 or more.");
+            Assert.AreEqual("2026-11-30", byKey["goal.land_hits"].RetiredFromDay, "Hits landed are kit-bound (ARCH-PRG-07): retired, never deleted.");
+            CollectionAssert.AreEquivalent(
+                new[] { "goal.play_rounds", "goal.bank_total", "goal.use_moves", "goal.good_rounds", "goal.class_mission" },
+                byKey.Values.Where(t => t.IsActiveForWeek("2026-12-07")).Select(t => t.Key).ToList(),
+                "The set dealt from the first shipped week.");
             Assert.IsTrue(byKey["goal.class_mission"].IsClassMission);
             Assert.AreEqual(1, Config().GoalTemplates.Count(t => t.IsClassMission));
         }

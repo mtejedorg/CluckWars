@@ -84,7 +84,7 @@ namespace CluckWars.Progression
                 foreach (var selection in GoalRotation.ForWeek(pair.Value.Start, config.GoalTemplates, config))
                 {
                     var tier = selection.Template.Tiers[selection.TierIndex];
-                    float progress = MetricSum(pair.Value.Rounds, selection.Template.Metric, categoryIndex, selection.RoleKey);
+                    float progress = MetricSum(pair.Value.Rounds, selection.Template.Metric, categoryIndex, selection.RoleKey, selection.Template.PerRoundAtLeast);
                     if (progress >= tier.Threshold) total += tier.GrainReward;
                 }
             }
@@ -173,7 +173,7 @@ namespace CluckWars.Progression
             {
                 var template = selection.Template;
                 var tier = template.Tiers[selection.TierIndex];
-                float progress = MetricSum(thisWeekRounds, template.Metric, categoryIndex, selection.RoleKey);
+                float progress = MetricSum(thisWeekRounds, template.Metric, categoryIndex, selection.RoleKey, template.PerRoundAtLeast);
                 bool completed = progress >= tier.Threshold;
 
                 views.Add(new ProgressionUnlocks.GoalView(template.Key, template.NameFor(selection.TierIndex),
@@ -216,7 +216,7 @@ namespace CluckWars.Progression
         // ---- Helpers ------------------------------------------------------------------------
 
         private static float MetricSum(IReadOnlyList<RoundOutcome> rounds, GoalMetric metric, IAbilityCategoryIndex categoryIndex,
-            string roleKey)
+            string roleKey, float perRoundAtLeast)
         {
             float sum = 0f;
             for (int i = 0; i < rounds.Count; i++)
@@ -250,6 +250,10 @@ namespace CluckWars.Progression
                     case GoalMetric.RoundsAsRole:
                         // A class mission names its class; with none to name, nothing counts rather than everything.
                         if (!string.IsNullOrEmpty(roleKey) && string.Equals(round.RoleKey, roleKey, StringComparison.Ordinal)) sum += 1f;
+                        break;
+                    case GoalMetric.RoundsBankedAtLeast:
+                        // A missing bar counts nothing rather than every round.
+                        if (perRoundAtLeast > 0f && round.BankedTotal >= perRoundAtLeast) sum += 1f;
                         break;
                     default:
                         // A metric added to the enum and not here contributes nothing rather than throwing.

@@ -330,6 +330,8 @@ progression.daily.moves_10.name,Use {n} Moves
 progression.daily.moves_10.desc,Use your moves {n} times in one round.
 progression.daily.hits_3.name,Land {n} Hits
 progression.daily.hits_3.desc,Land {n} hits with any move in one round.
+progression.daily.bank_10.name,Bank {n}
+progression.daily.bank_10.desc,Bank {n} or more in one round.
 progression.goal.bank_total.name,Bank {n}
 progression.goal.bank_total.desc,Bank {n} total this week.
 progression.goal.play_rounds.name,Play {n} Rounds
@@ -338,6 +340,8 @@ progression.goal.use_moves.name,Use {n} Moves
 progression.goal.use_moves.desc,Use your moves {n} times this week.
 progression.goal.land_hits.name,Land {n} Hits
 progression.goal.land_hits.desc,Land {n} hits with any move this week.
+progression.goal.good_rounds.name,{n} Good Rounds
+progression.goal.good_rounds.desc,Bank 10 or more in {n} rounds this week.
 progression.goal.class_mission.name,Class Mission
 progression.goal.class_mission.desc,Play {n} rounds as {class} this week.
 progression.ramp.first_cluck.name,First Cluck

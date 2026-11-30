@@ -456,6 +456,8 @@ namespace CluckWars.Localization
         [UiArgs("n")] public const string ProgressionDailyMoves10Desc = "progression.daily.moves_10.desc";
         [UiArgs("n")] public const string ProgressionDailyHits3Name = "progression.daily.hits_3.name";
         [UiArgs("n")] public const string ProgressionDailyHits3Desc = "progression.daily.hits_3.desc";
+        [UiArgs("n")] public const string ProgressionDailyBank10Name = "progression.daily.bank_10.name";
+        [UiArgs("n")] public const string ProgressionDailyBank10Desc = "progression.daily.bank_10.desc";
         // ---- Progression text: Goals ----
         [UiArgs("n")] public const string ProgressionGoalBankTotalName = "progression.goal.bank_total.name";
         [UiArgs("n")] public const string ProgressionGoalBankTotalDesc = "progression.goal.bank_total.desc";
@@ -465,6 +467,8 @@ namespace CluckWars.Localization
         [UiArgs("n")] public const string ProgressionGoalUseMovesDesc = "progression.goal.use_moves.desc";
         [UiArgs("n")] public const string ProgressionGoalLandHitsName = "progression.goal.land_hits.name";
         [UiArgs("n")] public const string ProgressionGoalLandHitsDesc = "progression.goal.land_hits.desc";
+        [UiArgs("n")] public const string ProgressionGoalGoodRoundsName = "progression.goal.good_rounds.name";
+        [UiArgs("n")] public const string ProgressionGoalGoodRoundsDesc = "progression.goal.good_rounds.desc";
         public const string ProgressionGoalClassMissionName = "progression.goal.class_mission.name";
         [UiArgs("n", "class")] public const string ProgressionGoalClassMissionDesc = "progression.goal.class_mission.desc";
         // ---- Progression text: Ramp steps ----

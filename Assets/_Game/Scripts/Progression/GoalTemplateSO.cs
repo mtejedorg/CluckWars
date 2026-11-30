@@ -45,6 +45,13 @@ namespace CluckWars.Progression
         /// week). Only a goal with <see cref="GoalTemplateSO.IsClassMission"/> may use it.
         /// </summary>
         RoundsAsRole = 7,
+
+        /// <summary>
+        /// Count of the week's rounds whose <see cref="RoundOutcome.BankedTotal"/> reached
+        /// <see cref="GoalTemplateSO.PerRoundAtLeast"/> ("good rounds"). Every kit can bank, so it is fair to all
+        /// (<c>ARCH-PRG-07</c>). Needs a positive <see cref="GoalTemplateSO.PerRoundAtLeast"/>.
+        /// </summary>
+        RoundsBankedAtLeast = 8,
     }
 
     /// <summary>One difficulty tier of a goal: the cumulative target and what it pays.</summary>
@@ -102,6 +109,10 @@ namespace CluckWars.Progression
                  "Retire by date; never delete a shipped template.")]
         public string RetiredFromDay;
 
+        [Tooltip("Only for the RoundsBankedAtLeast metric: the per-round bank (inclusive) that makes a round count. " +
+                 "Must be above 0 for that metric and 0 for every other.")]
+        [Min(0f)] public float PerRoundAtLeast;
+
         [Tooltip("True for the occasional class mission: dealt on top of the normal pool in a mission week " +
                  "(ProgressionConfig.ClassMissionEveryWeeks), counting rounds as the week's class. Needs the RoundsAsRole metric.")]
         public bool IsClassMission;
@@ -125,11 +136,17 @@ namespace CluckWars.Progression
             if (dayProblem != null) return dayProblem;
             dayProblem = DayProblem(RetiredFromDay, "RetiredFromDay", required: false);
             if (dayProblem != null) return dayProblem;
-            if (!string.IsNullOrEmpty(RetiredFromDay) && string.CompareOrdinal(RetiredFromDay, ActiveFromDay) <= 0)
-                return "RetiredFromDay must be after ActiveFromDay";
+            if (!string.IsNullOrEmpty(RetiredFromDay) && string.CompareOrdinal(RetiredFromDay, ActiveFromDay) < 0)
+                return "RetiredFromDay must not be before ActiveFromDay (equal means retired before it was ever dealt)";
 
             if (IsClassMission != (Metric == GoalMetric.RoundsAsRole))
                 return "IsClassMission and the RoundsAsRole metric go together: a class mission counts rounds as its class, and nothing else has a class to count";
+
+            bool needsBar = Metric == GoalMetric.RoundsBankedAtLeast;
+            if (needsBar && !(PerRoundAtLeast > 0f) || float.IsNaN(PerRoundAtLeast) || float.IsInfinity(PerRoundAtLeast))
+                return "the RoundsBankedAtLeast metric needs a positive, finite PerRoundAtLeast";
+            if (!needsBar && PerRoundAtLeast != 0f)
+                return "PerRoundAtLeast is only for the RoundsBankedAtLeast metric and must be 0 for every other";
 
             float previous = float.NegativeInfinity;
             foreach (var tier in Tiers)

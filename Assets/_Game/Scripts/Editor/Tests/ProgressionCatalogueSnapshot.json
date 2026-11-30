@@ -3,10 +3,12 @@
   {"Key":"goal.bank_total","ActiveFromDay":"2026-11-30"},
   {"Key":"goal.use_moves","ActiveFromDay":"2026-11-30"},
   {"Key":"goal.land_hits","ActiveFromDay":"2026-11-30"},
-  {"Key":"goal.class_mission","ActiveFromDay":"2026-11-30"}
+  {"Key":"goal.class_mission","ActiveFromDay":"2026-11-30"},
+  {"Key":"goal.good_rounds","ActiveFromDay":"2026-11-30"}
 ],"Dailies":[
   {"Key":"daily.play_a_round","ActiveFromDay":"2026-11-30"},
   {"Key":"daily.bank_5","ActiveFromDay":"2026-11-30"},
   {"Key":"daily.moves_10","ActiveFromDay":"2026-11-30"},
-  {"Key":"daily.hits_3","ActiveFromDay":"2026-11-30"}
+  {"Key":"daily.hits_3","ActiveFromDay":"2026-11-30"},
+  {"Key":"daily.bank_10","ActiveFromDay":"2026-11-30"}
 ]}

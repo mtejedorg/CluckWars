@@ -34,12 +34,14 @@ namespace CluckWars.UI
             ["goal.play_rounds"] = (UiKeys.ProgressionGoalPlayRoundsName, UiKeys.ProgressionGoalPlayRoundsDesc),
             ["goal.use_moves"] = (UiKeys.ProgressionGoalUseMovesName, UiKeys.ProgressionGoalUseMovesDesc),
             ["goal.land_hits"] = (UiKeys.ProgressionGoalLandHitsName, UiKeys.ProgressionGoalLandHitsDesc),
+            ["goal.good_rounds"] = (UiKeys.ProgressionGoalGoodRoundsName, UiKeys.ProgressionGoalGoodRoundsDesc),
             ["goal.class_mission"] = (UiKeys.ProgressionGoalClassMissionName, UiKeys.ProgressionGoalClassMissionDesc),
 
             ["daily.play_a_round"] = (UiKeys.ProgressionDailyPlayARoundName, UiKeys.ProgressionDailyPlayARoundDesc),
             ["daily.bank_5"] = (UiKeys.ProgressionDailyBank5Name, UiKeys.ProgressionDailyBank5Desc),
             ["daily.moves_10"] = (UiKeys.ProgressionDailyMoves10Name, UiKeys.ProgressionDailyMoves10Desc),
             ["daily.hits_3"] = (UiKeys.ProgressionDailyHits3Name, UiKeys.ProgressionDailyHits3Desc),
+            ["daily.bank_10"] = (UiKeys.ProgressionDailyBank10Name, UiKeys.ProgressionDailyBank10Desc),
 
             ["ramp.first_cluck"] = (UiKeys.ProgressionRampFirstCluckName, UiKeys.ProgressionRampFirstCluckObjective),
             ["ramp.getting_robbed"] = (UiKeys.ProgressionRampGettingRobbedName, UiKeys.ProgressionRampGettingRobbedObjective),

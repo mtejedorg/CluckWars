@@ -22,5 +22,5 @@ MonoBehaviour:
   Tiers:
   - Threshold: 150
     GrainReward: 40
-  - Threshold: 250
+  - Threshold: 225
     GrainReward: 65

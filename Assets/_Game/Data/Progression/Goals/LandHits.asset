@@ -17,7 +17,7 @@ MonoBehaviour:
   DescriptionFormat: Land {0} hits with any move this week.
   Metric: 6
   ActiveFromDay: 2026-11-30
-  RetiredFromDay: 
+  RetiredFromDay: 2026-11-30
   IsClassMission: 0
   Tiers:
   - Threshold: 40
