@@ -86,7 +86,12 @@ namespace CluckWars.Progression
     /// order). The player's choice is the journalled round itself; nothing else is stored. A claimed or offered grant is
     /// open, and an open grant never closes: a later grant can only become the last class by being claimed itself.
     /// </para>
+    /// <b>Old journals.</b> Within the new rule an open kit never closes. A journal written between batch A (<c>38c2a169</c>)
+    /// and the offers change (<c>f80696dd</c>) that was mid-step-4 can lose its pending second kit for one round (dev machines
+    /// only; no released build had progression). <c>ProgressionRampGoalsTests</c> pins this difference.
+    /// <para>
     /// The ramp is complete when every grant of the step is claimed.
+    /// </para>
     /// </remarks>
     public static class RampController
     {

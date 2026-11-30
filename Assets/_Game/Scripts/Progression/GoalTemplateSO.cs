@@ -143,7 +143,7 @@ namespace CluckWars.Progression
                 return "IsClassMission and the RoundsAsRole metric go together: a class mission counts rounds as its class, and nothing else has a class to count";
 
             bool needsBar = Metric == GoalMetric.RoundsBankedAtLeast;
-            if (needsBar && !(PerRoundAtLeast > 0f) || float.IsNaN(PerRoundAtLeast) || float.IsInfinity(PerRoundAtLeast))
+            if (needsBar && (!(PerRoundAtLeast > 0f) || float.IsNaN(PerRoundAtLeast) || float.IsInfinity(PerRoundAtLeast)))
                 return "the RoundsBankedAtLeast metric needs a positive, finite PerRoundAtLeast";
             if (!needsBar && PerRoundAtLeast != 0f)
                 return "PerRoundAtLeast is only for the RoundsBankedAtLeast metric and must be 0 for every other";

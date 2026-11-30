@@ -467,7 +467,7 @@ namespace CluckWars.UI
             string text = goal.IsClassMission
                 ? UiText.Format(UiKeys.ProgressionGoalClassMissionLine,
                     ("target", Number(goal.Target)), ("class", classLabel), ("done", Number(shown)))
-                : ProgressionText.GoalDescription(goal.Key, goal.Description, goal.Target, classLabel);
+                : ProgressionText.GoalDescription(goal.Key, goal.Description, goal.Target, classLabel, goal.PerRoundAtLeast);
             var description = new Label(text);
             description.AddToClassList("cw-record__desc");
             row.Add(description);

@@ -64,7 +64,9 @@ waits); Hoarder, then Featherfoot and Thief (Bulwark waits); Thief, then Feather
   the same one (the Thief round), so `CompletedAtRoundIndex` and the bonus Grain derived from it do not move.
 - A kit-less legacy profile (one round per class) stays complete at the same index
   (`ProgressionRampGoalsTests.Fold_LegacyRoundsWithNoKit...`, `Scripts/Editor/Tests/ProgressionRampGoalsTests.cs:456-463`).
-- A profile in the middle of the chain keeps everything it had open and gains the other classes' signature kits.
+- Within the new rule an open kit never closes. A journal written between batch A (`38c2a169`) and the offers change
+  (`f80696dd`) that was mid-step-4 can lose its pending second kit for one round (dev machines only); pinned by
+  `ProgressionRampGoalsTests.Fold_AJournalMidWayThroughTheOldFixedChain_...`.
 - One real difference: "complete" was "a round matches the last grant" and becomes "every grant claimed". A dev journal
   that reached the Thief through the bypass without the other kits is no longer complete. No released build ever had
   progression, so this touches dev machines only.

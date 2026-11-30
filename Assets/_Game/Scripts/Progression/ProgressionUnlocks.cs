@@ -112,6 +112,12 @@ namespace CluckWars.Progression
             /// </summary>
             public string LastClaimedRoleKey { get; }
 
+            /// <summary>
+            /// True while the choice step has any grant on offer, a class-only grant included (it has no kit key, so
+            /// <see cref="OfferedVariantKeys"/> alone would read it as no offer).
+            /// </summary>
+            public bool HasOffer => _offeredVariantKeys.Count > 0 || _offeredRoleKeys.Count > 0;
+
             /// <summary>True while this kit is on offer (open and marked NEW). False for null, claimed, locked and, once complete, every kit.</summary>
             public bool IsVariantOffered(string variantKey) =>
                 !string.IsNullOrEmpty(variantKey) && _offeredVariantKeys.Contains(variantKey);
@@ -155,8 +161,10 @@ namespace CluckWars.Progression
         public sealed class GoalView
         {
             public GoalView(string key, string displayName, string description, float progress, float target,
-                bool completed, int grainReward, string refreshesOnDay, string roleKey = "", bool isClassMission = false)
+                bool completed, int grainReward, string refreshesOnDay, string roleKey = "", bool isClassMission = false,
+                float perRoundAtLeast = 0f)
             {
+                PerRoundAtLeast = perRoundAtLeast;
                 RoleKey = roleKey ?? string.Empty;
                 IsClassMission = isClassMission;
                 Key = key;
@@ -189,6 +197,9 @@ namespace CluckWars.Progression
 
             /// <summary>True for the occasional class mission, so the UI can label it and tint it with the class.</summary>
             public bool IsClassMission { get; }
+
+            /// <summary>The template's per-round bank bar ("Good Rounds"), for the description's {bar}; 0 for every other goal.</summary>
+            public float PerRoundAtLeast { get; }
         }
 
         /// <summary>Today's single-round task.</summary>

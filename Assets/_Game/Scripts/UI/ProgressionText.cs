@@ -19,13 +19,14 @@ namespace CluckWars.UI
     /// through <see cref="UiText.ReportProblem"/>; <c>ProgressionTextTests</c> fails the build of any shipped content
     /// that has no row, so the fallback is for a mod or a future asset, not for shipped play.
     /// </para>
-    /// Every template is filled with the same two named arguments, <c>{n}</c> and <c>{class}</c>; a template uses
+    /// Every template is filled with the same three named arguments, <c>{n}</c>, <c>{class}</c> and <c>{bar}</c>; a template uses
     /// the ones it needs. <c>ProgressionTextTests</c> pins that each template needs only these.
     /// </remarks>
     public static class ProgressionText
     {
         private const string NumberArg = "n";
         private const string ClassArg = "class";
+        private const string BarArg = "bar";
 
         /// <summary>Content key to (name row, body row). The body is a description, or an objective for a ramp step.</summary>
         private static readonly Dictionary<string, (string Name, string Body)> Table = new()
@@ -138,8 +139,9 @@ namespace CluckWars.UI
         public static string GoalName(string key, string fallback, float target) => Name(key, fallback, target, null);
 
         /// <param name="classLabel">The week's class, for a class mission; ignored by every other goal.</param>
-        public static string GoalDescription(string key, string fallback, float target, string classLabel) =>
-            Body(key, fallback, target, classLabel);
+        /// <param name="perRoundAtLeast">The goal's per-round bar (<c>GoalTemplateSO.PerRoundAtLeast</c>, "Good Rounds"); 0 and ignored by every other goal.</param>
+        public static string GoalDescription(string key, string fallback, float target, string classLabel, float perRoundAtLeast = 0f) =>
+            Resolve(key, fallback, target, classLabel, body: true, perRoundAtLeast);
 
         // ---- Daily task -------------------------------------------------------------------
 
@@ -198,11 +200,11 @@ namespace CluckWars.UI
         private static string Body(string key, string fallback, float number, string classLabel) =>
             Resolve(key, fallback, number, classLabel, body: true);
 
-        private static string Resolve(string key, string fallback, float number, string classLabel, bool body)
+        private static string Resolve(string key, string fallback, float number, string classLabel, bool body, float bar = 0f)
         {
             if (!TryGetRows(key, out string nameRow, out string bodyRow)) return Fallback("content", key, fallback);
 
-            var args = new Dictionary<string, object> { [NumberArg] = Number(number) };
+            var args = new Dictionary<string, object> { [NumberArg] = Number(number), [BarArg] = Number(bar) };
             if (classLabel != null) args[ClassArg] = classLabel;
             return UiText.Format(body ? bodyRow : nameRow, args);
         }

@@ -90,12 +90,12 @@ namespace CluckWars.Tests
             System.Array.Sort(expected);
             System.Array.Sort(actual);
             string detail = $"{route}: FarmSim by seat [{string.Join(", ", System.Array.ConvertAll(farm, f => f.Banked.ToString("0.00")))}], MatchSim by seat [{string.Join(", ", System.Array.ConvertAll(match.Banked, f => f.ToString("0.00")))}]";
-            // A tie is decided one whole peck at a time, and a rank may differ by two pecks. CentreFirst puts four identical farmers on the
-            // centre pile on the same tick, so the seat split is decided by tick order and a one-tick shift can swap a Peck and the pile's
-            // leftover bite; seen on 2026-11-30 after commit d052ff55: FarmSim 36/36/32/36 against MatchSim 29/40/32/39, totals 140 = 140
-            // (it already sat exactly at one peck before the speed flatten). The total, which is what the economy equivalence is about,
-            // stays within one food.
-            float rankTolerance = 2f * Mathf.Max(1f, kit.PeckAmount);
+            // A tie is decided one whole peck at a time. Every route keeps one peck of rank tolerance, except CentreFirst: it puts four
+            // identical farmers on the centre pile on the same tick, so the seat split is decided by tick order and a one-tick shift can
+            // swap a peck and the pile's leftover bite. Seen on 2026-11-30 after commit d052ff55: FarmSim 36/36/32/36 against MatchSim
+            // 29/40/32/39, worst sorted-rank gap 4, totals 140 = 140. CentreFirst therefore gets one peck plus the leftover bite
+            // (PeckAmount + 1). The total, which is what the economy equivalence is about, stays within one food on every route.
+            float rankTolerance = Mathf.Max(1f, kit.PeckAmount) + (route == FarmRoute.CentreFirst ? 1f : 0f);
             for (int rank = 0; rank < 4; rank++)
                 Assert.LessOrEqual(Mathf.Abs(actual[rank] - expected[rank]), rankTolerance, $"rank {rank}. {detail}");
             Assert.LessOrEqual(Mathf.Abs(Sum(actual) - Sum(expected)), 1f, $"total banked. {detail}");

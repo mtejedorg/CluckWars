@@ -175,7 +175,7 @@ namespace CluckWars.Tests
             StringAssert.Contains("RefreshRampLine()", Body(src, "private void RefreshClassSelect("));
 
             string objective = Body(src, "private string RampObjectiveText(");
-            StringAssert.Contains("OfferedVariantKeys", objective, "while kits are on offer the line points at the NEW marks, not a number");
+            StringAssert.Contains("HasOffer", objective, "while birds are on offer the line points at the NEW marks, not a number");
             StringAssert.Contains("ProgressionRampOfferObjective", objective);
 
             StringAssert.Contains("ChainDone", Body(src, "private void RefreshRampLine("), "the tried-count");
@@ -186,7 +186,7 @@ namespace CluckWars.Tests
         {
             string src = ReadMenu();
             string locked = Body(src, "private string KitLockedMessage(");
-            StringAssert.Contains("OfferedVariantKeys", locked);
+            StringAssert.Contains("HasOffer", locked);
             StringAssert.Contains("ProgressionLockedKitWait", locked);
 
             foreach (string gone in new[] { "PendingKitLabel", "PendingRoleKey", "PendingVariantKey", "ProgressionLockedKitQueue", "ProgressionRampKitObjective" })

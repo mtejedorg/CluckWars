@@ -559,6 +559,28 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void Fold_AJournalMidWayThroughTheOldFixedChain_LosesItsPendingSecondKitForOneRound_AcceptedDevOnlyDifference()
+        {
+            // Pins a DOCUMENTED difference, not a wish (RampController remarks, plan "Old journals"): a dev journal written between
+            // batch A (38c2a169) and the offers change (f80696dd) that was mid-step-4 held the next kit of the old fixed chain open.
+            // Enforcer, Bully, then a Hoarder round: the old chain would have opened Bulwark. The new rule holds Bulwark back for one
+            // round (Fatty was claimed last and the other classes still have kits to offer). No released build had progression,
+            // so only dev machines can see this, and strict old-chain preservation was ruled out.
+            var rounds = ToStep4();
+            rounds.Add(RampGoalFixtures.RoundFor(ChickenClass.Warrior, variantKey: RampGoalFixtures.Bully));
+            rounds.Add(Play(RampGoalFixtures.Hoarder));
+
+            var state = RampController.Fold(rounds, FourSteps());
+
+            CollectionAssert.Contains(state.UnlockedVariantKeys, RampGoalFixtures.Hoarder, "Hoarder is claimed");
+            CollectionAssert.DoesNotContain(Offered(state), RampGoalFixtures.Hoarder, "a claimed kit is not offered again");
+            CollectionAssert.DoesNotContain(state.UnlockedVariantKeys, RampGoalFixtures.Bulwark, "Bulwark is held: the old chain would have opened it");
+            CollectionAssert.AreEquivalent(new[] { RampGoalFixtures.Slippery, RampGoalFixtures.Spoiler }, Offered(state));
+            Assert.AreEqual(ClassOf(RampGoalFixtures.Hoarder), state.LastClaimedRoleKey);
+            Assert.AreEqual(1, state.ChainDone);
+        }
+
+        [Test]
         public void Fold_SameRoundsSameResult()
         {
             var rounds = Rounds(ToStep4(), RampGoalFixtures.Slippery, RampGoalFixtures.Spoiler);
@@ -1356,6 +1378,12 @@ namespace CluckWars.Tests
                 Assert.IsNotNull(bank.Problem(), "Only the per-round metric may carry a bar.");
                 bank.PerRoundAtLeast = 0f;
                 Assert.IsNull(bank.Problem());
+
+                good.PerRoundAtLeast = float.NaN;
+                Assert.IsNotNull(good.Problem(), "A NaN bar is no bar.");
+                bank.PerRoundAtLeast = float.NaN;
+                StringAssert.DoesNotContain("needs a positive", bank.Problem(),
+                    "A non-bar metric with a NaN bar is reported as 'only for RoundsBankedAtLeast', not as 'needs a bar'.");
             }
             finally { RampGoalFixtures.Destroy(new[] { good, bank }); }
         }

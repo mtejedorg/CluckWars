@@ -343,7 +343,7 @@ namespace CluckWars.UI
         private string RampObjectiveText()
         {
             var ramp = _progression.Unlocks.Ramp;
-            if (ramp.OfferedVariantKeys.Count > 0)
+            if (ramp.HasOffer)
                 return UiText.Get(UiKeys.ProgressionRampOfferObjective);
 
             return ProgressionText.RampObjective(ramp.StepKey, ramp.ObjectiveText, ramp.Target);
@@ -365,7 +365,7 @@ namespace CluckWars.UI
         {
             var ramp = _progression.Unlocks.Ramp;
             string kit = ProgressionText.KitName(passive.UnlockKey, passive.DisplayName);
-            return ramp.OfferedVariantKeys.Count > 0
+            return ramp.HasOffer
                 ? UiText.Format(UiKeys.ProgressionLockedKitWait, ("kit", kit))
                 : UiText.Format(UiKeys.ProgressionLockedKit, ("kit", kit), ("objective", RampObjectiveText()));
         }

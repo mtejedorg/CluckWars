@@ -20,7 +20,7 @@ namespace CluckWars.Tests
     /// </summary>
     public sealed class ProgressionTextTests
     {
-        private static readonly string[] SuppliedArgs = { "class", "n" };
+        private static readonly string[] SuppliedArgs = { "bar", "class", "n" };
 
         [SetUp] public void SetUp() => UiText.Reset();
         [TearDown] public void TearDown() => UiText.Reset();
@@ -300,10 +300,22 @@ namespace CluckWars.Tests
                     $"{goal.Key}: only the class mission's description names a class.");
 
                 float target = goal.Tiers[0].Threshold;
-                string description = ProgressionText.GoalDescription(goal.Key, goal.DescriptionFor(0), target, "SPEEDY");
+                string description = ProgressionText.GoalDescription(goal.Key, goal.DescriptionFor(0), target, "SPEEDY", goal.PerRoundAtLeast);
                 if (classMission) StringAssert.Contains("SPEEDY", description);
                 if (PlaceholdersOf(bodyRow).Contains("n")) StringAssert.Contains(ProgressionText.Number(target), description);
+
+                bool wantsBar = PlaceholdersOf(bodyRow).Contains("bar");
+                Assert.AreEqual(goal.PerRoundAtLeast > 0f, wantsBar, $"{goal.Key}: a description prints a bar exactly when the template has one.");
+                if (wantsBar) StringAssert.Contains(ProgressionText.Number(goal.PerRoundAtLeast), description);
             }
+        }
+
+        [Test]
+        public void GoodRoundsDescription_PrintsTheTemplatesOwnBar()
+        {
+            string description = ProgressionText.GoalDescription("goal.good_rounds", "fallback", 3f, null, 12f);
+            StringAssert.Contains("12", description);
+            StringAssert.DoesNotContain("10", description, "The bar is data, not a literal in the row (CODE-TEXT-10).");
         }
 
         // ---- Glyphs ----------------------------------------------------------------------------

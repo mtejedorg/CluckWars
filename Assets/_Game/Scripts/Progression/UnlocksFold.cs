@@ -178,7 +178,7 @@ namespace CluckWars.Progression
 
                 views.Add(new ProgressionUnlocks.GoalView(template.Key, template.NameFor(selection.TierIndex),
                     template.DescriptionFor(selection.TierIndex), progress, tier.Threshold, completed,
-                    tier.GrainReward, refreshesOn, selection.RoleKey ?? string.Empty, selection.IsClassMission));
+                    tier.GrainReward, refreshesOn, selection.RoleKey ?? string.Empty, selection.IsClassMission, template.PerRoundAtLeast));
             }
 
             if (selections.Count == 0 && config.GoalTemplates != null && config.GoalTemplates.Length > 0)

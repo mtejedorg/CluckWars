@@ -131,10 +131,14 @@ namespace CluckWars.Tests
             }
         }
 
-        /// <summary>A template or record is live until its retired day has passed. A retired entry is history, not content.</summary>
-        private static bool IsLive(string retiredFromDay) =>
+        /// <summary>
+        /// A template is live ("ever dealt, still dealable") when it has no retire day, or retires after it starts. An entry
+        /// retired on or before its own start day was never dealt: history, not content. Reads only the template's own
+        /// range, so the guard does not depend on the machine clock.
+        /// </summary>
+        private static bool IsLive(string activeFromDay, string retiredFromDay) =>
             string.IsNullOrEmpty(retiredFromDay) ||
-            string.CompareOrdinal(ProgressionCalendar.FormatDay(DateTime.UtcNow), retiredFromDay) < 0;
+            string.CompareOrdinal(retiredFromDay, activeFromDay ?? string.Empty) > 0;
 
         // ---- The derivation is not blind --------------------------------------------------
 
@@ -168,11 +172,11 @@ namespace CluckWars.Tests
         [Test]
         public void NoLiveGoalOrDaily_CountsHitsLanded()
         {
-            foreach (var goal in Config().GoalTemplates.Where(t => t != null && IsLive(t.RetiredFromDay)))
+            foreach (var goal in Config().GoalTemplates.Where(t => t != null && IsLive(t.ActiveFromDay, t.RetiredFromDay)))
                 Assert.AreNotEqual(GoalMetric.AbilitiesConnected, goal.Metric,
                     $"{goal.Key} counts hits landed, which are kit-bound (Hoarder about 1 a round, Enforcer about 7). ARCH-PRG-07: bank, play or use moves instead.");
 
-            foreach (var daily in DailyTask.Templates.Where(t => IsLive(t.RetiredFromDay)))
+            foreach (var daily in DailyTask.Templates.Where(t => IsLive(t.ActiveFromDay, t.RetiredFromDay)))
                 foreach (var condition in daily.Conditions)
                     Assert.AreNotEqual(RecordMetric.AbilitiesConnected, condition.Metric,
                         $"{daily.Key} asks for hits landed, which are kit-bound. ARCH-PRG-07: ask for banked or moves used instead. Hits stay valid for records only.");
@@ -200,7 +204,7 @@ namespace CluckWars.Tests
         [Test]
         public void EveryLiveGoalTemplate_IsFedByEveryKit()
         {
-            var live = Config().GoalTemplates.Where(t => t != null && IsLive(t.RetiredFromDay)).ToList();
+            var live = Config().GoalTemplates.Where(t => t != null && IsLive(t.ActiveFromDay, t.RetiredFromDay)).ToList();
             Assert.IsNotEmpty(live, "No live goal templates: nothing was checked.");
 
             foreach (var goal in live)
@@ -215,7 +219,7 @@ namespace CluckWars.Tests
         [Test]
         public void EveryLiveDailyTask_IsFedByEveryKit_AndNeverAsksForAPlacement()
         {
-            var live = DailyTask.Templates.Where(t => IsLive(t.RetiredFromDay)).ToList();
+            var live = DailyTask.Templates.Where(t => IsLive(t.ActiveFromDay, t.RetiredFromDay)).ToList();
             Assert.IsNotEmpty(live, "No live dailies: nothing was checked.");
 
             foreach (var daily in live)

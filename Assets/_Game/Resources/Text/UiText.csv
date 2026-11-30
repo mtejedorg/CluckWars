@@ -341,7 +341,7 @@ progression.goal.use_moves.desc,Use your moves {n} times this week.
 progression.goal.land_hits.name,Land {n} Hits
 progression.goal.land_hits.desc,Land {n} hits with any move this week.
 progression.goal.good_rounds.name,{n} Good Rounds
-progression.goal.good_rounds.desc,Bank 10 or more in {n} rounds this week.
+progression.goal.good_rounds.desc,Bank {bar} or more in {n} rounds this week.
 progression.goal.class_mission.name,Class Mission
 progression.goal.class_mission.desc,Play {n} rounds as {class} this week.
 progression.ramp.first_cluck.name,First Cluck
