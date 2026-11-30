@@ -543,10 +543,10 @@ namespace CluckWars.UI
             if (record == null) return false;
             if (LastSetupResolver.TryResolve(record, _abilityRegistry?.All, LoadoutModeNow, out setup, out var problem))
             {
-                // The onboarding ramp gates classes: a saved setup of a class that is still locked is not
-                // offered (PLAY AGAIN hidden, BACK TO LOBBY falls back to the class pick). Every caller reads
-                // this one method, so the open path and RefreshPlayAgain's validity agree.
-                if (IsClassLocked(setup.Class)) { setup = default; return false; }
+                // The onboarding ramp gates classes and the kits inside them: a saved setup of a class or kit that is
+                // still locked is not offered (PLAY AGAIN hidden, BACK TO LOBBY falls back to the class pick). Every
+                // caller reads this one method, so the open path and RefreshPlayAgain's validity agree.
+                if (IsClassLocked(setup.Class) || IsVariantLocked(setup.Passive)) { setup = default; return false; }
                 return true;
             }
 

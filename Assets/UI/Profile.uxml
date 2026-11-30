@@ -27,15 +27,15 @@
 
         <!-- Header ribbon (+ back button, absolutely placed top-left) -->
         <ui:VisualElement style="align-items: center; justify-content: center; padding-top: 20px; padding-bottom: 12px; flex-shrink: 0;">
-            <ui:Button name="ProfileBackBtn" text="BACK" class="cw-home-btn" />
+            <ui:Button name="ProfileBackBtn" text="@profile.back" class="cw-home-btn" />
             <ui:VisualElement class="cw-ribbon">
-                <ui:Label text="PROFILE" class="cw-title" />
+                <ui:Label text="@profile.title" class="cw-title" />
             </ui:VisualElement>
         </ui:VisualElement>
 
         <!-- Shown instead of everything below while the journal has not loaded.
              Neutral, not an apology: nothing the player did is lost. -->
-        <ui:Label name="ProfileNotReady" text="Your profile is not available right now." class="cw-profile-empty" />
+        <ui:Label name="ProfileNotReady" text="@profile.notReady" class="cw-profile-empty" />
 
         <ui:VisualElement name="ProfileContent" class="cw-profile-body" style="padding-left: 28px; padding-right: 28px; padding-bottom: 20px;">
 
@@ -45,7 +45,7 @@
 
                     <ui:VisualElement name="PlatePreview" class="cw-plate">
                         <ui:VisualElement name="PlateEmblem" class="cw-emblem">
-                            <ui:Label name="PlateEmblemLevel" text="0" class="cw-emblem__level" />
+                            <ui:Label name="PlateEmblemLevel" text="" class="cw-emblem__level" />
                         </ui:VisualElement>
                         <ui:VisualElement class="cw-plate__text">
                             <ui:Label name="PlateName" text="" class="cw-plate__name" />
@@ -53,21 +53,21 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
 
-                    <ui:Button name="RerollNameBtn" text="NEW NAME" class="cw-btn cw-btn--neutral" style="margin-top: 14px; font-size: 34px; min-height: 96px;" />
-                    <ui:Label name="RerollHint" text="Names are given, not chosen. Roll again for another." class="cw-body" style="font-size: 28px; margin-top: 6px; white-space: normal;" />
+                    <ui:Button name="RerollNameBtn" text="@profile.reroll" class="cw-btn cw-btn--neutral" style="margin-top: 14px; font-size: 34px; min-height: 96px;" />
+                    <ui:Label name="RerollHint" text="@profile.reroll.hint" class="cw-body" style="font-size: 28px; margin-top: 6px; white-space: normal;" />
 
                     <ui:VisualElement class="cw-profile-section">
-                        <ui:Label text="TITLE" class="cw-profile-caption" />
+                        <ui:Label text="@profile.caption.title" class="cw-profile-caption" />
                         <ui:VisualElement name="TitleChoices" class="cw-pick-row" />
                     </ui:VisualElement>
 
                     <ui:VisualElement class="cw-profile-section">
-                        <ui:Label text="EMBLEM" class="cw-profile-caption" />
+                        <ui:Label text="@profile.caption.emblem" class="cw-profile-caption" />
                         <ui:VisualElement name="EmblemChoices" class="cw-pick-row" />
                     </ui:VisualElement>
 
                     <ui:VisualElement class="cw-profile-section">
-                        <ui:Label text="BANNER" class="cw-profile-caption" />
+                        <ui:Label text="@profile.caption.banner" class="cw-profile-caption" />
                         <ui:VisualElement name="BannerChoices" class="cw-pick-row" />
                     </ui:VisualElement>
 
@@ -78,22 +78,30 @@
             <ui:VisualElement class="cw-profile-col cw-profile-col--right">
                 <ui:ScrollView name="ProfileRightScroll" style="flex-grow: 1;">
 
-                    <ui:Label text="RECORDS" class="cw-profile-caption" />
+                    <!-- THIS WEEK: the week's goals, built by ProfileController.DrawWeek from
+                         IProgressionService.Unlocks.Goals. Hidden while the ramp runs (no goals are dealt then). -->
+                    <ui:VisualElement name="WeekSection" style="display: none;">
+                        <ui:Label text="@progression.week.head" class="cw-profile-caption" />
+                        <ui:Label name="WeekSummary" text="" class="cw-record__desc" style="margin-bottom: 8px;" />
+                        <ui:VisualElement name="WeekGoals" />
+                    </ui:VisualElement>
+
+                    <ui:Label text="@profile.caption.records" class="cw-profile-caption" />
                     <ui:VisualElement name="RecordFilters" class="cw-pick-row" />
                     <ui:VisualElement name="RecordList" />
-                    <ui:Label name="RecordsEmpty" text="No records are defined in this build." class="cw-body" style="font-size: 30px;" />
+                    <ui:Label name="RecordsEmpty" text="" class="cw-body" style="font-size: 30px;" />
 
-                    <ui:Label text="CAREER" class="cw-profile-caption" style="margin-top: 24px;" />
+                    <ui:Label text="@profile.caption.career" class="cw-profile-caption" style="margin-top: 24px;" />
                     <ui:VisualElement name="CareerGrid" class="cw-career-grid" />
 
-                    <ui:Label text="RECENT ROUNDS" class="cw-profile-caption" style="margin-top: 8px;" />
+                    <ui:Label text="@profile.caption.recent" class="cw-profile-caption" style="margin-top: 8px;" />
                     <ui:VisualElement name="RecentStrip" class="cw-form-strip" />
-                    <ui:Label name="RecentEmpty" text="Play a round and it shows up here." class="cw-body" style="font-size: 28px;" />
+                    <ui:Label name="RecentEmpty" text="@profile.recent.empty" class="cw-body" style="font-size: 28px;" />
 
-                    <ui:Label text="PERSONAL BESTS" class="cw-profile-caption" style="margin-top: 16px;" />
+                    <ui:Label text="@profile.caption.bests" class="cw-profile-caption" style="margin-top: 16px;" />
                     <ui:VisualElement name="BestGrid" class="cw-career-grid" />
 
-                    <ui:Label text="BY CLASS" class="cw-profile-caption" style="margin-top: 8px;" />
+                    <ui:Label text="@profile.caption.byClass" class="cw-profile-caption" style="margin-top: 8px;" />
                     <ui:VisualElement name="RoleList" />
 
                 </ui:ScrollView>

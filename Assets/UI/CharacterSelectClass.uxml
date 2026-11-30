@@ -19,6 +19,8 @@
            RoleCalloutStrong, RoleCalloutWeak
            PerkBadgeA / PerkBadgeB (children by class .cw-perk-badge__icon / __name / __line), PerkDetail
            StarterRow, StarterChip0 / StarterChip1 (children .cw-starter-chip__icon / __name)
+           RampLine (RampStep, RampObjective, RampProgress, ClassLockMessage): the onboarding ramp's objective
+           under the tiles, hidden once the ramp is complete; a refused locked class says why in ClassLockMessage.
 
          Sizes follow the MOBILE SIZING CONTRACT at the top of CluckWarsTheme.uss. -->
     <ui:Style src="project://database/Assets/UI/Styles/CluckWarsTheme.uss" />
@@ -124,6 +126,18 @@
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Onboarding ramp: which step it is and what to do next (MenuUiController.RefreshRampLine). Between the
+             body and the footer so it is full width in every layout and never a third column beside the hero. -->
+        <ui:VisualElement name="RampLine" class="cw-ramp-line" style="display: none;">
+            <ui:VisualElement class="cw-ramp-line__top">
+                <ui:Label text="@progression.ramp.head" class="cw-ramp-line__head" />
+                <ui:Label name="RampStep" text="" class="cw-ramp-line__step" />
+            </ui:VisualElement>
+            <ui:Label name="RampObjective" text="" class="cw-ramp-line__text" />
+            <ui:Label name="RampProgress" text="" class="cw-ramp-line__progress" style="display: none;" />
+            <ui:Label name="ClassLockMessage" text="" class="cw-ramp-line__refusal" style="display: none;" />
         </ui:VisualElement>
 
         <ui:VisualElement class="cw-page-footer">

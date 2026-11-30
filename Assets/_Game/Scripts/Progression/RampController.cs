@@ -16,8 +16,11 @@ namespace CluckWars.Progression
 
         public RampState(int stepNumber, bool isComplete, IReadOnlyList<string> unlockedAbilityKeys,
             IReadOnlyList<string> unlockedRoleKeys, IReadOnlyList<string> unlockedVariantKeys = null,
-            int completedAtRoundIndex = -1, string pendingRoleKey = "", string pendingVariantKey = "")
+            int completedAtRoundIndex = -1, string pendingRoleKey = "", string pendingVariantKey = "",
+            int chainDone = 0, int chainTotal = 0)
         {
+            ChainDone = chainDone;
+            ChainTotal = chainTotal;
             StepNumber = stepNumber;
             IsComplete = isComplete;
             UnlockedAbilityKeys = unlockedAbilityKeys ?? Array.Empty<string>();
@@ -54,6 +57,12 @@ namespace CluckWars.Progression
 
         /// <summary>The kit key paired with <see cref="PendingRoleKey"/>; empty when that entry names only a class, or nothing is pending.</summary>
         public string PendingVariantKey { get; }
+
+        /// <summary>While the sequential step runs: how many of its entries a round has already matched. Zero otherwise.</summary>
+        public int ChainDone { get; }
+
+        /// <summary>While the sequential step runs: how many entries it has in all. Zero otherwise.</summary>
+        public int ChainTotal { get; }
     }
 
     /// <summary>
@@ -112,6 +121,7 @@ namespace CluckWars.Progression
             var roleKeys = new List<string>();
             var variantKeys = new List<string>();
             string pendingRole = string.Empty, pendingVariant = string.Empty;
+            int chainDone = 0, chainTotal = 0;
 
             for (int stepIndex = 0; stepIndex < reachedStep; stepIndex++)
             {
@@ -133,6 +143,12 @@ namespace CluckWars.Progression
                     if (j > 0 && !played.Matches(step.Grants[j - 1])) break;
                     Open(step.Grants[j], roleKeys, variantKeys);
 
+                    if (isLastStep)
+                    {
+                        chainTotal = step.Grants.Length;
+                        if (played.Matches(step.Grants[j])) chainDone = j + 1;
+                    }
+
                     if (isLastStep && pendingRole.Length == 0 && !played.Matches(step.Grants[j]))
                     {
                         pendingRole = step.Grants[j].RoleKey ?? string.Empty;
@@ -143,8 +159,21 @@ namespace CluckWars.Progression
 
             bool complete = IsComplete(usableSteps, reachedStep, played);
             return new RampState(Math.Min(reachedStep, StepCount), complete, abilityKeys, roleKeys, variantKeys,
-                completedAt, complete ? string.Empty : pendingRole, complete ? string.Empty : pendingVariant);
+                completedAt, complete ? string.Empty : pendingRole, complete ? string.Empty : pendingVariant,
+                complete ? 0 : chainDone, complete ? 0 : chainTotal);
         }
+
+        /// <summary>
+        /// The number a step's objective asks for (bank 10, bank 20, steal 5), for the text that names it; zero for
+        /// a step with no single number (the sequential one). The one home of these figures besides the advance rule.
+        /// </summary>
+        public static float TargetOfStep(int stepNumber) => stepNumber switch
+        {
+            1 => Step1BankTarget,
+            2 => Step2BankTarget,
+            3 => Step3StealTarget,
+            _ => 0f,
+        };
 
         /// <summary>
         /// The steps <see cref="Fold"/> actually used, in order: null slots and steps with a

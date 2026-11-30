@@ -1098,6 +1098,8 @@ namespace CluckWars.Tests
 
             public bool TrySelectNameplatePart(NameplateSlot slot, string key) =>
                 throw new NotSupportedException("The results-panel fake takes no commands.");
+
+            public void RefreshIfDayChanged() { }
         }
 
         private static bool Shows(IProgressionService p, string stale = null, bool panel = true) =>

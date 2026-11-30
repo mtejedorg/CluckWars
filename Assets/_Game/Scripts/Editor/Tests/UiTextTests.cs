@@ -26,6 +26,7 @@ namespace CluckWars.Tests
             "Assets/UI/CharacterSelectClass.uxml",
             "Assets/UI/CharacterSelect.uxml",
             "Assets/UI/Lobby.uxml",
+            "Assets/UI/Profile.uxml",
         };
 
         [SetUp] public void SetUp() => UiText.Reset();
@@ -193,6 +194,12 @@ namespace CluckWars.Tests
         private static readonly string[] CodeFiles =
         {
             "Assets/_Game/Scripts/UI/MenuUiController.cs",
+            // Progression text (BL-236, partial): the files batch B moved onto UiKeys. The remaining MenuUiController
+            // partials are still BL-236's.
+            "Assets/_Game/Scripts/UI/MenuUiController.Progression.cs",
+            "Assets/_Game/Scripts/UI/MenuUiController.PickBird.cs",
+            "Assets/_Game/Scripts/UI/ProfileController.cs",
+            "Assets/_Game/Scripts/UI/ProgressionText.cs",
             "Assets/_Game/Scripts/UI/MatchSettingsText.cs",
             "Assets/_Game/Scripts/UI/MatchOverlaysController.cs",
             "Assets/_Game/Scripts/UI/MatchStandings.cs",
@@ -240,6 +247,22 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void ProgressionUi_HasNoPlayerFacingStringLiterals()
+        {
+            // Batch B: the progression surfaces (identity strip, ramp lock and objective line, lobby daily card, the
+            // PROFILE page, the content-text table) say nothing that is not a UiKeys row.
+            var hits = new[]
+                {
+                    "Assets/_Game/Scripts/UI/MenuUiController.Progression.cs",
+                    "Assets/_Game/Scripts/UI/MenuUiController.PickBird.cs",
+                    "Assets/_Game/Scripts/UI/ProfileController.cs",
+                    "Assets/_Game/Scripts/UI/ProgressionText.cs",
+                }
+                .SelectMany(LiteralTextHits).ToList();
+            Assert.IsEmpty(hits, "Player-facing literals in the progression UI (move to UiText.csv):\n" + string.Join("\n", hits));
+        }
+
+        [Test]
         public void MatchHud_HasNoPlayerFacingStringLiterals()
         {
             // Re-audit item 4: the top-bar timer words (WAIT / ENDED), the 1st..4th ranks and the
@@ -279,6 +302,9 @@ namespace CluckWars.Tests
 
                     // PassiveAbilitySO formats its own virtual key with PerkArgs; PerkTextTests covers every shipped passive.
                     if (keys.Count == 0 && Regex.IsMatch(call, @"^\(\s*Perk(Line|Detail)Key\s*,")) continue;
+                    // ProgressionText resolves a row by the content's key and fills it from a dictionary; its contract (every
+                    // row takes only {n} and {class}, and matches its [UiArgs]) is pinned by ProgressionTextTests instead.
+                    if (keys.Count == 0 && Path.GetFileName(file) == "ProgressionText.cs") continue;
                     if (keys.Count == 0) { bad.Add($"{Path.GetFileName(file)}: Format call without a UiKeys constant: {call.Replace('\n', ' ')}"); continue; }
                     foreach (var k in keys)
                     {

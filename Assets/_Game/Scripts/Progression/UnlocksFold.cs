@@ -143,7 +143,8 @@ namespace CluckWars.Progression
 
             return new ProgressionUnlocks.RampView(state.StepNumber, state.IsComplete,
                 state.UnlockedAbilityKeys, state.UnlockedRoleKeys, name, objective, string.Empty,
-                stepKey, state.UnlockedVariantKeys, state.PendingRoleKey, state.PendingVariantKey);
+                stepKey, state.UnlockedVariantKeys, state.PendingRoleKey, state.PendingVariantKey,
+                state.IsComplete ? 0f : RampController.TargetOfStep(state.StepNumber), state.ChainDone, state.ChainTotal);
         }
 
         // ---- Goals ------------------------------------------------------------------------
@@ -207,8 +208,9 @@ namespace CluckWars.Progression
                 completed = DailyTask.IsSatisfiedBy(task, round);
             }
 
+            float target = task.Conditions.Length > 0 ? task.Conditions[0].Value : 0f;
             return new ProgressionUnlocks.DailyTaskView(task.Key, task.DisplayName, task.Description, completed,
-                Math.Max(0, config.DailyTaskBonus));
+                Math.Max(0, config.DailyTaskBonus), target);
         }
 
         // ---- Helpers ------------------------------------------------------------------------

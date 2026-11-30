@@ -244,3 +244,7 @@
 /* Sits between the chip's name column and its slot pill. Hidden when the
    journal has not loaded; display is driven from C#, so it gets no rule here. */
 .cw-chip-mastery { flex-direction: row; align-items: center; margin-right: 12px; flex-shrink: 0; }
+
+/* ---- This week's goals ------------------------------------------------------------------------------------ */
+/* The class mission's label sits above the goal's name; its colour (the class tint) is pushed from C#. */
+.cw-goal__mission { font-size: 30px; letter-spacing: 2px; color: rgb(196, 160, 96); margin-bottom: 2px; }

@@ -159,8 +159,8 @@ namespace CluckWars.Localization
         public const string LobbyDailyTaskHead = "lobby.dailyTask.head";
         public const string RampLocked = "ramp.locked";
         [UiArgs("n")] public const string RampStepFallback = "ramp.step.fallback";
-        [UiArgs("cls", "step", "objective")] public const string RampClassLocked = "ramp.class.locked";
-        [UiArgs("ability", "step", "objective")] public const string RampAbilityLocked = "ramp.ability.locked";
+        [UiArgs("cls", "objective")] public const string RampClassLocked = "ramp.class.locked";
+        [UiArgs("ability", "objective")] public const string RampAbilityLocked = "ramp.ability.locked";
         public const string SettingsClose = "settings.close";
         public const string SettingsRangeGuides = "settings.rangeGuides";
         public const string SettingsRangeGuidesDesc = "settings.rangeGuides.desc";
@@ -401,6 +401,132 @@ namespace CluckWars.Localization
         public const string DevBalanceStatusStale = "dev.balance.status.stale";
         [UiArgs("hash")] public const string DevBalancePending = "dev.balance.pending";
         [UiArgs("reason")] public const string DevBalanceUnavailable = "dev.balance.unavailable";
+
+        // ---- Progression text: Profile page ----
+        public const string ProfileTitle = "profile.title";
+        public const string ProfileBack = "profile.back";
+        public const string ProfileNotReady = "profile.notReady";
+        public const string ProfileReroll = "profile.reroll";
+        public const string ProfileRerollHint = "profile.reroll.hint";
+        public const string ProfileCaptionTitle = "profile.caption.title";
+        public const string ProfileCaptionEmblem = "profile.caption.emblem";
+        public const string ProfileCaptionBanner = "profile.caption.banner";
+        public const string ProfileCaptionRecords = "profile.caption.records";
+        public const string ProfileCaptionCareer = "profile.caption.career";
+        public const string ProfileCaptionRecent = "profile.caption.recent";
+        public const string ProfileCaptionBests = "profile.caption.bests";
+        public const string ProfileCaptionByClass = "profile.caption.byClass";
+        public const string ProfileRecentEmpty = "profile.recent.empty";
+        // ---- Progression text: Profile page ----
+        public const string ProfileTitleNone = "profile.title.none";
+        public const string ProfileFilterAll = "profile.filter.all";
+        public const string ProfileFilterLosing = "profile.filter.losing";
+        public const string ProfileRecordsNone = "profile.records.none";
+        public const string ProfileRecordsNoMatch = "profile.records.noMatch";
+        public const string ProfileRecordEarned = "profile.record.earned";
+        [UiArgs("day")] public const string ProfileRecordEarnedOn = "profile.record.earnedOn";
+        [UiArgs("value", "target")] public const string ProfileRecordBest = "profile.record.best";
+        [UiArgs("title")] public const string ProfileRecordWithTitle = "profile.record.withTitle";
+        public const string ProfileStatRounds = "profile.stat.rounds";
+        public const string ProfileStatWins = "profile.stat.wins";
+        public const string ProfileStatGrain = "profile.stat.grain";
+        public const string ProfileStatBanked = "profile.stat.banked";
+        public const string ProfileStatStolen = "profile.stat.stolen";
+        public const string ProfileStatRivalsRobbed = "profile.stat.rivalsRobbed";
+        public const string ProfileBestBanked = "profile.best.banked";
+        public const string ProfileBestStolen = "profile.best.stolen";
+        public const string ProfileBestRobbed = "profile.best.robbed";
+        [UiArgs("class", "level")] public const string ProfileMasteryName = "profile.mastery.name";
+        [UiArgs("rounds", "wins")] public const string ProfileMasteryMeta = "profile.mastery.meta";
+        [UiArgs("best", "more", "next")] public const string ProfileMasteryNext = "profile.mastery.next";
+        [UiArgs("best")] public const string ProfileMasteryMax = "profile.mastery.max";
+        [UiArgs("class", "level")] public const string ProfileMasteryLabel = "profile.mastery.label";
+        // ---- Progression text: Menu and ramp ----
+        [UiArgs("n")] public const string ProgressionGrainBalance = "progression.grain.balance";
+        // ---- Progression text: Match end ----
+        [UiArgs("n")] public const string ProgressionResultsGrain = "progression.results.grain";
+        [UiArgs("n")] public const string ProgressionResultsBonus = "progression.results.bonus";
+        // ---- Progression text: Daily task catalogue ----
+        public const string ProgressionDailyPlayARoundName = "progression.daily.play_a_round.name";
+        public const string ProgressionDailyPlayARoundDesc = "progression.daily.play_a_round.desc";
+        [UiArgs("n")] public const string ProgressionDailyBank5Name = "progression.daily.bank_5.name";
+        [UiArgs("n")] public const string ProgressionDailyBank5Desc = "progression.daily.bank_5.desc";
+        [UiArgs("n")] public const string ProgressionDailyMoves10Name = "progression.daily.moves_10.name";
+        [UiArgs("n")] public const string ProgressionDailyMoves10Desc = "progression.daily.moves_10.desc";
+        [UiArgs("n")] public const string ProgressionDailyHits3Name = "progression.daily.hits_3.name";
+        [UiArgs("n")] public const string ProgressionDailyHits3Desc = "progression.daily.hits_3.desc";
+        // ---- Progression text: Goals ----
+        [UiArgs("n")] public const string ProgressionGoalBankTotalName = "progression.goal.bank_total.name";
+        [UiArgs("n")] public const string ProgressionGoalBankTotalDesc = "progression.goal.bank_total.desc";
+        [UiArgs("n")] public const string ProgressionGoalPlayRoundsName = "progression.goal.play_rounds.name";
+        [UiArgs("n")] public const string ProgressionGoalPlayRoundsDesc = "progression.goal.play_rounds.desc";
+        [UiArgs("n")] public const string ProgressionGoalUseMovesName = "progression.goal.use_moves.name";
+        [UiArgs("n")] public const string ProgressionGoalUseMovesDesc = "progression.goal.use_moves.desc";
+        [UiArgs("n")] public const string ProgressionGoalLandHitsName = "progression.goal.land_hits.name";
+        [UiArgs("n")] public const string ProgressionGoalLandHitsDesc = "progression.goal.land_hits.desc";
+        public const string ProgressionGoalClassMissionName = "progression.goal.class_mission.name";
+        [UiArgs("n", "class")] public const string ProgressionGoalClassMissionDesc = "progression.goal.class_mission.desc";
+        // ---- Progression text: Ramp steps ----
+        public const string ProgressionRampFirstCluckName = "progression.ramp.first_cluck.name";
+        [UiArgs("n")] public const string ProgressionRampFirstCluckObjective = "progression.ramp.first_cluck.objective";
+        public const string ProgressionRampGettingRobbedName = "progression.ramp.getting_robbed.name";
+        [UiArgs("n")] public const string ProgressionRampGettingRobbedObjective = "progression.ramp.getting_robbed.objective";
+        public const string ProgressionRampYourLoadoutName = "progression.ramp.your_loadout.name";
+        [UiArgs("n")] public const string ProgressionRampYourLoadoutObjective = "progression.ramp.your_loadout.objective";
+        public const string ProgressionRampOtherChickensName = "progression.ramp.other_chickens.name";
+        public const string ProgressionRampOtherChickensObjective = "progression.ramp.other_chickens.objective";
+        // ---- Progression text: Records ----
+        public const string ProgressionRecordFullCoopName = "progression.record.full_coop.name";
+        [UiArgs("n")] public const string ProgressionRecordFullCoopDesc = "progression.record.full_coop.desc";
+        public const string ProgressionRecordTheUnbankedName = "progression.record.the_unbanked.name";
+        [UiArgs("n")] public const string ProgressionRecordTheUnbankedDesc = "progression.record.the_unbanked.desc";
+        public const string ProgressionRecordFeatherweightHaulerName = "progression.record.featherweight_hauler.name";
+        [UiArgs("n")] public const string ProgressionRecordFeatherweightHaulerDesc = "progression.record.featherweight_hauler.desc";
+        public const string ProgressionRecordDevotedName = "progression.record.devoted.name";
+        [UiArgs("n")] public const string ProgressionRecordDevotedDesc = "progression.record.devoted.desc";
+        public const string ProgressionRecordWholeFlockName = "progression.record.whole_flock.name";
+        public const string ProgressionRecordWholeFlockDesc = "progression.record.whole_flock.desc";
+        public const string ProgressionRecordThreeTimeThiefName = "progression.record.three_time_thief.name";
+        [UiArgs("n")] public const string ProgressionRecordThreeTimeThiefDesc = "progression.record.three_time_thief.desc";
+        public const string ProgressionRecordHighwayHenName = "progression.record.highway_hen.name";
+        [UiArgs("n")] public const string ProgressionRecordHighwayHenDesc = "progression.record.highway_hen.desc";
+        public const string ProgressionRecordEmptyBeakName = "progression.record.empty_beak.name";
+        public const string ProgressionRecordEmptyBeakDesc = "progression.record.empty_beak.desc";
+        // ---- Progression text: ramp objective on PICK YOUR BIRD ----
+        public const string ProgressionRampHead = "progression.ramp.head";
+        [UiArgs("n", "total")] public const string ProgressionRampStep = "progression.ramp.step";
+        [UiArgs("name", "objective")] public const string ProgressionRampLine = "progression.ramp.line";
+        public const string ProgressionRampDone = "progression.ramp.done";
+        [UiArgs("kit")] public const string ProgressionRampKitObjective = "progression.ramp.kit.objective";
+        [UiArgs("done", "total")] public const string ProgressionRampKitProgress = "progression.ramp.kit.progress";
+        // ---- Progression text: kit names ----
+        public const string ProgressionKitBully = "progression.kit.bully";
+        public const string ProgressionKitEnforcer = "progression.kit.enforcer";
+        public const string ProgressionKitHoarder = "progression.kit.hoarder";
+        public const string ProgressionKitBulwark = "progression.kit.bulwark";
+        public const string ProgressionKitSlippery = "progression.kit.slippery";
+        public const string ProgressionKitFeatherfoot = "progression.kit.featherfoot";
+        public const string ProgressionKitSpoiler = "progression.kit.spoiler";
+        public const string ProgressionKitThief = "progression.kit.thief";
+        // ---- Progression text: locked refusals ----
+        [UiArgs("kit", "objective")] public const string ProgressionLockedKit = "progression.locked.kit";
+        [UiArgs("kit", "prev")] public const string ProgressionLockedKitQueue = "progression.locked.kit.queue";
+        [UiArgs("class", "objective")] public const string ProgressionLockedClass = "progression.locked.class";
+        // ---- Progression text: weekly goals block ----
+        public const string ProgressionWeekHead = "progression.week.head";
+        [UiArgs("done", "target")] public const string ProgressionGoalLine = "progression.goal.line";
+        [UiArgs("n")] public const string ProgressionGoalReward = "progression.goal.reward";
+        [UiArgs("tier", "target")] public const string ProgressionGoalTierReached = "progression.goal.tier.reached";
+        public const string ProgressionGoalComplete = "progression.goal.complete";
+        public const string ProgressionGoalClassMissionLabel = "progression.goal.classMission.label";
+        [UiArgs("target", "class", "done")] public const string ProgressionGoalClassMissionLine = "progression.goal.classMission.line";
+        [UiArgs("done", "total")] public const string ProgressionWeekSummary = "progression.week.summary";
+        // ---- Progression text: done chip, daily card, identity ----
+        public const string ProgressionChipDone = "progression.chip.done";
+        [UiArgs("n")] public const string ProgressionDailyReward = "progression.daily.reward";
+        [UiArgs("name", "reward")] public const string ProgressionDailyCard = "progression.daily.card";
+        [UiArgs("n")] public const string ProgressionIdentityGrain = "progression.identity.grain";
+        public const string ProgressionGrainTotal = "progression.grain.total";
 
     }
 }

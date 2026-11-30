@@ -70,8 +70,14 @@
                      not loaded; MenuUiController.RefreshDailyTaskCard toggles it. -->
                 <ui:VisualElement name="DailyTaskCard" class="cw-raised cw-lobby-card cw-hidden">
                     <ui:Label text="@lobby.dailyTask.head" class="cw-lobby-cardlabel" />
-                    <ui:Label name="DailyTaskName" text="" class="cw-lobby-cardlabel" />
+                    <ui:VisualElement class="cw-daily-row">
+                        <ui:Label name="DailyTaskName" text="" class="cw-lobby-cardlabel cw-daily-row__name" />
+                        <!-- Shown by RefreshDailyTaskCard once any round today met the task. Drawn in USS: the check glyph is not in the font. -->
+                        <ui:Label name="DailyTaskDone" text="@progression.chip.done" class="cw-done-chip" style="display: none;" />
+                    </ui:VisualElement>
                     <ui:Label name="DailyTaskDesc" text="" class="cw-setting-v" style="white-space: normal; -unity-text-align: upper-left;" />
+                    <!-- This week's goals in one line; a tap opens PROFILE, where they are listed. Hidden when none are dealt. -->
+                    <ui:Button name="DailyTaskWeek" text="" class="cw-daily-week" style="display: none;" />
                 </ui:VisualElement>
 
             </ui:VisualElement>

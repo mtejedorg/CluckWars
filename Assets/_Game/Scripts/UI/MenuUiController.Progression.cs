@@ -34,6 +34,16 @@ namespace CluckWars.UI
         private readonly Dictionary<ChickenClass, (VisualElement Ring, Label Level)> _chipMastery = new();
         /// <summary>Per class tile: the lock badge added by the ramp gate (progression slice 4).</summary>
         private readonly Dictionary<ChickenClass, VisualElement> _tileLocks = new();
+        /// <summary>
+        /// PICK YOUR BIRD: the ramp objective line under the tiles, and the class-refusal message that lives in it (a
+        /// refused class tile says why here, not in GEAR UP's labels).
+        /// </summary>
+        private VisualElement _rampLine;
+        private Label _rampStep, _rampObjective, _rampProgress, _classLockMessage;
+        /// <summary>The lobby card's "this week" link; remembered so its click is wired once per built page.</summary>
+        private Button _dailyWeekBtn;
+        /// <summary>Kits without an unlock key, reported once (they fail open rather than lock the player out).</summary>
+        private readonly HashSet<string> _keylessKitsReported = new();
 
         // ======================================================================
         //  PROFILE
@@ -83,7 +93,13 @@ namespace CluckWars.UI
             _profileController = null;
         }
 
-        private void ShowProfile() { SetPage(_profile); _profileController?.Refresh(); }
+        private void ShowProfile()
+        {
+            // The page shows this week's goals: re-derive them first if midnight passed since the journal loaded (BL-239).
+            _progression?.RefreshIfDayChanged();
+            SetPage(_profile);
+            _profileController?.Refresh();
+        }
 
         /// <summary>
         /// The journal loaded or a ramp step completed: re-mark the class tiles and deck cards. The deck is
@@ -116,7 +132,7 @@ namespace CluckWars.UI
             _idStripGrain       = _mainMenu.Q<Label>("IdentityGrain");
         }
 
-        /// <summary>The main menu's compact nameplate plus the Grain balance. Hidden until the journal loads.</summary>
+        /// <summary>The main menu's compact nameplate plus the total Grain (round Grain plus bonus). Hidden until the journal loads.</summary>
         private void RefreshIdentityStrip()
         {
             bool ready = _progression != null && _progression.IsReady;
@@ -133,8 +149,11 @@ namespace CluckWars.UI
 
             if (_idStripTitle != null)
             {
-                _idStripTitle.text = plate.TitleText ?? string.Empty;
-                _idStripTitle.style.display = string.IsNullOrEmpty(plate.TitleText) ? DisplayStyle.None : DisplayStyle.Flex;
+                string title = string.IsNullOrEmpty(plate.TitleText)
+                    ? string.Empty
+                    : ProgressionText.RecordTitle(plate.TitleKey, plate.TitleText);
+                _idStripTitle.text = title;
+                _idStripTitle.style.display = string.IsNullOrEmpty(title) ? DisplayStyle.None : DisplayStyle.Flex;
             }
 
             if (_idStripEmblem != null && !string.IsNullOrEmpty(plate.EmblemRoleKey))
@@ -142,7 +161,8 @@ namespace CluckWars.UI
             if (_idStripEmblemLevel != null)
                 _idStripEmblemLevel.text = plate.EmblemMasteryLevel.ToString(CultureInfo.InvariantCulture);
             if (_idStripGrain != null)
-                _idStripGrain.text = _progression.Profile.GrainBalance.ToString(CultureInfo.InvariantCulture) + " GRAIN";
+                _idStripGrain.text = UiText.Format(UiKeys.ProgressionIdentityGrain,
+                    ("n", _progression.Profile.TotalGrain.ToString(CultureInfo.InvariantCulture)));
         }
 
         // ---- Class tiles: mastery ring + ramp lock --------------------------------
@@ -215,12 +235,12 @@ namespace CluckWars.UI
             return 0;
         }
 
-        /// <summary>The display name of a progression role key: the menu owns the roster's vocabulary.</summary>
+        /// <summary>The display name of a progression role key (the class table's short name): the menu owns the roster's vocabulary.</summary>
         private static string RoleLabel(string roleKey)
         {
             foreach (var cls in Order)
             {
-                if (string.Equals(UnlockKeyTable.RoleKey(cls), roleKey, StringComparison.Ordinal)) return cls.ToString();
+                if (string.Equals(UnlockKeyTable.RoleKey(cls), roleKey, StringComparison.Ordinal)) return ClassShortName(cls);
             }
 
             // A key from an older build's roster: shown as it was saved rather than dropped, so play
@@ -238,7 +258,7 @@ namespace CluckWars.UI
             return UiGfx.TextSecondary;
         }
 
-        // ---- Ramp gating (progression slice 4) --------------------------------
+        // ---- Ramp gating (progression slice 4, kits added 2026-11-30) ---------
         // The ramp hides/shows what already ships: it never changes an ability's numbers or a
         // class's stats. "Not ready" (journal not yet loaded, or no progression bound) fails open:
         // everything reads as unlocked rather than flash-locking the picker before data arrives.
@@ -247,7 +267,7 @@ namespace CluckWars.UI
         /// Dev-tools only. The test-session harness (<c>AutoTestDriver</c>) picks every card on a fresh
         /// profile; a ramp that locked them would leave its loadout short. The harness sets this before it
         /// drives the menu. It cannot be read from the auto-test arguments here: that type lives in the
-        /// Diagnostics assembly, which this one must not reference (ARCH layering).
+        /// Diagnostics assembly, which this one must not reference (ARCH layering). It opens classes and kits alike.
         /// </summary>
         public bool AutoTestBypassRamp { get; set; }
 
@@ -257,29 +277,119 @@ namespace CluckWars.UI
         private bool IsClassLocked(ChickenClass cls) =>
             RampGatesAnything && !_progression.Unlocks.Ramp.IsRoleUnlocked(UnlockKeyTable.RoleKey(cls));
 
-        // The ramp gates CLASSES only (decision 2026-11-30): every shipped ramp step grants no ability keys, so
-        // under free picking a fresh profile would have every card locked. An ability is never ramp-locked.
+        // The ramp gates classes and the kits inside them, never abilities (decision 2026-11-30): every shipped ramp
+        // step grants no ability keys. A kit with no unlock key cannot be matched to a ramp grant, so it is open
+        // (and reported once) rather than a lock nothing can ever lift.
+        private bool IsVariantLocked(PassiveAbilitySO passive)
+        {
+            if (!RampGatesAnything || passive == null) return false;
+            if (string.IsNullOrEmpty(passive.UnlockKey))
+            {
+                if (_keylessKitsReported.Add(passive.name))
+                    _log?.Error(Source, $"Kit '{passive.name}' has no unlock key, so the ramp cannot gate it; it is open. Assign the key on the asset.");
+                return false;
+            }
+
+            return !_progression.Unlocks.Ramp.IsVariantUnlocked(passive.UnlockKey);
+        }
+
+        // An ability is never ramp-locked.
         private bool IsAbilityLocked(AbilityBaseSO ab) => false;
 
         // A class starter is equipped whatever the ramp says, so it never reads as locked (and no ability is ramp-locked at all).
         private bool IsRampLockedCard(AbilityBaseSO ab) => IsAbilityLocked(ab) && !IsPreEquipped(ab);
 
+        /// <summary>The kit the ramp wants a round with next (step 4), as its name, or the class name when only a class is pending.</summary>
+        private string PendingKitLabel(ProgressionUnlocks.RampView ramp) =>
+            string.IsNullOrEmpty(ramp.PendingVariantKey) ? RoleLabel(ramp.PendingRoleKey) : KitLabel(ramp.PendingVariantKey);
+
+        /// <summary>A kit's name by its key: the shipped wording, else the passive's own display name, else the key.</summary>
+        private string KitLabel(string variantKey)
+        {
+            string display = variantKey;
+            var passives = _abilityRegistry?.Passives;
+            if (passives != null)
+            {
+                foreach (var p in passives)
+                {
+                    if (p != null && string.Equals(p.UnlockKey, variantKey, StringComparison.Ordinal)) { display = p.DisplayName; break; }
+                }
+            }
+
+            return ProgressionText.KitName(variantKey, display);
+        }
+
         private string RampStepText()
         {
             var ramp = _progression.Unlocks.Ramp;
-            return string.IsNullOrEmpty(ramp.StepName)
+            string name = ProgressionText.RampName(ramp.StepKey, ramp.StepName);
+            return string.IsNullOrEmpty(name)
                 ? UiText.Format(UiKeys.RampStepFallback, ("n", ramp.StepNumber))
-                : ramp.StepName;
+                : name;
+        }
+
+        /// <summary>What the player has to do next: the current step's objective, or, once the last step runs, the kit to play.</summary>
+        private string RampObjectiveText()
+        {
+            var ramp = _progression.Unlocks.Ramp;
+            if (!string.IsNullOrEmpty(ramp.PendingRoleKey))
+                return UiText.Format(UiKeys.ProgressionRampKitObjective, ("kit", PendingKitLabel(ramp)));
+
+            return ProgressionText.RampObjective(ramp.StepKey, ramp.ObjectiveText, ramp.Target);
         }
 
         private string ClassLockedMessage(ChickenClass cls) =>
-            UiText.Format(UiKeys.RampClassLocked, ("cls", cls.ToString()), ("step", RampStepText()),
-                ("objective", _progression.Unlocks.Ramp.ObjectiveText));
+            UiText.Format(UiKeys.ProgressionLockedClass, ("class", ClassShortName(cls)), ("objective", RampObjectiveText()));
 
         private string AbilityLockedMessage(AbilityBaseSO ab) =>
             UiText.Format(UiKeys.RampAbilityLocked,
                 ("ability", !string.IsNullOrEmpty(ab.DisplayName) ? ab.DisplayName : ab.name),
-                ("step", RampStepText()), ("objective", _progression.Unlocks.Ramp.ObjectiveText));
+                ("objective", RampObjectiveText()));
+
+        /// <summary>
+        /// Why a kit is locked. While the last step runs the kits open one at a time, so a kit that is not the next one
+        /// is told to wait for the one that is; before that, the current step's objective is what opens it.
+        /// </summary>
+        private string KitLockedMessage(PassiveAbilitySO passive)
+        {
+            var ramp = _progression.Unlocks.Ramp;
+            string kit = ProgressionText.KitName(passive.UnlockKey, passive.DisplayName);
+            return !string.IsNullOrEmpty(ramp.PendingRoleKey)
+                ? UiText.Format(UiKeys.ProgressionLockedKitQueue, ("kit", kit), ("prev", PendingKitLabel(ramp)))
+                : UiText.Format(UiKeys.ProgressionLockedKit, ("kit", kit), ("objective", RampObjectiveText()));
+        }
+
+        /// <summary>
+        /// A locked class tile was pressed: say why on the class page's own message line (the ramp line's refusal
+        /// label), and shake the tile so the refusal reads as a response to THIS press. Nothing is written into GEAR UP.
+        /// </summary>
+        private void RefuseLockedClass(VisualElement tile, ChickenClass cls)
+        {
+            if (_classLockMessage != null)
+            {
+                _classLockMessage.text = ClassLockedMessage(cls);
+                UiElements.SetShown(_classLockMessage, true);
+            }
+            else
+            {
+                _log?.Error(Source, "CharacterSelectClass.uxml has no #ClassLockMessage, so a refused class shows no reason.");
+            }
+
+            Shake(tile);
+        }
+
+        /// <summary>A locked kit badge was pressed: say why in #PerkDetail, on the page where the kit is chosen.</summary>
+        private void RefuseLockedKit(PerkBadgeView view)
+        {
+            if (_perkDetail != null)
+            {
+                _perkDetail.text = KitLockedMessage(view.Passive);
+                _perkDetail.AddToClassList("cw-perk-detail--refusal");
+                UiElements.SetShown(_perkDetail, true);
+            }
+
+            Shake(view.Root);
+        }
 
         /// <summary>
         /// A locked card/chip was pressed: refuse it with visible feedback instead of silently doing
@@ -302,19 +412,84 @@ namespace CluckWars.UI
             }
             if (_abilityDetail != null) SetBorder(_abilityDetail, UiGfx.CardBorder);
 
+            Shake(pressed);
+        }
+
+        private static void Shake(VisualElement pressed)
+        {
             if (pressed == null) return;
             pressed.AddToClassList("cw-locked--shake");
             pressed.schedule.Execute(() => pressed.RemoveFromClassList("cw-locked--shake")).ExecuteLater(220);
         }
 
+        /// <summary>
+        /// A class whose remembered kit is locked falls back to its signature kit, which the ramp always opens first.
+        /// Runs before the page paints, so a kit that was open when it was picked and is not now never stays selected.
+        /// </summary>
+        private void EnsureSelectedKitOpen()
+        {
+            var current = _selection?.Passive;
+            if (current == null || !IsVariantLocked(current)) return;
+
+            var signature = DefaultPassiveFor(_selection.SelectedClass);
+            if (signature == null || signature == current || IsVariantLocked(signature)) return;
+
+            _selection.Passive = signature;
+            SeedForcedAbilities();
+            SyncSlotModel();
+            _slotModel.AutoArmFirstEmpty();
+        }
+
+        // ---- PICK YOUR BIRD: the ramp objective line ----------------------------
+        private void BindRampLine()
+        {
+            _rampLine = _classSelect.Q<VisualElement>("RampLine");
+            _rampStep = _classSelect.Q<Label>("RampStep");
+            _rampObjective = _classSelect.Q<Label>("RampObjective");
+            _rampProgress = _classSelect.Q<Label>("RampProgress");
+            _classLockMessage = _classSelect.Q<Label>("ClassLockMessage");
+            if (_rampLine == null)
+                _log?.Error(Source, "CharacterSelectClass.uxml has no #RampLine, so the ramp objective is never shown.");
+        }
+
+        /// <summary>
+        /// Under the tiles while the ramp gates anything: which step it is and what to do next, with the "birds tried"
+        /// count once the last step runs. Hidden once the ramp is complete. Also clears a class refusal: the message
+        /// lasts until the page next repaints.
+        /// </summary>
+        private void RefreshRampLine()
+        {
+            if (_rampLine == null) return;
+
+            UiElements.SetShown(_classLockMessage, false);
+            bool show = RampGatesAnything;
+            UiElements.SetShown(_rampLine, show);
+            if (!show) return;
+
+            var ramp = _progression.Unlocks.Ramp;
+            if (_rampStep != null)
+                _rampStep.text = UiText.Format(UiKeys.ProgressionRampStep, ("n", ramp.StepNumber), ("total", ramp.StepCount));
+            if (_rampObjective != null)
+                _rampObjective.text = UiText.Format(UiKeys.ProgressionRampLine, ("name", RampStepText()), ("objective", RampObjectiveText()));
+
+            bool counting = ramp.ChainTotal > 0;
+            UiElements.SetShown(_rampProgress, counting);
+            if (counting && _rampProgress != null)
+                _rampProgress.text = UiText.Format(UiKeys.ProgressionRampKitProgress, ("done", ramp.ChainDone), ("total", ramp.ChainTotal));
+        }
+
         // ---- Lobby daily task ---------------------------------------------------
         /// <summary>
-        /// Shows the day's task (progression slice 4): before the day's first round, open all day.
+        /// Shows the day's task (progression slice 4): before the day's first round, open all day, with the Grain it pays
+        /// and, under it, how many of this week's goals are done (a tap opens PROFILE, where they are listed).
         /// Hidden entirely while the ramp is still running (the plan's own words), and while
         /// progression has not loaded (fails open: no card rather than a wrong or stale one).
         /// </summary>
         private void RefreshDailyTaskCard()
         {
+            // Re-derive today's task and the week if midnight passed since the journal loaded (BL-239).
+            _progression?.RefreshIfDayChanged();
+
             var card = _lobby.Q<VisualElement>("DailyTaskCard");
             if (card == null) return;
 
@@ -330,10 +505,40 @@ namespace CluckWars.UI
             var desc = _lobby.Q<Label>("DailyTaskDesc");
             if (name != null)
             {
-                name.text = task.Completed ? $"✓ {task.DisplayName}" : task.DisplayName;
-                name.style.color = task.Completed ? UiGfx.GreenTop : UiGfx.TextPrimary;
+                string reward = UiText.Format(UiKeys.ProgressionDailyReward, ("n", task.GrainReward));
+                string taskName = ProgressionText.DailyName(task.Key, task.DisplayName, task.Target);
+                name.text = UiText.Format(UiKeys.ProgressionDailyCard, ("name", taskName), ("reward", reward));
             }
-            if (desc != null) desc.text = task.Description;
+            if (desc != null) desc.text = ProgressionText.DailyDescription(task.Key, task.Description, task.Target);
+            UiElements.SetShown(_lobby.Q<Label>("DailyTaskDone"), task.Completed);
+
+            RefreshWeekLink(_lobby.Q<Button>("DailyTaskWeek"));
+        }
+
+        /// <summary>The card's one-line week summary, wired once per built page to open PROFILE. Hidden when no goals are dealt.</summary>
+        private void RefreshWeekLink(Button week)
+        {
+            if (week == null) return;
+
+            if (week != _dailyWeekBtn)
+            {
+                _dailyWeekBtn = week;
+                week.clicked += ShowProfile;
+            }
+
+            var goals = _progression.Unlocks.Goals;
+            UiElements.SetShown(week, goals.Count > 0);
+            if (goals.Count == 0) return;
+
+            int done = 0;
+            foreach (var goal in goals)
+            {
+                if (goal.Completed) done++;
+            }
+
+            week.text = done == goals.Count
+                ? UiText.Get(UiKeys.ProgressionGoalComplete)
+                : UiText.Format(UiKeys.ProgressionWeekSummary, ("done", done), ("total", goals.Count));
         }
     }
 }

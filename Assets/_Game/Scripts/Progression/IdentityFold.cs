@@ -208,10 +208,28 @@ namespace CluckWars.Progression
                     standing.HasProgress,
                     standing.Progress,
                     standing.Target,
-                    definition.Scope == RecordScope.SingleRound ? definition.RoleKey ?? string.Empty : string.Empty));
+                    definition.Scope == RecordScope.SingleRound ? definition.RoleKey ?? string.Empty : string.Empty,
+                    HeadlineValueOf(definition)));
             }
 
             return views;
+        }
+
+        /// <summary>
+        /// The number a record's description names: the level a career record asks for, or the largest value among a
+        /// single-round record's conditions (the others are 0/1 gates such as "placed first"). Zero when it names none.
+        /// </summary>
+        private static float HeadlineValueOf(RecordDefinitionSO definition)
+        {
+            if (definition.Scope == RecordScope.Career) return definition.CareerValue;
+
+            float best = 0f;
+            if (definition.Conditions != null)
+            {
+                foreach (var condition in definition.Conditions) best = Math.Max(best, condition.Value);
+            }
+
+            return best;
         }
 
         private static IReadOnlyList<ProgressionIdentity.BannerView> BuildBanners(IReadOnlyList<BannerDefinition> definitions,

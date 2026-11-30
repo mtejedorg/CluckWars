@@ -82,6 +82,14 @@ namespace CluckWars.Progression
         /// nameplate the journal does not back is one the next launch would take away.
         /// </remarks>
         bool TrySelectNameplatePart(NameplateSlot slot, string key);
+
+        /// <summary>
+        /// Rebuilds <see cref="Unlocks"/> when the local calendar day is no longer the one it was built for, and raises
+        /// <see cref="OnUnlocksChanged"/>. Does nothing (and raises nothing) on the same day or while the journal is
+        /// not loaded. Nothing ticks: a screen that shows today's task or this week's goals calls this when it opens,
+        /// so a session left running past midnight shows the new day.
+        /// </summary>
+        void RefreshIfDayChanged();
     }
 
     /// <summary>An immutable snapshot of the player's progression totals.</summary>
@@ -118,6 +126,12 @@ namespace CluckWars.Progression
         /// from <see cref="GrainBalance"/> on purpose: no existing number changes meaning.
         /// </summary>
         public long BonusGrain { get; }
+
+        /// <summary>
+        /// What the player has in all: <see cref="GrainBalance"/> plus <see cref="BonusGrain"/>. The one home of the
+        /// sum, and the number every screen shows as "Grain".
+        /// </summary>
+        public long TotalGrain => GrainBalance + BonusGrain;
     }
 
     /// <summary>The Grain one round earned. <see cref="Grain"/> is exactly the balance delta it caused.</summary>
@@ -127,11 +141,18 @@ namespace CluckWars.Progression
         public readonly int Grain;
         public readonly bool Rested;
 
-        public RoundAward(string roundId, int grain, bool rested)
+        /// <summary>
+        /// What the same round added to <see cref="ProgressionProfile.BonusGrain"/> (a weekly goal or the daily task it
+        /// completed), never negative. <see cref="Grain"/> plus this is the change in <see cref="ProgressionProfile.TotalGrain"/>.
+        /// </summary>
+        public readonly int BonusGrain;
+
+        public RoundAward(string roundId, int grain, bool rested, int bonusGrain = 0)
         {
             RoundId = roundId;
             Grain = grain;
             Rested = rested;
+            BonusGrain = bonusGrain;
         }
     }
 

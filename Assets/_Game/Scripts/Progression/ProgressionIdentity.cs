@@ -134,8 +134,9 @@ namespace CluckWars.Progression
         {
             public RecordView(string key, string name, string description, string title, string group,
                 bool achievableWhileLosing, bool earned, string earnedOnDay, bool hasProgress, float progress, float target,
-                string roleKey = "")
+                string roleKey = "", float headlineValue = 0f)
             {
+                HeadlineValue = headlineValue;
                 RoleKey = roleKey ?? string.Empty;
                 Key = key;
                 Name = name;
@@ -176,6 +177,9 @@ namespace CluckWars.Progression
 
             /// <summary>The class (role key) a class-labelled record can only be earned as, or empty for a record any class can earn.</summary>
             public string RoleKey { get; }
+
+            /// <summary>The number the record's description names (bank 40, mastery 10, rob 3 rivals), for the text that names it; zero when it has none.</summary>
+            public float HeadlineValue { get; }
         }
 
         /// <summary>One banner in the catalogue, and whether the player has it.</summary>

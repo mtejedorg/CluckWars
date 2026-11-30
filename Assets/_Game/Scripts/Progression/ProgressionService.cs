@@ -55,6 +55,9 @@ namespace CluckWars.Progression
         private bool _initialized;
         private int _notReadyRounds;
 
+        /// <summary>The local day (<c>yyyy-MM-dd</c>) <see cref="Unlocks"/> was last built for, so a later day can be noticed.</summary>
+        private string _unlocksDay = string.Empty;
+
         /// <param name="zone">
         /// Whose calendar days bound the rested bonus for journal lines without a stamped day. Null means
         /// the device's zone, read in <see cref="Initialize"/> (never here).
@@ -295,10 +298,21 @@ namespace CluckWars.Progression
             }
 
             long delta = next.GrainBalance - previous.GrainBalance;
-            LatestAward = new RoundAward(outcome.RoundId, (int)delta, award.Rested);
+            var nextProfile = ProfileOf(next);
+            long bonusDelta = nextProfile.BonusGrain - Profile.BonusGrain;
+            if (bonusDelta < 0)
+            {
+                // The bonus is derived from the rounds and only grows as rounds are added, so a drop is a fold bug.
+                // The results line must not show a negative bonus: it shows none, and this says why.
+                _log.Error(Source, $"Round {outcome.RoundId} lowered the bonus Grain from {Profile.BonusGrain} to " +
+                    $"{nextProfile.BonusGrain}. The results line shows no bonus for it; the totals shown are the refolded ones.");
+                bonusDelta = 0;
+            }
+
+            LatestAward = new RoundAward(outcome.RoundId, (int)delta, award.Rested, (int)bonusDelta);
             RefreshIdentity();
             RefreshUnlocks();
-            Profile = ProfileOf(next);
+            Profile = nextProfile;
 
             _log.Info(Source, $"Round {outcome.RoundId}: +{delta} Grain{(award.Rested ? " (rested)" : string.Empty)}, " +
                 $"placement {outcome.Placement}; balance {next.GrainBalance}.");
@@ -410,7 +424,9 @@ namespace CluckWars.Progression
         private void RefreshUnlocks()
         {
             var problems = new List<string>();
-            Unlocks = UnlocksFold.Build(_ledger.EvaluableRounds, _config, _categoryIndex, _zone, _utcNow(), problems);
+            var now = _utcNow();
+            _unlocksDay = LocalDayKey(now);
+            Unlocks = UnlocksFold.Build(_ledger.EvaluableRounds, _config, _categoryIndex, _zone, now, problems);
 
             foreach (string problem in problems)
             {
@@ -418,7 +434,22 @@ namespace CluckWars.Progression
             }
         }
 
+        public void RefreshIfDayChanged()
+        {
+            if (!IsReady) return;
+
+            string today = LocalDayKey(_utcNow());
+            if (string.Equals(today, _unlocksDay, StringComparison.Ordinal)) return;
+
+            _log.Debug(Source, $"The local day changed from {_unlocksDay} to {today}: rebuilding today's task and this week's goals.");
+            RefreshUnlocks();
+            Raise(OnUnlocksChanged, Unlocks, nameof(OnUnlocksChanged));
+        }
+
         // ---- Helpers -------------------------------------------------------------------
+
+        private string LocalDayKey(DateTime utc) =>
+            ProgressionCalendar.FormatDay(ProgressionCalendar.LocalDay(utc, _zone ?? TimeZoneInfo.Local));
 
         private ProgressionProfile ProfileOf(ProgressionLedger ledger) =>
             new ProgressionProfile(ledger.GrainBalance, ledger.RoundsPlayed, ledger.Wins, ledger.TotalBanked, ledger.TotalStolen,

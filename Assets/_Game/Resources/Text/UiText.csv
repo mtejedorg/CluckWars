@@ -278,9 +278,121 @@ btn.rejoin,REJOIN
 btn.backToMenu,BACK TO MENU
 lobby.dailyTask.head,TODAY'S TASK
 ramp.locked,LOCKED
-ramp.step.fallback,ramp step {n}
-ramp.class.locked,{cls} unlocks later on the ramp ({step}: {objective}).
-ramp.ability.locked,{ability} unlocks at {step} ({objective}).
+ramp.step.fallback,Step {n}
+ramp.class.locked,{cls} is locked. Next: {objective}
+ramp.ability.locked,{ability} is locked. Next: {objective}
+profile.title,PROFILE
+profile.back,BACK
+profile.notReady,Your profile is not ready yet.
+profile.reroll,NEW NAME
+profile.reroll.hint,"Names are given, not chosen. Roll again for another."
+profile.caption.title,TITLE
+profile.caption.emblem,EMBLEM
+profile.caption.banner,BANNER
+profile.caption.records,RECORDS
+profile.caption.career,CAREER
+profile.caption.recent,RECENT ROUNDS
+profile.caption.bests,PERSONAL BESTS
+profile.caption.byClass,BY CLASS
+profile.recent.empty,Play a round and it shows up here.
+profile.title.none,NO TITLE
+profile.filter.all,ALL
+profile.filter.losing,WHILE LOSING
+profile.records.none,No records yet.
+profile.records.noMatch,Nothing matches that filter.
+profile.record.earned,EARNED
+profile.record.earnedOn,EARNED {day}
+profile.record.best,BEST {value} OF {target}
+profile.record.withTitle,Title: {title}.
+profile.stat.rounds,ROUNDS
+profile.stat.wins,WINS
+profile.stat.grain,GRAIN
+profile.stat.banked,BANKED
+profile.stat.stolen,STOLEN
+profile.stat.rivalsRobbed,RIVALS ROBBED
+profile.best.banked,MOST BANKED
+profile.best.stolen,MOST STOLEN
+profile.best.robbed,MOST ROBBED
+profile.mastery.name,{class} MASTERY {level}
+profile.mastery.meta,"{rounds} ROUNDS, {wins} WINS"
+profile.mastery.next,Best round: {best} banked. {more} more rounds to mastery {next}.
+profile.mastery.max,Best round: {best} banked. Mastery is at its highest.
+profile.mastery.label,{class} {level}
+progression.grain.balance,{n} GRAIN
+progression.results.grain,+{n} Grain
+progression.results.bonus,+{n} bonus
+progression.daily.play_a_round.name,Play a Round
+progression.daily.play_a_round.desc,"Finish one round, win or lose."
+progression.daily.bank_5.name,Bank {n}
+progression.daily.bank_5.desc,Bank {n} or more in one round.
+progression.daily.moves_10.name,Use {n} Moves
+progression.daily.moves_10.desc,Use your moves {n} times in one round.
+progression.daily.hits_3.name,Land {n} Hits
+progression.daily.hits_3.desc,Land {n} hits with any move in one round.
+progression.goal.bank_total.name,Bank {n}
+progression.goal.bank_total.desc,Bank {n} total this week.
+progression.goal.play_rounds.name,Play {n} Rounds
+progression.goal.play_rounds.desc,Play {n} rounds this week.
+progression.goal.use_moves.name,Use {n} Moves
+progression.goal.use_moves.desc,Use your moves {n} times this week.
+progression.goal.land_hits.name,Land {n} Hits
+progression.goal.land_hits.desc,Land {n} hits with any move this week.
+progression.goal.class_mission.name,Class Mission
+progression.goal.class_mission.desc,Play {n} rounds as {class} this week.
+progression.ramp.first_cluck.name,First Cluck
+progression.ramp.first_cluck.objective,Bank {n} food in total.
+progression.ramp.getting_robbed.name,Fill the Coop
+progression.ramp.getting_robbed.objective,Bank {n} food in total.
+progression.ramp.your_loadout.name,Sticky Beak
+progression.ramp.your_loadout.objective,Steal {n} food from rivals.
+progression.ramp.other_chickens.name,Other Chickens
+progression.ramp.other_chickens.objective,Play one round with each new bird as it opens.
+progression.record.full_coop.name,Full Coop
+progression.record.full_coop.desc,Bank {n} in a single round.
+progression.record.the_unbanked.name,The Unbanked
+progression.record.the_unbanked.desc,Win a round banking under {n}.
+progression.record.featherweight_hauler.name,Featherweight Hauler
+progression.record.featherweight_hauler.desc,Bank {n} in a single round as Speedy.
+progression.record.devoted.name,Devoted
+progression.record.devoted.desc,Reach mastery {n} on any class.
+progression.record.whole_flock.name,Whole Flock
+progression.record.whole_flock.desc,Win a round with every class.
+progression.record.three_time_thief.name,Three-Time Thief
+progression.record.three_time_thief.desc,Rob {n} different rivals in one round as Warrior.
+progression.record.highway_hen.name,Highway Hen
+progression.record.highway_hen.desc,Steal {n} in a single round as Assassin.
+progression.record.empty_beak.name,Empty Beak
+progression.record.empty_beak.desc,Steal more than you bank in one round as Assassin.
+progression.ramp.head,OPEN MORE BIRDS
+progression.ramp.step,STEP {n} OF {total}
+progression.ramp.line,{name}: {objective}
+progression.ramp.done,ALL BIRDS OPEN
+progression.ramp.kit.objective,Play a round as {kit}.
+progression.ramp.kit.progress,{done} OF {total} BIRDS TRIED
+progression.kit.bully,Bully
+progression.kit.enforcer,Enforcer
+progression.kit.hoarder,Hoarder
+progression.kit.bulwark,Bulwark
+progression.kit.slippery,Slippery
+progression.kit.featherfoot,Featherfoot
+progression.kit.spoiler,Spoiler
+progression.kit.thief,Thief
+progression.locked.kit,{kit} is locked. Next: {objective}
+progression.locked.kit.queue,{kit} is locked. Play a round as {prev} first.
+progression.locked.class,{class} is locked. Next: {objective}
+progression.week.head,THIS WEEK
+progression.goal.line,{done}/{target}
+progression.goal.reward,+{n} Grain
+progression.goal.tier.reached,STEP {tier} DONE. NEXT AT {target}
+progression.goal.complete,ALL DONE
+progression.goal.classMission.label,CLASS MISSION
+progression.goal.classMission.line,Play {target} rounds as {class}: {done}/{target}
+progression.week.summary,{done} OF {total} GOALS DONE
+progression.chip.done,DONE
+progression.daily.reward,+{n} Grain
+progression.daily.card,{name}: {reward}
+progression.identity.grain,{n} GRAIN
+progression.grain.total,TOTAL GRAIN
 btn.balanceEditor,BALANCE EDITOR
 dev.balance.title,BALANCE EDITOR: this device only
 dev.balance.close,CLOSE

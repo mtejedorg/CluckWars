@@ -37,6 +37,8 @@ namespace CluckWars.UI
             public Button Root;
             public AbilityIconView Icon;
             public Label Name, Line;
+            /// <summary>The LOCKED badge on a kit the ramp has not opened yet; hidden otherwise.</summary>
+            public Label Lock;
             public PassiveAbilitySO Passive;
         }
 
@@ -102,10 +104,16 @@ namespace CluckWars.UI
                     Line = root.Q<Label>(className: "cw-perk-badge__line"),
                 };
                 _perkBadges[i] = view;
+                view.Lock = new Label(UiText.Get(UiKeys.RampLocked)) { pickingMode = PickingMode.Ignore };
+                view.Lock.AddToClassList("cw-perk-badge__lock");
+                view.Lock.style.display = DisplayStyle.None;
+                root.Add(view.Lock);
                 OwnCue(root);
                 root.clicked += () =>
                 {
                     if (view.Passive == null) return;
+                    // A kit the ramp has not opened refuses the tap and says why in #PerkDetail (BL-238).
+                    if (IsVariantLocked(view.Passive)) { RefuseLockedKit(view); return; }
                     bool changed = view.Passive != _selection?.Passive;
                     if (changed) _audio.SelectPerk(); else _audio.Tap();
                     SelectClassAndPassive(Cls, view.Passive);
@@ -129,6 +137,7 @@ namespace CluckWars.UI
             Bind<Button>(_classSelect, "HomeBtn", b => { b.clicked += ShowMainMenu; BackCue(b); });
             // Always enabled — BuildAll seeds a default class + perk, so Step 1 always has a pick.
             Bind<Button>(_classSelect, "NextBtn", b => b.clicked += ShowLoadout);
+            BindRampLine();
         }
 
         /// <summary>A tile picks the class. Re-tapping the current class keeps its perk; a new
@@ -138,7 +147,7 @@ namespace CluckWars.UI
             if (_selection == null) return;
             if (IsClassLocked(cls))
             {
-                RefuseLocked(_classTiles.TryGetValue(cls, out var lockedTile) ? lockedTile : null, ClassLockedMessage(cls));
+                RefuseLockedClass(_classTiles.TryGetValue(cls, out var lockedTile) ? lockedTile : null, cls);
                 return;
             }
             if (cls == _selection.SelectedClass && _selection.Passive != null) { _audio.Tap(); RefreshClassSelect(); return; }
@@ -209,6 +218,7 @@ namespace CluckWars.UI
 
         private void RefreshClassSelect()
         {
+            EnsureSelectedKitOpen();
             var cls = Cls;
             var tint = TintOf(cls);
 
@@ -217,6 +227,7 @@ namespace CluckWars.UI
             foreach (var kv in _classTiles)
                 kv.Value.EnableInClassList("cw-class-tile--selected", kv.Key == cls);
             RefreshClassLocks();
+            RefreshRampLine();
 
             if (_previewChicken != null)
             {
@@ -268,6 +279,9 @@ namespace CluckWars.UI
                 // The line is a template filled from the passive's own fields: never a stale number.
                 if (b.Line != null) b.Line.text = p.PerkLine(_matchConfig);
                 b.Root.EnableInClassList("cw-perk-badge--selected", _selection?.Passive == p);
+                bool locked = IsVariantLocked(p);
+                b.Root.EnableInClassList("cw-perk-badge--locked", locked);
+                UiElements.SetShown(b.Lock, locked);
             }
 
             if (_perkDetail != null)
@@ -277,6 +291,7 @@ namespace CluckWars.UI
                 // already shows: hide the repeat rather than print it twice.
                 string detail = sel != null ? sel.PerkDetail(_matchConfig) : string.Empty;
                 _perkDetail.text = sel != null && detail == sel.PerkLine(_matchConfig) ? string.Empty : detail;
+                _perkDetail.RemoveFromClassList("cw-perk-detail--refusal");   // a refusal lasts until the next repaint
                 UiElements.SetShown(_perkDetail, !(string.IsNullOrEmpty(_perkDetail.text)));
             }
         }

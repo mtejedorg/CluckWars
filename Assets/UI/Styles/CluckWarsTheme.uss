@@ -1870,3 +1870,73 @@
     border-left-color: rgb(214, 88, 70); border-right-color: rgb(214, 88, 70);
     border-top-color: rgb(214, 88, 70); border-bottom-color: rgb(214, 88, 70);
 }
+
+/* ---- Ramp kits, objective line, done chip, daily card (progression, 2026-11-30) ------------------------
+   Kit badge the ramp has not opened: dimmed content and a LOCKED badge (same look as .cw-chip-lock), still a
+   tappable button (a tap refuses and says why in #PerkDetail). Descendants are dimmed individually, not the root,
+   because element opacity is a whole-subtree multiply that would take the badge down with them. */
+.cw-perk-badge--locked { background-color: rgb(222, 210, 184); }
+.cw-perk-badge--locked .cw-perk-badge__icon,
+.cw-perk-badge--locked .cw-perk-badge__name,
+.cw-perk-badge--locked .cw-perk-badge__line { opacity: 0.45; }
+.cw-perk-badge--locked:hover { scale: 1 1; }
+.cw-perk-badge__lock {
+    position: absolute; top: 6px; right: 6px;
+    padding: 2px 8px;
+    font-size: 30px; -unity-text-align: middle-center;
+    color: rgb(40, 28, 16); background-color: rgb(245, 200, 66);
+    border-top-left-radius: 12px; border-top-right-radius: 12px;
+    border-bottom-left-radius: 12px; border-bottom-right-radius: 12px;
+}
+/* The refusal text replaces #PerkDetail until the page next repaints. */
+.cw-perk-detail--refusal { color: rgb(160, 52, 36); }
+
+/* PICK YOUR BIRD: which ramp step it is and what to do next. Full width between the body and the footer. */
+.cw-ramp-line {
+    flex-shrink: 0; flex-direction: column;
+    margin-left: 24px; margin-right: 24px; margin-top: 6px; margin-bottom: 6px;
+    padding-top: 8px; padding-bottom: 10px; padding-left: 18px; padding-right: 18px;
+    background-color: rgb(243, 230, 200);
+    border-left-width: 3px; border-right-width: 3px; border-top-width: 3px; border-bottom-width: 3px;
+    border-left-color: rgba(42, 26, 12, 0.45); border-right-color: rgba(42, 26, 12, 0.45);
+    border-top-color: rgba(42, 26, 12, 0.45); border-bottom-color: rgba(42, 26, 12, 0.45);
+    border-top-left-radius: 16px; border-top-right-radius: 16px;
+    border-bottom-left-radius: 16px; border-bottom-right-radius: 16px;
+}
+.cw-ramp-line__top { flex-direction: row; align-items: center; justify-content: space-between; flex-shrink: 0; }
+.cw-ramp-line__head, .cw-ramp-line__step {
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/LilitaOne-Regular.ttf");
+    font-size: 30px; letter-spacing: 2px; color: rgb(107, 74, 42);
+    margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; padding-left: 0;
+}
+.cw-ramp-line__text, .cw-ramp-line__progress, .cw-ramp-line__refusal {
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/Nunito-Bold.ttf");
+    font-size: 30px; white-space: normal; -unity-text-align: upper-left;
+    margin-top: 2px; margin-bottom: 0; padding-top: 0; padding-bottom: 0; padding-left: 0;
+}
+.cw-ramp-line__text { color: rgb(42, 26, 12); }
+.cw-ramp-line__progress { color: rgb(107, 74, 42); }
+.cw-ramp-line__refusal { color: rgb(160, 52, 36); }
+
+/* The DONE marker (the check glyph is not in LilitaOne): a green chip with ink text, used by the daily card and the
+   profile's goals. */
+.cw-done-chip {
+    flex-shrink: 0;
+    padding-top: 2px; padding-bottom: 2px; padding-left: 12px; padding-right: 12px;
+    font-size: 30px; -unity-text-align: middle-center;
+    color: rgb(26, 38, 16); background-color: rgb(140, 200, 100);
+    border-top-left-radius: 12px; border-top-right-radius: 12px;
+    border-bottom-left-radius: 12px; border-bottom-right-radius: 12px;
+}
+
+/* Lobby daily card: name and DONE chip on one row, the week summary as a plain tappable line. */
+.cw-daily-row { flex-direction: row; align-items: center; justify-content: space-between; }
+.cw-daily-row__name { flex-shrink: 1; flex-grow: 1; white-space: normal; -unity-text-align: middle-left; margin-right: 12px; }
+.cw-daily-week {
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/Nunito-Bold.ttf");
+    font-size: 30px; color: rgb(107, 74, 42); -unity-text-align: middle-left;
+    background-color: rgba(0, 0, 0, 0); background-image: none;
+    border-left-width: 0; border-right-width: 0; border-top-width: 0; border-bottom-width: 0;
+    margin-left: 0; margin-right: 0; margin-top: 4px; margin-bottom: 0;
+    padding-left: 0; padding-right: 0; padding-top: 4px; padding-bottom: 4px;
+}

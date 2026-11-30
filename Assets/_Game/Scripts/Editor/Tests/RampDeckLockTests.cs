@@ -1,6 +1,9 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using CluckWars.Abilities;
+using CluckWars.Gameplay;
 using CluckWars.Progression;
 using NUnit.Framework;
 using UnityEngine;
@@ -11,6 +14,11 @@ namespace CluckWars.Tests
     /// GEAR UP's ramp locks (review 2026-10-24, B1). The deck is built once per class, usually before the journal
     /// loads, and RefreshDeck rewrites <c>cw-ability-card--locked</c> for starters on every refresh, so a lock set
     /// at build time under that class never showed. Source scans: MenuUiController is a MonoBehaviour on a UIDocument.
+    /// <para>
+    /// ARCH-PRG-06 after the fixed kits (plan 2026-11-30, D1a): the ramp gates classes and the kits inside each class,
+    /// one at a time, and never an ability. The tests below pin the class lock, the kit lock and its refusal, the
+    /// setup fallback and the dev bypass; the scans read every <c>MenuUiController*.cs</c> partial.
+    /// </para>
     /// </summary>
     public class RampDeckLockTests
     {
@@ -102,6 +110,140 @@ namespace CluckWars.Tests
             StringAssert.Contains("IsClassLocked(setup.Class)", body);
             StringAssert.Contains("TryGetLastSetup(out", Body(src, "public bool OpenLobbyWithLastSetup("));
             StringAssert.Contains("TryGetLastSetup(out", Body(src, "private void RefreshPlayAgain("));
+        }
+
+        // ---- Kits (D1a, 2026-11-30) -------------------------------------------------------------------
+
+        [Test]
+        public void KitLock_UsesTheSameGateAsClasses_AndTheKitsUnlockKey()
+        {
+            string src = ReadMenu();
+            string body = Body(src, "private bool IsVariantLocked(");
+            StringAssert.Contains("RampGatesAnything", body, "a kit fails open and honours the dev bypass exactly like a class");
+            StringAssert.Contains("IsVariantUnlocked(passive.UnlockKey)", body);
+
+            string gate = ExpressionOf(src, "private bool RampGatesAnything");
+            StringAssert.Contains("IsReady", gate, "not ready fails open");
+            StringAssert.Contains("DevToolsAvailable && AutoTestBypassRamp", gate,
+                "the auto-test bypass opens kits as well as classes, and only with dev tools");
+        }
+
+        [Test]
+        public void ALockedKitBadge_ShowsTheLock_AndRefusesTheTapWithItsReasonInPerkDetail()
+        {
+            string src = ReadMenu();
+
+            string refresh = Body(src, "private void RefreshPerkBadges(");
+            StringAssert.Contains("IsVariantLocked(", refresh);
+            StringAssert.Contains("\"cw-perk-badge--locked\"", refresh);
+
+            string build = Body(src, "private void BuildClassSelect(");
+            StringAssert.Contains("IsVariantLocked(view.Passive)", build);
+            StringAssert.Contains("RefuseLockedKit(view)", build);
+            Assert.Less(build.IndexOf("RefuseLockedKit(view)", StringComparison.Ordinal),
+                build.IndexOf("SelectClassAndPassive(Cls, view.Passive)", StringComparison.Ordinal),
+                "the refusal comes before the selection, so a locked kit is never selected");
+
+            string refuse = Body(src, "private void RefuseLockedKit(");
+            StringAssert.Contains("_perkDetail.text", refuse, "the reason lands on PICK YOUR BIRD itself");
+            StringAssert.DoesNotContain("_abilityDetail", refuse, "never in GEAR UP's labels (BL-238)");
+        }
+
+        [Test]
+        public void ALockedClassRefusal_HasItsOwnSurfaceOnTheClassPage_NotGearUpsLabels()
+        {
+            string src = ReadMenu();
+
+            string refuse = Body(src, "private void RefuseLockedClass(");
+            StringAssert.Contains("_classLockMessage", refuse);
+            StringAssert.DoesNotContain("_abilityDetail", refuse, "BL-238: the refusal must not write into GEAR UP's labels");
+
+            string tapped = Body(src, "private void OnClassTileTapped(");
+            StringAssert.Contains("RefuseLockedClass(", tapped);
+            StringAssert.DoesNotContain("RefuseLocked(", tapped);
+
+            string uxml = Read("Assets/UI/CharacterSelectClass.uxml");
+            foreach (string name in new[] { "RampLine", "RampStep", "RampObjective", "RampProgress", "ClassLockMessage" })
+                StringAssert.Contains("name=\"" + name + "\"", uxml, $"the class page has no #{name}, so its message surface is silently missing");
+        }
+
+        [Test]
+        public void TheRampObjectiveLine_IsPaintedOnEveryClassPageRefresh_AndNamesTheKitToPlay()
+        {
+            string src = ReadMenu();
+            StringAssert.Contains("RefreshRampLine()", Body(src, "private void RefreshClassSelect("));
+
+            string objective = Body(src, "private string RampObjectiveText(");
+            StringAssert.Contains("PendingRoleKey", objective, "the last step names the kit to play, not a number");
+            StringAssert.Contains("ProgressionRampKitObjective", objective);
+
+            StringAssert.Contains("ChainDone", Body(src, "private void RefreshRampLine("), "the tried-count");
+        }
+
+        [Test]
+        public void TryGetLastSetup_AlsoRefusesASetupOfALockedKit()
+        {
+            string body = Body(ReadMenu(), "private bool TryGetLastSetup(");
+            StringAssert.Contains("IsClassLocked(setup.Class)", body);
+            StringAssert.Contains("IsVariantLocked(setup.Passive)", body);
+        }
+
+        [Test]
+        public void ASelectedKitThatTheRampLocks_FallsBackToTheClassSignature_BeforeThePagePaints()
+        {
+            string src = ReadMenu();
+            string fallback = Body(src, "private void EnsureSelectedKitOpen(");
+            StringAssert.Contains("IsVariantLocked(current)", fallback);
+            StringAssert.Contains("DefaultPassiveFor(", fallback);
+
+            string refresh = Body(src, "private void RefreshClassSelect(");
+            Assert.Less(refresh.IndexOf("EnsureSelectedKitOpen()", StringComparison.Ordinal),
+                refresh.IndexOf("RefreshPerkBadges(", StringComparison.Ordinal));
+            StringAssert.Contains("GetDefaultPassiveForClass(", ExpressionOf(src, "private PassiveAbilitySO DefaultPassiveFor("),
+                "the default kit is the class's signature");
+        }
+
+        [Test]
+        public void TheSignatureKit_IsOpenWheneverItsClassIs_OnEveryStepOfTheShippedRamp()
+        {
+            var registry = TestAssets.Load<AbilityRegistrySO>(TestAssets.AbilityRegistryPath);
+            var config = TestAssets.Load<ProgressionConfigSO>(TestAssets.ProgressionConfigPath);
+            var start = new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc);
+            var rounds = RampGoalFixtures.RoundsThatClearTheCanonicalRampWithKits(start);
+
+            for (int played = 0; played <= rounds.Count; played++)
+            {
+                var ramp = UnlocksFold.Build(rounds.Take(played).ToList(), config, null, TimeZoneInfo.Utc, start).Ramp;
+                foreach (ChickenClass cls in Enum.GetValues(typeof(ChickenClass)))
+                {
+                    var signature = registry.GetDefaultPassiveForClass(cls);
+                    Assert.IsNotNull(signature, $"{cls} has no default kit");
+                    Assert.IsTrue(signature.IsSignature, $"{cls}'s default kit {signature.name} is not its signature");
+                    if (ramp.IsRoleUnlocked(UnlockKeyTable.RoleKey(cls)))
+                        Assert.IsTrue(ramp.IsVariantUnlocked(signature.UnlockKey),
+                            $"after {played} round(s): {cls} is open but its signature kit {signature.UnlockKey} is locked, so the default pick would be refused");
+                }
+            }
+        }
+
+        [Test]
+        public void AFreshProfile_HasWarriorWithEnforcerOpen_AndEveryOtherKitAndClassLocked()
+        {
+            var config = TestAssets.Load<ProgressionConfigSO>(TestAssets.ProgressionConfigPath);
+            var ramp = UnlocksFold.Build(Array.Empty<RoundOutcome>(), config, null, TimeZoneInfo.Utc,
+                new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc)).Ramp;
+
+            Assert.IsTrue(ramp.IsRoleUnlocked(UnlockKeyTable.RoleKey(ChickenClass.Warrior)));
+            Assert.IsTrue(ramp.IsVariantUnlocked(RampGoalFixtures.Enforcer));
+            Assert.IsFalse(ramp.IsVariantUnlocked(RampGoalFixtures.Bully), "the second Warrior kit waits for step 2");
+            foreach (var cls in new[] { ChickenClass.Fatty, ChickenClass.Speedy, ChickenClass.Assassin })
+                Assert.IsFalse(ramp.IsRoleUnlocked(UnlockKeyTable.RoleKey(cls)), $"{cls} is locked until the ramp opens it");
+            foreach (string kit in new[]
+                     {
+                         RampGoalFixtures.Hoarder, RampGoalFixtures.Bulwark, RampGoalFixtures.Slippery,
+                         RampGoalFixtures.Featherfoot, RampGoalFixtures.Spoiler, RampGoalFixtures.Thief,
+                     })
+                Assert.IsFalse(ramp.IsVariantUnlocked(kit), $"{kit} is locked on a fresh profile");
         }
 
         [Test]

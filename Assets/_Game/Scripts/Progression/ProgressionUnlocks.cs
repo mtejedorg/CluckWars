@@ -48,8 +48,12 @@ namespace CluckWars.Progression
             public RampView(int stepNumber, bool isComplete, IReadOnlyList<string> unlockedAbilityKeys,
                 IReadOnlyList<string> unlockedRoleKeys, string stepName, string objectiveText, string refreshesOnDay,
                 string stepKey = "", IReadOnlyList<string> unlockedVariantKeys = null,
-                string pendingRoleKey = "", string pendingVariantKey = "")
+                string pendingRoleKey = "", string pendingVariantKey = "",
+                float target = 0f, int chainDone = 0, int chainTotal = 0)
             {
+                Target = target;
+                ChainDone = chainDone;
+                ChainTotal = chainTotal;
                 StepKey = stepKey ?? string.Empty;
                 PendingRoleKey = pendingRoleKey ?? string.Empty;
                 PendingVariantKey = pendingVariantKey ?? string.Empty;
@@ -90,6 +94,18 @@ namespace CluckWars.Progression
 
             /// <summary>The kit key paired with <see cref="PendingRoleKey"/>; empty when none is pending or only a class is named.</summary>
             public string PendingVariantKey { get; }
+
+            /// <summary>The number the current step's objective asks for (see <c>RampController.TargetOfStep</c>); zero when it has none.</summary>
+            public float Target { get; }
+
+            /// <summary>The ramp's step count, for "step n of m".</summary>
+            public int StepCount => RampController.StepCount;
+
+            /// <summary>While the sequential step runs: entries a round has already matched, out of <see cref="ChainTotal"/>.</summary>
+            public int ChainDone { get; }
+
+            /// <summary>While the sequential step runs: how many entries it has. Zero otherwise.</summary>
+            public int ChainTotal { get; }
 
             /// <summary>Unused while the ramp runs (there is no weekly rotation yet); kept for symmetry with <see cref="GoalView"/>.</summary>
             public string RefreshesOnDay { get; }
@@ -153,8 +169,10 @@ namespace CluckWars.Progression
         /// <summary>Today's single-round task.</summary>
         public sealed class DailyTaskView
         {
-            public DailyTaskView(string key, string displayName, string description, bool completed, int grainReward)
+            public DailyTaskView(string key, string displayName, string description, bool completed, int grainReward,
+                float target = 0f)
             {
+                Target = target;
                 Key = key;
                 DisplayName = displayName;
                 Description = description;
@@ -169,6 +187,9 @@ namespace CluckWars.Progression
             /// <summary>True once any evaluable round today satisfied it — a bad first round never burns it.</summary>
             public bool Completed { get; }
             public int GrainReward { get; }
+
+            /// <summary>The number the task asks for (bank 5, use 10 moves, land 3 hits), for the text that names it; zero when it has none.</summary>
+            public float Target { get; }
         }
     }
 }

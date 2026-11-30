@@ -11,6 +11,17 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## Progression on fixed kits, batch B (2026-11-30, branch `feature/progression`, not compiled, not run, not committed; layout unseen)
+
+Spec: `docs/superpowers/plans/2026-11-30-progression-fixed-kits.md` sections 3.3, 4, "Batch B". The Unity bridge was down, so no test ran and no screenshot was taken.
+- **Kit lock (D1a).** PICK YOUR BIRD: a kit the ramp has not opened shows `cw-perk-badge--locked` and a LOCKED badge, refuses the tap and says why in `#PerkDetail` (`IsVariantLocked`, `RefuseLockedKit`). A refused class tile writes its reason into its own `#ClassLockMessage` (inside the new `#RampLine`), not into GEAR UP's labels (BL-238). `TryGetLastSetup` refuses a locked kit too; a selected kit that the ramp locks falls back to the signature (`EnsureSelectedKitOpen`). `AutoTestBypassRamp` opens kits through the same gate. The ramp line (`#RampLine`, BL-237) shows "STEP n OF 4", "{step}: {objective}" and, on the last step, "n OF 6 BIRDS TRIED"; hidden once the ramp is complete.
+- **Bonus Grain and goals visible (D3a).** `ProgressionProfile.TotalGrain` (round Grain + bonus) is what the identity strip and the profile show; `RoundAward.BonusGrain` carries what a round added (the results line is batch C's). PROFILE has a THIS WEEK block (goals, reward, progress, DONE chip, CLASS MISSION label in the class tint). The lobby daily card shows its reward, a DONE chip and a "n OF m GOALS DONE" line that opens PROFILE. `IProgressionService.RefreshIfDayChanged()` (BL-239) runs when the lobby card refreshes and when PROFILE opens.
+- **Text (BL-236, partial).** Every literal in `ProfileController.cs`, `MenuUiController.Progression.cs`, `Profile.uxml`, `Lobby.uxml` and `CharacterSelectClass.uxml` is a `UiKeys` row. `UI/ProgressionText.cs` resolves goal, daily, ramp, record and kit text by the content's stable key and fills `{n}` and `{class}` from the content's own numbers. Still open under BL-236: the other `MenuUiController` partials, the results line (batch C), record group names (enum names), banner names, `ProgressionService`-side prose (kept as editor labels and fallback).
+- **Read surface additions (A's files, additive, optional constructor parameters).** `RampView.Target/StepCount/ChainDone/ChainTotal`, `DailyTaskView.Target`, `RecordView.HeadlineValue`, `RampController.TargetOfStep`: the text needs the number each objective names and the tried-count, and none was on the surface.
+- **Outstanding Maestro steps.** Look at PICK YOUR BIRD (fresh profile: locked Bully badge, refusal text, ramp line, and a locked class tile), PROFILE (goals block with a class mission, done chip, total Grain) and the lobby daily card at phone and PC size; none was seen. The mastery ring and the selected check still share the tile's top-right corner (not touched). Wording gaps: the records name "Assassin" while the game says SNEAKY; no row for "{class} only" on class records; `progression.goal.tier.reached`, `progression.ramp.done`, `progression.grain.balance`, `profile.stat.grain`, `ramp.class.locked` are defined and unused.
+
+---
+
 ## Progression on fixed kits, batch A (2026-11-30, branch `feature/progression`, not yet run or committed)
 
 Spec: `docs/superpowers/plans/2026-11-30-progression-fixed-kits.md`. Batch A is code and data only; the menu (B) and the nameplate (C) are not started.
