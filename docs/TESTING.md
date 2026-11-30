@@ -226,6 +226,20 @@ Each instance writes to `Builds/Windows/logs/clientN.log`. Build the EXE first (
 This replaces emulator-based testing entirely; for real-device checks use the Pixel 9
 (or `/coop-test` for an orchestrated Editor + phone session).
 
+### Progression checks (manual, not automated)
+
+Both need dev-tools Windows builds. Neither has been run yet (BL-244, BL-240). Plan: `docs/superpowers/plans/2026-11-30-progression-fixed-kits.md` sections 1.3 and 5.4.
+
+**Two-client plate check (protocol 4).** `tools/run-clients.ps1 -Count 2` with two `-progressionDir` profiles: one with a rolled name and an earned title, one fresh; add solo bots on the host.
+1. F1 HUD (`proto=p4` on the Session line) on both clients.
+2. Each waiting-room seat shows the other's generated name and title; a bot keeps its bot name.
+3. Finish a round: the podium and the standings rows show the same names and titles.
+4. The fresh client (no title) shows its name only.
+5. A client started with an unreadable progression directory shows as "P{n}" to the other.
+6. A third client joining mid-round sees both names.
+
+**Four-client journal check (BL-240).** `tools/test-session/scenario-4seat.ps1 -Rounds 3` (a Windows host, a Pixel and two more EXE clients; each EXE has its own `Captures/session-*/progression-<name>/journal.jsonl`). After the loop, for every client and every round, the last `journal.jsonl` line (placement, banked, Grain) must equal the results panel in that client's screenshot (`shot.ps1` pairs, `findings.txt`). A client above about 400 ms RTT can still differ (pending P1, docs/STATE.md).
+
 ---
 
 ## Automated tests

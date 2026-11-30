@@ -40,7 +40,7 @@ The index uses the first (primary) mechanism of each entry. An entry whose Statu
 
 **Path shorthand:** `Scripts/` = `Assets/_Game/Scripts/`; `Tests/` = `Assets/_Game/Scripts/Editor/Tests/`; `M/<file>` = the project's auto-memory folder `C:\Users\MARCO\.claude\projects\C--Users-MARCO-Documents-GitHub-CluckWars\memory\<file>`, which is outside the repo; `.claude/CLAUDE.md` is git-ignored and was read from disk. A bare `:N` after a test name is a line in that test's file.
 
-**Progression rules** are in section 3.7 (ARCH-PRG); the open gap in progression text is CODE_RULES G-23. Progression code lives in `Scripts/Progression/` and compiles into `CluckWars.Gameplay` by `.asmref` (FILE_STRUCTURE section 2).
+**Progression rules** are in section 3.7 (ARCH-PRG); the remaining gap in progression text is CODE_RULES G-23. Progression code lives in `Scripts/Progression/` and compiles into `CluckWars.Gameplay` by `.asmref` (FILE_STRUCTURE section 2).
 
 ## 2. Index
 
@@ -141,11 +141,11 @@ Every rule in this document. "Enforced" is the primary mechanism (the first one 
 | ARCH-ERR-08 | Look up UXML elements through UiElements so a missing element is reported | NONE | CURRENT |
 | ARCH-PRG-01 | Let gameplay reach progression only through the IMatchEventSink contract, and progression import no gameplay | TEST | CURRENT |
 | ARCH-PRG-02 | Announce a steal only at the three thief-side settlements, after the credit; each other moment at its one settlement | TEST | CURRENT |
-| ARCH-PRG-03 | Poll the round end in GameManager.LateUpdate; never use a ChangeDetector for it | TEST | CURRENT |
+| ARCH-PRG-03 | Poll the round end in GameManager.LateUpdate; capture it after the settle window; never use a ChangeDetector for it | TEST | CURRENT |
 | ARCH-PRG-04 | Wrap the sink so a throwing sink never reaches gameplay | TEST | CURRENT |
 | ARCH-PRG-05 | Key every unlockable by a stable string key and pin the key set in a manifest | TEST | CURRENT |
-| ARCH-PRG-06 | Gate classes only with the onboarding ramp; a ramp step grants no ability key | TEST | CURRENT |
-| ARCH-PRG-07 | Every progression goal, daily task and record is reachable by every kit, or says which kits can (PROPOSED) | NONE | PROPOSED |
+| ARCH-PRG-06 | Open a class on its signature kit, each other kit one at a time, through the onboarding ramp; a ramp step grants no ability key | TEST | CURRENT |
+| ARCH-PRG-07 | Make every progression goal, daily task and record reachable by every kit; a kit-bound record names its class | TEST | CURRENT |
 
 ## 3. Rules
 
@@ -575,11 +575,12 @@ Photon Fusion 2 in Shared Mode: each peer is state authority over its own chicke
 - Status: CURRENT
 
 ### ARCH-NET-21 — Bump NetworkProtocol.Version with every networked layout or RPC signature change
-- Rule: A change to the set of `[Networked]` properties or `[Rpc]` signatures bumps `NetworkProtocol.Version` (`Assets/_Game/Scripts/Networking/NetworkProtocol.cs`) by hand in the same commit. `NetworkProtocol.AppVersion` (`"p" + Version`) is the Photon app version, set in `FusionNetworkService`, so builds with different layouts never share a room. It is not the build number: two dev builds of one protocol still meet. Version 1 is every build before the loot mark; version 2 adds `ThiefLoot` and the marked-steal RPCs; version 3 adds the Peck's fresh state on `AbilityController` (`FedTick`, `FedStateId`, `FreshStateId`, `BittenStateId`, `RPC_MarkBitten`) and the state of `ChickenHitSteal` and `EnforcerDebts` (BL-226). To update the guard: bump the version, then set `ExpectedVersion` and `ExpectedFingerprint` in `NetworkProtocolTests.cs`; the failing test's own message prints the new fingerprint and the version to store, and lists the members it scanned.
+- Rule: A change to the set of `[Networked]` properties or `[Rpc]` signatures bumps `NetworkProtocol.Version` (`Assets/_Game/Scripts/Networking/NetworkProtocol.cs`) by hand in the same commit. `NetworkProtocol.AppVersion` (`"p" + Version`) is the Photon app version, set in `FusionNetworkService`, so builds with different layouts never share a room. It is not the build number: two dev builds of one protocol still meet. Version 1 is every build before the loot mark; version 2 adds `ThiefLoot` and the marked-steal RPCs; version 3 adds the Peck's fresh state on `AbilityController` (`FedTick`, `FedStateId`, `FreshStateId`, `BittenStateId`, `RPC_MarkBitten`) and the state of `ChickenHitSteal` and `EnforcerDebts` (BL-226); version 4 adds the public plate on `ChickenController` (`PlateName`, `PlateTitleKey`, `Gameplay/ChickenController.Plate.cs`, D5b). To update the guard: bump the version, then set `ExpectedVersion` and `ExpectedFingerprint` in `NetworkProtocolTests.cs`; the failing test's own message prints the new fingerprint and the version to store, and lists the members it scanned.
 - Why: a layout change is a protocol change that EditMode cannot validate (ARCH-NET-14); before BL-218 an old and a new build could join one room and desync.
 - Enforced by: TEST `NetworkProtocolTests` (a source scan of every `[Networked]` property and `[Rpc]` signature gives a fingerprint that fails when it moves without the version; the app version is wired into `FusionNetworkService`; `SessionStamp` and `DebugHud` show the version); NONE for a change the scan cannot see (a retyped member that keeps its text)
 - Audit check: a range whose diff touches `[Networked]` or `[Rpc` lines must also change `NetworkProtocol.Version`.
 - Owed: a two-build session proving that builds of different protocol versions do not find each other's rooms.
+- Known limitation (plate, version 4): the plate is written by the owning peer, so a modified peer can wear any record title of this build. It is cosmetic only (no stat or reward reads it); the receiver shows a title only if it is one of its own title records and a name only if `PublicNameplateRules` accepts it. Pinned by `ChickenPlateSourceTests` (one writer, in `onBeforeSpawned`, bots never stamped, no RPC names a plate) and `PublicPlateBridgeTests`.
 - Source: docs/superpowers/specs/2026-11-23-thief-loot-mark-design.md, commit `a5f30306` (BL-218)
 - Status: CURRENT
 
@@ -902,7 +903,7 @@ One log path, a fixed line format, and one rule for which failures are loud: a w
 Progression (profile, ledger, ramp, goals, mastery) is a meta layer: it listens to what gameplay announces and never changes core systems. Its code is `Scripts/Progression/`, in `CluckWars.Gameplay` by `.asmref`, so the compiler does not separate it from gameplay and source scans do.
 
 ### ARCH-PRG-01 — Let gameplay reach progression only through the IMatchEventSink contract, and progression import no gameplay
-- Rule: Gameplay code names only the progression contract surface (`IMatchEventSink` and its payload types); UI code names only the read surface; progression code uses generic vocabulary and imports no gameplay namespace. No steal path writes cargo directly, and no bounty bag exists.
+- Rule: Gameplay code names only the progression contract surface (`IMatchEventSink` and its payload types); UI code names only the read surface (the allowlist `UiSurface` in `ProgressionBoundaryTests`: `IProgressionService`, `ProgressionProfile`, `ProgressionIdentity`, `NameplateSlot`, `RoundAward`, `ProgressionFault`, `ProgressionFaultKind`, `ProgressionUnlocks` and, since batch C, `PublicNameplateRules`, the receiver rule for another player's plate; read-view fields were added to existing views without widening the list); progression code uses generic vocabulary and imports no gameplay namespace. No steal path writes cargo directly, and no bounty bag exists.
 - Why: both sit in one assembly (asmref), so only a scan keeps the layers apart.
 - Enforced by: TEST `ProgressionBoundaryTests.GameplayCode_NamesOnlyTheProgressionContractSurface`, `ProgressionBoundaryTests.UiCode_NamesOnlyTheProgressionReadSurface`, `ProgressionBoundaryTests.ProgressionCode_UsesGenericVocabulary_AndImportsNoGameplay`, `ProgressionBoundaryTests.ContractScan_IsNotBlind_ItSeesTheSinkInEveryConsumer`; the assembly row in `AssemblyLayoutTests`
 - Source: docs/progression/STATE_LOG.md (archived slice log); M/progression-system-plan.md
@@ -915,10 +916,10 @@ Progression (profile, ledger, ramp, goals, mastery) is a meta layer: it listens 
 - Source: Tests/MatchEventSinkTests.cs; ARCH-NET-07 (the food transfer it follows)
 - Status: CURRENT
 
-### ARCH-PRG-03 — Poll the round end in GameManager.LateUpdate; never use a ChangeDetector for it
-- Rule: The round start and end edges come from an announcer that `GameManager.LateUpdate` ticks on every peer by polling the round state. A `ChangeDetector` is never used for it.
+### ARCH-PRG-03 — Poll the round end in GameManager.LateUpdate; capture it after the settle window; never use a ChangeDetector for it
+- Rule: The round start and end edges come from an announcer that `GameManager.LateUpdate` ticks on every peer by polling the round state. A `ChangeDetector` is never used for it. The announcer arms the end on the Ended edge and takes the end snapshot `RoundAnnouncer.EndSettleSeconds` (0.5 s, unscaled) later, so replicated totals settle; it emits earlier when the state leaves Ended, and `GameManager.Despawned` calls `FlushPendingEnd` so leaving inside the window loses no round. The results panel fills at the same moment.
 - Why: a detector misses the end on late joins and restarts (M/progression-system-plan.md:15). This is the poll case of ARCH-EVT-06.
-- Enforced by: TEST `MatchEventSinkTests.EmitSite_GameManagerLateUpdate_TicksTheAnnouncer_OnEveryPeer_AndNeverUsesAChangeDetector`, plus the edge tests `Edges_*` and `Announcer_*` in the same file
+- Enforced by: TEST `MatchEventSinkTests.EmitSite_GameManagerLateUpdate_TicksTheAnnouncer_OnEveryPeer_AndNeverUsesAChangeDetector`, plus the edge tests `Edges_*` and `Announcer_*` in the same file, the settle tests `Announcer_TakesTheEndSnapshotExactlyOnce_AfterTheSettleWindow_AndPassesItThrough`, `Announcer_Settle_NoEmitBeforeTheWindow_OneEmitAtIt`, `Announcer_Settle_StateLeavingEnded_EmitsEarly_BeforeTheNextStart`, `Announcer_FlushPendingEnd_EmitsOnce_AndNeverTwice`; the same `EmitSite_GameManagerLateUpdate_...` test also pins that `GameManager.Despawned` calls `FlushPendingEnd`
 - Source: M/progression-system-plan.md:15
 - Status: CURRENT
 
@@ -930,27 +931,26 @@ Progression (profile, ledger, ramp, goals, mastery) is a meta layer: it listens 
 - Status: CURRENT
 
 ### ARCH-PRG-05 — Key every unlockable by a stable string key and pin the key set in a manifest
-- Rule: Each ability asset has a well-formed unique unlock key, filled once and never overwritten (a rename keeps its key); role keys are pinned; the set matches the committed manifest `Tests/UnlockKeyManifest.json`, so a changed key is a deliberate edit.
+- Rule: Each ability asset has a well-formed unique unlock key, filled once and never overwritten (a rename keeps its key); role keys are pinned; the set matches the committed manifest `Tests/UnlockKeyManifest.json`, so a changed key is a deliberate edit. The goal and daily catalogues are keyed the same way and are append-only: a shipped entry is never removed, reordered or re-dated (`ActiveFromDay`), and every entry starts on or after the re-baseline day, so no past day pays.
 - Why: profiles on disk refer to the keys; a silent change would lock or unlock the wrong thing.
-- Enforced by: TEST `UnlockKeyTests.UnlockKeys_MatchTheCommittedManifest`, `UnlockKeys_AreUnique`, `EveryAbilityAsset_HasANonEmptyWellFormedKey`, `RoleKeys_ArePinnedAndCoverEveryRole`, `AssignUnlockKeyIfMissing_NeverOverwrites_SoARenameKeepsTheKey`
-- Source: Tests/UnlockKeyTests.cs
+- Enforced by: TEST `UnlockKeyTests.UnlockKeys_MatchTheCommittedManifest`, `UnlockKeys_AreUnique`, `EveryAbilityAsset_HasANonEmptyWellFormedKey`, `RoleKeys_ArePinnedAndCoverEveryRole`, `AssignUnlockKeyIfMissing_NeverOverwrites_SoARenameKeepsTheKey`; second guard for the catalogues: `ProgressionCatalogueTests.TheGoalCatalogue_OnlyEverGrows_AtTheEnd_WithoutChangingAShippedStart`, `TheDailyCatalogue_OnlyEverGrows_AtTheEnd_WithoutChangingAShippedStart`, `EveryGoalAndDailyKey_IsUnique`, `EveryCatalogueEntry_StartsOnOrAfterTheRebaseline_SoNoPastDayPays`, `TheCheck_AcceptsAppending_AndRejectsRemovingReorderingAndRedating`, `TheSnapshot_NamesEveryShippedEntry_SoItCannotPassByMatchingNothing` (the committed snapshot is `Tests/ProgressionCatalogueSnapshot.json`; appending an entry means appending it there too)
+- Source: Tests/UnlockKeyTests.cs, Tests/ProgressionCatalogueTests.cs
 - Status: CURRENT
 
-### ARCH-PRG-06 — Gate classes only with the onboarding ramp; a ramp step grants no ability key
-- Rule: The ramp (four steps) unlocks CLASSES only, because fixed kits make an ability lock meaningless; every shipped `RampStepSO.AbilityKeysGranted` is empty. A step carries stable string keys, never an asset reference. Step 2 clears at 20 banked in total. `AutoTestDriver` skips the ramp only through `MenuUiController.AutoTestBypassRamp`, and only with dev tools.
+### ARCH-PRG-06 — Open a class on its signature kit, each other kit one at a time, through the onboarding ramp; a ramp step grants no ability key
+- Rule: The ramp (four steps) unlocks classes and kits, never an ability, because fixed kits make an ability lock meaningless (decision D1a): a class opens on its signature kit, and each other kit of an opened class opens one at a time (step 4 is `Sequential`: one kit per round, each after a round played with the previous kit); every shipped `RampStepSO.AbilityKeysGranted` is empty and `IsAbilityLocked` is always false. A step carries stable string keys (`ramp.*`, class and kit keys), never an asset reference. Step 2 clears at 20 banked in total. A kit the ramp has not opened is refused in PICK YOUR BIRD by the same gate as a class, and `TryGetLastSetup` never offers it. Step 2 clears at 20 banked in total. `AutoTestDriver` skips the ramp only through `MenuUiController.AutoTestBypassRamp`, and only with dev tools.
 - Why: an ability lock the kit cannot honour only strands the player; a baked reference goes stale when the roster changes (M/bot-loadout-staleness-bug.md).
-- Enforced by: TEST (the structure) `RampStepStructuralTests.RampStepSO_HasNoDirectUnityObjectReference_OnlyStableStringKeys`, `ProgressionRampGoalsTests.ShippedRampSteps_HasExactlyFourSteps`, `Fold_Bank20Cumulative_ClearsStep2`, `Fold_Bank19_IsNotEnoughForStep2`, `RampDeckLockTests.RefreshDeck_TogglesTheRampLock_UnderItsOwnClass`, `RampDeckLockTests.EveryShippedRampStep_GrantsNoAbilityKeys` (loads the real `RampStepSO` assets, Tests/RampDeckLockTests.cs:108), `RampDeckLockTests.IsAbilityLocked_NeverLocks_SoNoCardIsRampLocked`, `RampDeckLockTests.ClassLock_StillGatesOnTheRoleKey`, `RampDeckLockTests.TryGetLastSetup_DoesNotOfferASetupOfARampLockedClass` (the "last setup" shortcut cannot bypass the class gate)
+- Enforced by: TEST (the structure) `RampStepStructuralTests.RampStepSO_HasNoDirectUnityObjectReference_OnlyStableStringKeys`, `ProgressionRampGoalsTests.ShippedRampSteps_HasExactlyFourSteps`, `Fold_Bank20Cumulative_ClearsStep2`, `Fold_Bank19_IsNotEnoughForStep2`, `RampDeckLockTests.RefreshDeck_TogglesTheRampLock_UnderItsOwnClass`, `RampDeckLockTests.EveryShippedRampStep_GrantsNoAbilityKeys` (loads the real `RampStepSO` assets, Tests/RampDeckLockTests.cs:108), `RampDeckLockTests.IsAbilityLocked_NeverLocks_SoNoCardIsRampLocked`, `RampDeckLockTests.ClassLock_StillGatesOnTheRoleKey`, `RampDeckLockTests.TryGetLastSetup_DoesNotOfferASetupOfARampLockedClass` (the "last setup" shortcut cannot bypass the class gate), `RampDeckLockTests.KitLock_UsesTheSameGateAsClasses_AndTheKitsUnlockKey`, `RampDeckLockTests.TryGetLastSetup_AlsoRefusesASetupOfALockedKit`, `RampDeckLockTests.TheSignatureKit_IsOpenWheneverItsClassIs_OnEveryStepOfTheShippedRamp`, `RampDeckLockTests.AFreshProfile_HasWarriorWithEnforcerOpen_AndEveryOtherKitAndClassLocked`; the kit ramp in `ProgressionRampGoalsTests.Fold_SequentialStep4_OpensOneKitPerRound_EachAfterARoundWithThePreviousKit`, `Fold_LastKitMustBePlayedWithItsOwnKit_ThiefNotSpoilerCompletesTheRamp`, `ShippedRamp_FreshProfile_OpensTheWarriorAndTheEnforcerOnly`, `ShippedRamp_Step2AddsTheBully_Step4OpensTheOtherClassesOneKitAtATime`, `ShippedRamp_FreshProfile_WalksTheRampWithKits_InNineRounds`; `ProgressionKitReachTests.TheShippedRamp_GrantsEveryKitExactlyOnce_WithItsOwnClass_AndEachClassOpensOnItsSignature`
 - Audit check: `git grep -n "AbilityKeysGranted:" -- Assets/_Game/Data/Progression/Ramp`; every hit must read `[]`.
-- Source: docs/STATE.md "Progression on develop (merge 2026-11-30)"
+- Source: docs/STATE.md "Progression on develop"; docs/superpowers/plans/2026-11-30-progression-fixed-kits.md
 - Status: CURRENT (enforced since the 2026-11-30 review fixes; the old unenforced row 61 is closed)
 
-### ARCH-PRG-07 — Make every progression goal, daily task and record reachable by every kit, or say which kits can (PROPOSED)
-- Rule: PROPOSED, not adopted by the owner yet (decision D4 on the progression decision page, docs/STATE.md "Progression on develop"). A goal template, daily task or journal record either can be earned by every fixed kit, or names the kits that can, so no player is shown an objective their kit cannot complete (today the control goal and the "Disable a Rival" daily are unreachable for Thief and Hoarder; Death Mark exists only in the Spoiler kit).
-- Why: fixed kits (LoadoutMode) mean a kit's abilities are not a choice; an objective its kit cannot reach is a dead end for the player.
-- Enforced by: NONE
-- Proposed guard: a data test over a kit x metric matrix: for every shipped fixed kit and every goal/daily/record metric, assert the kit can produce the metric, or the asset lists the kits that can.
-- Source: docs/STATE.md "Progression on develop" (DQ2, D4)
-- Status: PROPOSED (unenforced)
+### ARCH-PRG-07 — Make every progression goal, daily task and record reachable by every kit; a kit-bound record names its class
+- Rule: A goal template or daily task is fed by a metric every fixed kit can produce, so no player is shown an objective their kit cannot complete (decision D4a). The class mission is dealt rarely (every 4th week) and is earnable on every class, because every class has a kit. A journal record either is earnable by every kit of its class or, when it depends on the mechanic of one kit, names its class (`RoleKey`; the three steal records are labelled Warrior, Assassin, Assassin). What the rule forbids: a "disable a rival" goal (Death Mark exists only in the Spoiler kit) or a control goal (Thief and Hoarder cannot land one).
+- Why: fixed kits (LoadoutMode) mean the abilities of a kit are not a choice; an objective its kit cannot reach is a dead end.
+- Enforced by: TEST `ProgressionKitReachTests.EveryLiveGoalTemplate_IsFedByEveryKit`, `EveryLiveDailyTask_IsFedByEveryKit_AndNeverAsksForAPlacement`, `TheClassMission_CanBeEarnedOnEveryClass_BecauseEveryClassHasAKit`, `EveryRecord_IsFedByEveryKitOfItsClass_AndANonUniversalOneNamesItsClass`, `TheStealRecords_AreLabelledWithTheClassThatSteals`, `TheRampObjectives_AreFedByEveryKitUnlockedAtThatStep`, `EveryMetricIsMappedToAFeed` (a new metric must be mapped to the kits that feed it), with `Canary_TheDerivationStillTellsTheKitsApart` and `TheMatrix_RejectsEveryShapeThatWouldStrandAKit` so the matrix cannot pass by matching nothing; `ProgressionRampGoalsTests.TheShippedGoals_AreExactlyTheKitNeutralSet_WithTheShippedTiers`
+- Source: docs/STATE.md "Progression on develop" (D4a); docs/superpowers/plans/2026-11-30-progression-fixed-kits.md
+- Status: CURRENT
 
 ## 4. The audit lens criteria
 
@@ -1128,7 +1128,7 @@ This table lists every rule whose Enforced-by line includes CONVENTION or NONE, 
 | 59 | ARCH-ERR-05 | No rollback; no despawn in `onBeforeSpawned` | Review only | — |
 | 60 | Blind spot 2 (see below) | SO suffix for SO types with no asset in `Data/` | Reflection over every `ScriptableObject` subclass in `CluckWars.*` | S |
 | 61 | ARCH-PRG-06 | CLOSED 2026-11-30: enforced by `RampDeckLockTests.EveryShippedRampStep_GrantsNoAbilityKeys` | none needed | - |
-| 62 | ARCH-PRG-07 (proposed) | Every progression goal, daily and record reachable by every kit, or names the kits | Kit x metric matrix data test over the shipped kits and progression assets | M |
+| 62 | ARCH-PRG-07 | CLOSED 2026-11-30: enforced by `ProgressionKitReachTests` (kit x metric matrix over the shipped kits and progression assets) | none needed | - |
 
 **Blind spot 1 (verified).** `UiTextTests.MenuController_HasNoPlayerFacingStringLiterals` and `UiTextTests.MatchHud_HasNoPlayerFacingStringLiterals` read single files with `File.ReadAllText` (`ReadCode`, Tests/UiTextTests.cs:209-210). `UiTextTests.CodeNeverPassesAKeyLiteral_ToUiText` reads a fixed list that names `MenuUiController.cs` and `MatchOverlaysController.cs` only (Tests/UiTextTests.cs:193-203). Since the partial-class splits, `MenuUiController.{Chrome,Coop,GearUp,PickBird,Sheets,Stage}.cs` and `MatchOverlaysController.{Intro,Lobby,MatchEnd}.cs` exist at `b7c2616e` and are not scanned. That breaks "a source-scan guard is about the CLASS" (docs/CONVENTIONS.md:275). Fix: read through `TestSources.ReadClass`. The rule itself belongs to CODE_RULES.md.
 
