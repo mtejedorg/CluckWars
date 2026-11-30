@@ -43,9 +43,7 @@ namespace CluckWars.Progression
 
         private const float Step1BankTarget = 10f;
         private const float Step2BankTarget = 20f;
-        private const int Step2HeadbuttConnectsInARound = 2;
         private const float Step3StealTarget = 5f;
-        private const string HeadbuttKey = "ability.headbutt";
 
         /// <summary>
         /// The ramp's state for <paramref name="rounds"/> (the ledger's evaluable rounds, in canonical
@@ -60,7 +58,6 @@ namespace CluckWars.Progression
 
             float bankedTotal = 0f;
             float stolenTotal = 0f;
-            bool headbuttTwiceInARound = false;
             var rolesPlayed = new HashSet<string>(StringComparer.Ordinal);
 
             for (int i = 0; rounds != null && i < rounds.Count; i++)
@@ -71,23 +68,10 @@ namespace CluckWars.Progression
                 bankedTotal += round.BankedTotal;
                 stolenTotal += round.StolenTotal;
                 if (!string.IsNullOrEmpty(round.RoleKey)) rolesPlayed.Add(round.RoleKey);
-
-                if (!headbuttTwiceInARound && round.Abilities != null)
-                {
-                    foreach (var tally in round.Abilities)
-                    {
-                        if (string.Equals(tally.Key, HeadbuttKey, StringComparison.Ordinal) &&
-                            tally.Connected >= Step2HeadbuttConnectsInARound)
-                        {
-                            headbuttTwiceInARound = true;
-                            break;
-                        }
-                    }
-                }
             }
 
             bool step1Cleared = bankedTotal >= Step1BankTarget;
-            bool step2Cleared = step1Cleared && (headbuttTwiceInARound || bankedTotal >= Step2BankTarget);
+            bool step2Cleared = step1Cleared && bankedTotal >= Step2BankTarget;
             bool step3Cleared = step2Cleared && stolenTotal >= Step3StealTarget;
 
             int reachedStep = 1;

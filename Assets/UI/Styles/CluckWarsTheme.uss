@@ -509,16 +509,6 @@
     color: rgb(254, 245, 224);
 }
 
-/* Build stamp. Bottom-left, deliberately quiet — it exists so a tester can say
-   which build a bug came from, not to be read during play. */
-.cw-menu-build {
-    position: absolute; left: 28px; bottom: 20px;
-    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/Nunito-Bold.ttf");
-    font-size: 28px; letter-spacing: 1px;
-    color: rgba(254, 245, 224, 0.7);
-    -unity-text-outline-width: 1px; -unity-text-outline-color: rgb(42, 26, 12);
-}
-
 
 /* ============================================================================
    PHASE 1 STRUCTURE (2026-10-06): shared page chrome + page transitions
@@ -1042,6 +1032,9 @@
 /* The deck's ScrollView (WP9, CharacterSelect.uxml #DeckScroll): in landscape it neither grows nor shrinks, so it is
    exactly the deck's height and never scrolls (the deck lays out as before). Portrait lets it shrink (PORTRAIT block). */
 .cw-deck-scroll { flex-grow: 0; flex-shrink: 0; }
+/* LoadoutMode.Fixed: GEAR UP is a read-only kit. No deck; the doorway bird takes the height it left. */
+.cw-gear-body--fixed .cw-deck-scroll { display: none; }
+.cw-kit-title { -unity-text-align: middle-center; -unity-font-style: bold; font-size: 32px; color: rgb(255, 244, 214); margin-bottom: 8px; flex-shrink: 0; }
 .cw-deck {
     flex-grow: 0; flex-shrink: 0;
     flex-direction: row; flex-wrap: nowrap;
@@ -1462,6 +1455,12 @@
     border-bottom-left-radius: 7px; border-bottom-right-radius: 7px;
 }
 
+/* Two-option choice row (Settings > Keyboard): two wood buttons side by side, the chosen one gold. The row's own
+   name / description column shrinks; the buttons keep their width. MenuUiController.BindChoiceRow toggles --on. */
+.cw-setting-choice { flex-direction: row; flex-shrink: 0; }
+.cw-setting-choice__btn { min-height: 84px; margin-left: 12px; margin-top: 0; margin-bottom: 0; margin-right: 0; padding-left: 20px; padding-right: 20px; font-size: 32px; }
+.cw-setting-choice__btn--on { -unity-background-image-tint-color: rgb(245, 200, 66); }
+
 .cw-opt-toggle {
     flex-shrink: 0;
     margin-top: 0; margin-bottom: 0; margin-left: 0; margin-right: 0;
@@ -1810,9 +1809,11 @@
 .cw-hex-icon--roll         { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_RollPushAbilitySO.png"); }
 .cw-hex-icon--trap         { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_FeatherTrapAbilitySO.png"); }
 .cw-hex-icon--aura         { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_FeatherAuraAbilitySO.png"); }
+.cw-hex-icon--slow         { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_SlowAbilitySO.png"); }
 .cw-hex-icon--root         { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_RootEggAbilitySO.png"); }
 .cw-hex-icon--shell        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_EggShellAbilitySO.png"); }
 .cw-hex-icon--turtle       { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_TurtleModeAbilitySO.png"); }
+.cw-hex-icon--turtle-egg   { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Phases/Icon_TurtleModeAbilitySO_egg.png"); }
 .cw-hex-icon--spine        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_SpineCoatAbilitySO.png"); }
 .cw-hex-icon--burst        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_SpeedBurstAbilitySO.png"); }
 .cw-hex-icon--invis        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_InvisibilityAbilitySO.png"); }
@@ -1837,6 +1838,7 @@
 .cw-hex-icon--hoarder      { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_HoarderPassiveSO.png"); }
 .cw-hex-icon--bulwark      { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_BulwarkPassiveSO.png"); }
 .cw-hex-icon--relentless   { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_RelentlessPassiveSO.png"); }
+.cw-hex-icon--enforcer { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_EnforcerPassiveSO.png"); }
 .cw-hex-icon--bully        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_BullyPassiveSO.png"); }
 .cw-hex-icon--spoiler      { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_SpoilerPassiveSO.png"); }
 .cw-hex-icon--thief        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_ThiefPassiveSO.png"); }

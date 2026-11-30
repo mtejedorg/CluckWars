@@ -1,4 +1,5 @@
 using CluckWars.Gameplay;
+using CluckWars.Settings;
 using UnityEngine;
 
 namespace CluckWars.Visuals
@@ -49,17 +50,19 @@ namespace CluckWars.Visuals
     [RequireComponent(typeof(ChickenController))]
     public sealed class ChickenStateOverlays : MonoBehaviour
     {
-        [Tooltip("Height above the pivot at which the stun stars orbit.")]
-        [SerializeField] private float _starHeight = 1.62f;
-
-        [Tooltip("Radius of the stun-star orbit.")]
-        [Range(0.05f, 1f)]
-        [SerializeField] private float _starOrbitRadius = 0.26f;
-
         [Tooltip("Stun-star orbit speed, degrees/second.")]
         [SerializeField] private float _starSpinSpeed = 180f;
 
         private const int StarCount   = 3;
+        /// <summary>I4 kept 0.26: the phone frame shows the star under 28 px, but 0.30 breaks the H5 cargo-bar
+        /// clearance by ~8 mm (H5 gap at 0.26 is ~12 mm, so 0.28 is the most that would fit).</summary>
+        public const float StarBaseScale = 0.26f;
+
+        /// <summary>Cartoon gold fill of the stun star, baked into <see cref="StarSprite"/> (the renderer tint is white).</summary>
+        public static readonly Color StarGold = new Color(1f, 0.86f, 0.25f, 1f);
+
+        /// <summary>I4: width of the ink ring around the star, in sprite texels (64 px sprite).</summary>
+        public const float StarInkRimPx = 4.5f;
         private const int StreakCount = 4;
 
         /// <summary>How fast a streak travels from the chicken's heel out to its tail, in
@@ -94,10 +97,10 @@ namespace CluckWars.Visuals
 
         // Canonical hues (FeedbackTuning), local alphas preserved from the original
         // literals so the blobs stay as soft as they have always been.
-        private static readonly Color SlowColor    = WithAlpha(FeedbackTuning.CanonicalSlowColor, 0.42f);
+        private static Color SlowColor   => WithAlpha(FeedbackTuning.CanonicalSlowColor, 0.42f);
         private static readonly Color RootColor    = WithAlpha(FeedbackTuning.CanonicalRootColor, 0.60f);
         private static readonly Color ShackleColor = WithAlpha(FeedbackTuning.CanonicalRootColor, 0.88f);
-        private static readonly Color StreakColor  = WithAlpha(FeedbackTuning.CanonicalSlowColor, 0.55f);
+        private static Color StreakColor => WithAlpha(FeedbackTuning.CanonicalSlowColor, 0.55f);
 
         private static Sprite _starSprite;
         private static Sprite _discSprite;
@@ -109,6 +112,16 @@ namespace CluckWars.Visuals
         private ChickenCargo      _cargo;
 
         private Transform      _starRoot;
+        private SpriteRenderer[] _stars;
+        private float          _headLift;
+        private float          _classScale = 1f;   // H5: the model's class scale (Y), set with the head lift
+        private float          _barBaseY = ChickenWorldBars.DefaultBarHeight;
+        private float          _starSpin;          // accumulated orbit angle, degrees
+
+        // Stun beats (D10): edge state of "is this bird stunned" (pure, see StunStarTimeline).
+        private StunStarTimeline _starTimeline;
+        private float _appliedScale = -1f, _appliedAlpha = -1f;
+        private bool  _starsFaced;
         private SpriteRenderer _slowBlob;
         private SpriteRenderer _rootBlob;
         private SpriteRenderer _rootShackle;
@@ -125,6 +138,7 @@ namespace CluckWars.Visuals
             _combat     = GetComponent<ChickenCombat>();
             _cargo      = GetComponent<ChickenCargo>();
 
+            _barBaseY = GetComponent<ChickenWorldBars>() is { } bars ? bars.BarBaseHeight : ChickenWorldBars.DefaultBarHeight;
             BuildStars();
             _slowBlob    = BuildFlatSprite("SlowBlob",    DiscSprite(),    SlowBlobDiameter, SlowColor, sortingOrder: 2, y: 0.03f);
             _rootBlob    = BuildFlatSprite("RootBlob",    DiscSprite(),    0.74f, RootColor,    sortingOrder: 3, y: 0.03f);
@@ -136,19 +150,59 @@ namespace CluckWars.Visuals
 
         // ── Construction ───────────────────────────────────────────────────────
 
-        /// <summary>Raises the stun stars for a class model drawn taller than the collider (Phase 8 D6).
-        /// Root-local metres; presentation only.</summary>
-        public void SetHeadLift(float lift)
+        /// <summary>Raises the stun stars for a class model drawn taller than the collider (Phase 8 D6) and tells them the model's class
+        /// scale (H5). Root-local metres; presentation only.</summary>
+        public void SetHeadLift(float lift, float classScale = 1f)
         {
-            if (_starRoot != null) _starRoot.localPosition = new Vector3(0f, _starHeight + lift, 0f);
+            _headLift = lift;
+            _classScale = classScale > 1e-4f ? classScale : 1f;
+            if (_starRoot != null) _starRoot.localPosition = new Vector3(0f, StarY(), 0f);
+        }
+
+        /// <summary>The model's class scale (Y); one until <see cref="SetHeadLift"/> says otherwise.</summary>
+        public float ClassScale => _classScale;
+
+        /// <summary>H5: world-metre height of the star orbit centre above the pivot: the beak height scaled by the class scale, capped
+        /// <see cref="FeedbackTuning.StunStarBarClearance"/> under the cargo bar centre (<paramref name="cargoBarWorldY"/>), so a taller
+        /// class never lifts the stars into its bar. Pure.</summary>
+        public static float StunStarHeightFor(float classScale, float cargoBarWorldY) =>
+            Mathf.Min(FeedbackTuning.StunStarBeakHeight * classScale, cargoBarWorldY - FeedbackTuning.StunStarBarClearance);
+
+        /// <summary>H5: world-metre height of the victim's bonk puff: <see cref="FeedbackTuning.StunBonkHeight"/> follows the class
+        /// scale like the stars do. Pure.</summary>
+        public static float StunBonkHeightFor(float classScale) => FeedbackTuning.StunBonkHeight * classScale;
+
+        /// <summary>Root-local Y of the star orbit centre: <see cref="StunStarHeightFor"/> (world metres, so divided by the root's lossy Y
+        /// scale; the cargo bar sits at <paramref name="barBaseY"/> plus the root-local <paramref name="headLift"/>) plus the world-metre
+        /// <paramref name="offsetY"/> of a drop. A root scale of zero (never authored) is treated as one.</summary>
+        public static float StarLocalY(float lossyScaleY, float headLift, float classScale = 1f, float offsetY = 0f,
+                                       float barBaseY = ChickenWorldBars.DefaultBarHeight)
+        {
+            float scale = lossyScaleY > 1e-4f ? lossyScaleY : 1f;
+            float height = StunStarHeightFor(classScale, (barBaseY + headLift) * scale);
+            return (height + offsetY) / scale;
+        }
+
+        private float StarY(float offsetY = 0f) =>
+            StarLocalY(transform.lossyScale.y, _headLift, _classScale, offsetY, _barBaseY);
+
+        /// <summary>Spin about the tilted orbit axis: the plane leans toward the camera by <see cref="FeedbackTuning.StunStarTiltDegrees"/>
+        /// (a world-space tilt about the camera's right axis, so the chicken's yaw does not turn it). No camera, no tilt.</summary>
+        private void SpinStars(float degrees)
+        {
+            _starSpin = Mathf.Repeat(_starSpin + degrees, 360f);
+            var cam = Camera.main;
+            var tilt = cam != null ? Quaternion.AngleAxis(FeedbackTuning.StunStarTiltDegrees, cam.transform.right) : Quaternion.identity;
+            _starRoot.rotation = tilt * Quaternion.Euler(0f, _starSpin, 0f);
         }
 
         private void BuildStars()
         {
             var root = new GameObject("StunStars");
             root.transform.SetParent(transform, worldPositionStays: false);
-            root.transform.localPosition = new Vector3(0f, _starHeight, 0f);
+            root.transform.localPosition = new Vector3(0f, StarY(), 0f);
             _starRoot = root.transform;
+            _stars = new SpriteRenderer[StarCount];
 
             for (int i = 0; i < StarCount; i++)
             {
@@ -156,13 +210,14 @@ namespace CluckWars.Visuals
                 var go = new GameObject("Star" + i);
                 go.transform.SetParent(_starRoot, worldPositionStays: false);
                 go.transform.localPosition = new Vector3(
-                    Mathf.Cos(ang) * _starOrbitRadius, 0f, Mathf.Sin(ang) * _starOrbitRadius);
-                go.transform.localScale = Vector3.one * 0.26f;
+                    Mathf.Cos(ang) * FeedbackTuning.StunStarOrbitRadius, 0f, Mathf.Sin(ang) * FeedbackTuning.StunStarOrbitRadius);
+                go.transform.localScale = Vector3.one * StarBaseScale;
 
                 var sr = go.AddComponent<SpriteRenderer>();
                 sr.sprite       = StarSprite();
-                sr.color        = new Color(1f, 0.86f, 0.25f, 1f); // cartoon gold
-                sr.sortingOrder = 120;
+                sr.color        = Color.white; // gold fill + ink rim are baked into the sprite (I4)
+                sr.sortingOrder = FeedbackTuning.StunStarSortingOrder;
+                _stars[i] = sr;
             }
 
             _starRoot.gameObject.SetActive(false);
@@ -241,14 +296,11 @@ namespace CluckWars.Visuals
             bool slowed  = live && !stunned && !rooted && IsSlowed(flags);
             bool snared  = slowed && IsSnared(flags);
 
-            SetActive(_starRoot != null ? _starRoot.gameObject : null, stunned);
+            UpdateStars(live, stunned);
             SetActive(_rootBlob != null ? _rootBlob.gameObject : null, rooted);
             SetActive(_rootShackle != null ? _rootShackle.gameObject : null, rooted);
             SetActive(_slowBlob != null ? _slowBlob.gameObject : null, slowed);
             SetActive(_streakRoot != null ? _streakRoot.gameObject : null, slowed);
-
-            if (stunned && _starRoot != null)
-                _starRoot.Rotate(Vector3.up, _starSpinSpeed * Time.deltaTime, Space.Self);
 
             // The root shackle is deliberately left alone here — no spin, no pulse. Its
             // stillness is the §1.3 shape channel against stun's orbit; animating it would
@@ -280,6 +332,56 @@ namespace CluckWars.Visuals
         }
 
         /// <summary>
+        /// The stun stars (D10): pop in (0 to 1 with overshoot) on the Stunned rising edge, orbit while stunned, and on the falling edge
+        /// stop orbiting, fall and fade. A new stun landing mid-fall restarts cleanly (position, alpha and the pop all reset on the edge).
+        /// Reduced Motion: alpha fade in, fade in place out. Edge-driven off the replicated flags, local, allocation-free.
+        /// </summary>
+        private void UpdateStars(bool live, bool stunned)
+        {
+            if (_starRoot == null) return;
+
+            var f = _starTimeline.Step(live, stunned, Time.time, PlayerPreferences.ReducedMotionEnabled);
+            SetActive(_starRoot.gameObject, f.Visible);
+            if (!f.Visible) return;
+
+            _starRoot.localPosition = new Vector3(0f, StarY(f.OffsetY), 0f);
+            SpinStars(f.Orbit && !PlayerPreferences.ReducedMotionEnabled ? _starSpinSpeed * Time.deltaTime : 0f);
+            ApplyStars(f.Scale, f.Alpha);
+            FaceStars(!f.Orbit);
+        }
+
+        /// <summary>While the stars fall they are frozen mid-orbit, which can leave a flat star edge-on to the camera (a sliver). Face
+        /// them to the camera for the drop; back to the orbit pose (identity under the spinning root) when a stun starts again.</summary>
+        private void FaceStars(bool toCamera)
+        {
+            if (_stars == null || (!toCamera && !_starsFaced)) return;
+            var cam = toCamera ? Camera.main : null;
+            if (toCamera && cam == null) return;
+            _starsFaced = toCamera;
+            for (int i = 0; i < _stars.Length; i++)
+            {
+                if (_stars[i] == null) continue;
+                var t = _stars[i].transform;
+                if (toCamera) t.rotation = cam.transform.rotation;
+                else t.localRotation = Quaternion.identity;
+            }
+        }
+
+        private void ApplyStars(float scale, float alpha)
+        {
+            if (_stars == null || (scale == _appliedScale && alpha == _appliedAlpha)) return;
+            _appliedScale = scale;
+            _appliedAlpha = alpha;
+            var color = new Color(1f, 1f, 1f, alpha);   // white tint: the sprite carries the gold + ink (I4)
+            for (int i = 0; i < _stars.Length; i++)
+            {
+                if (_stars[i] == null) continue;
+                _stars[i].transform.localScale = Vector3.one * (StarBaseScale * scale);
+                _stars[i].color = color;
+            }
+        }
+
+        /// <summary>
         /// Tracks planar movement from the transform itself rather than from any velocity
         /// property, so it works identically on a remote peer (where only the networked
         /// transform is interpolated) and on the authority. Runs every frame, slowed or
@@ -291,7 +393,7 @@ namespace CluckWars.Visuals
             Vector3 pos   = transform.position;
             Vector3 delta = pos - _lastPos;
             _lastPos = pos;
-            delta.y  = 0f;
+            delta = Planar.Flat(delta);
 
             float dt = Time.deltaTime;
             float speed = dt > 0f ? delta.magnitude / dt : 0f;
@@ -476,36 +578,63 @@ namespace CluckWars.Visuals
             return _streakSprite;
         }
 
-        /// <summary>Chunky 5-point cartoon star — the overhead stun markers.</summary>
-        private static Sprite StarSprite()
+        /// <summary>
+        /// Chunky 5-point cartoon star, the overhead stun markers (orbit and drop-off both use it).
+        /// I4: gold fill with a <see cref="StarInkRimPx"/> ink ring (palette Ink, #2A1A0C) drawn outside the
+        /// star outline and a 1 px anti-aliased outer edge, so the star reads on the yellow food pile.
+        /// The ring follows a true signed distance to the star polygon, so it is even along the rays and
+        /// rounds the tips like a sticker outline.
+        /// </summary>
+        public static Sprite StarSprite()
         {
             if (_starSprite != null) return _starSprite;
 
             const int S = 64;
             const int Points = 5;
-            const float outer = 0.46f, inner = 0.19f;
-            var px = new Color[S * S];
+            // Tip radius leaves room for the rim and the soft edge inside the 32 px half-tile.
+            const float outerPx = 25f, innerPx = outerPx * (0.19f / 0.46f);
+            var poly = new Vector2[Points * 2];
+            for (int k = 0; k < poly.Length; k++)
+            {
+                float a = Mathf.PI * 0.5f + k * Mathf.PI / Points;    // tip up
+                float r = (k & 1) == 0 ? outerPx : innerPx;
+                poly[k] = new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r);
+            }
 
+            Color gold = StarGold;
+            Color ink  = FeedbackTuning.InkColor; ink.a = 1f;
+            var px = new Color[S * S];
             for (int y = 0; y < S; y++)
             for (int x = 0; x < S; x++)
             {
-                float dx = (x + 0.5f) / S - 0.5f;
-                float dy = (y + 0.5f) / S - 0.5f;
-                float d  = Mathf.Sqrt(dx * dx + dy * dy);
+                var p = new Vector2(x + 0.5f - S * 0.5f, y + 0.5f - S * 0.5f);
+                float sd = SignedDistanceToPolygon(p, poly);            // texels, negative inside
 
-                // Star radius at this angle: sweep between the outer tip and the
-                // inner notch as the angle passes through each point's wedge.
-                float ang = Mathf.Atan2(dy, dx) + Mathf.PI * 0.5f;      // tip up
-                float seg = Mathf.PI * 2f / Points;
-                float t   = Mathf.Repeat(ang, seg) / seg;               // 0..1 in wedge
-                float tri = 1f - Mathf.Abs(t * 2f - 1f);                // 0 at notch, 1 at tip
-                float r   = Mathf.Lerp(inner, outer, tri);
-
-                float a = d <= r ? 1f : 0f;
-                px[y * S + x] = new Color(1f, 1f, 1f, a);
+                float toInk = Mathf.Clamp01(sd + 0.5f);                 // 1 px AA between gold and ink
+                float alpha = Mathf.Clamp01(StarInkRimPx + 1f - sd);    // 1 px soft outer edge
+                Color c = Color.Lerp(gold, ink, toInk);
+                c.a = alpha;
+                px[y * S + x] = c;
             }
             _starSprite = MakeSprite(px, S);
             return _starSprite;
+        }
+
+        /// <summary>Signed distance from <paramref name="p"/> to a closed polygon (negative inside, even-odd rule).</summary>
+        private static float SignedDistanceToPolygon(Vector2 p, Vector2[] poly)
+        {
+            float best = float.MaxValue;
+            bool inside = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+            {
+                Vector2 a = poly[j], b = poly[i];
+                Vector2 ab = b - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+                best = Mathf.Min(best, (p - (a + ab * t)).sqrMagnitude);
+                if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) * ab.x / ab.y) inside = !inside;
+            }
+            float d = Mathf.Sqrt(best);
+            return inside ? -d : d;
         }
 
         private static Sprite MakeSprite(Color[] px, int size)

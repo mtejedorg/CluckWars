@@ -11,15 +11,30 @@ namespace CluckWars.Abilities
     [CreateAssetMenu(fileName = "SpeedBurst", menuName = "Cluck Wars/Ability/Speed Burst", order = 0)]
     public sealed class SpeedBurstAbilitySO : AbilityBaseSO
     {
+        public override AbilityJob Job => AbilityJob.Speed;
+
         public override string DescriptionKey => UiKeys.AbilitySpeedBurstDesc;
         public override (string name, object value)[] DescriptionArgs() =>
             new (string, object)[] { ("mult", Num(SpeedMultiplier)), ("secs", Num(Duration)) };
 
-        [Tooltip("Multiplier applied to MoveSpeed while active. 2.5 ≈ doubled top speed without feeling teleporty.")]
-        [Min(1f)] public float SpeedMultiplier = 2.5f;
+        public SpeedBurstAbilitySO()
+        {
+            DisplayName = "Speed";
+            ShortLabel = "FAST";
+            Description = "Run 1.3x faster for 1.5s.";
+            Category = AbilityCategory.Utility;
+            AllowedClasses = ChickenClassFlags.All;
+            Duration = 1.5f;
+            Cooldown = 4f;
+        }
+
+        [Tooltip("Multiplier applied to MoveSpeed while active.")]
+        [Min(1f)] public float SpeedMultiplier = 1.3f;
+
+        public override AbilityOracleFacts OracleFacts => new AbilityOracleFacts { SpeedMultiplier = SpeedMultiplier, SpeedSeconds = Duration };
 
         // Self-buff, no target area — marks the caster's own ring instead (FEEDBACK.md §2.2).
-        public override AbilityAimShape AimShape => AbilityAimShape.None;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.None;
 
         /// <summary>A movement ability: its direction follows where the player moves, never the aim
         /// (Phase 6 chunk 5, A7).</summary>

@@ -1,4 +1,6 @@
+using CluckWars.Abilities;
 using CluckWars.Gameplay;
+using CluckWars.Localization;
 using CluckWars.Settings;
 using UnityEngine;
 
@@ -58,10 +60,10 @@ namespace CluckWars.Visuals
 
         // Canonical control-state colours. Previously duplicated as local literals here;
         // FeedbackTuning is now the single source so future tuning has one place to happen.
-        private static readonly Color StunColor  = FeedbackTuning.CanonicalStunColor;
+        private static Color StunColor  => FeedbackTuning.CanonicalStunColor;
         private static readonly Color RootColor  = FeedbackTuning.CanonicalRootColor;
-        private static readonly Color SlowColor  = FeedbackTuning.CanonicalSlowColor;
-        private static readonly Color KnockColor = FeedbackTuning.CanonicalKnockColor;
+        private static Color SlowColor  => FeedbackTuning.CanonicalSlowColor;
+        private static Color KnockColor => FeedbackTuning.CanonicalKnockColor;
 
         [Tooltip("World diameter of the wind-up foot glow at full charge. This is the " +
                  "\"1.0 = full authored scale\" that FeedbackTuning.WindupGlowMaxScale refers to. " +
@@ -94,16 +96,25 @@ namespace CluckWars.Visuals
         private Vector3[] _flashBuf;
 
         private float _knockTimer = -1f;
-        private const float KnockDuration = 0.3f;
-        private byte  _lastKnockEventId;
-        private bool  _knockInitialized;
-
-        private byte  _lastJumpEventId;
-        private bool  _jumpInitialized;
+        // The one-shot cursors live in ChickenLocalEvents; its events are latched here and consumed in LateUpdate.
+        private ChickenLocalEvents _events;
+        private bool  _knockPending;
+        private bool  _jumpPending;
         private float _jumpImpactDelay;  // counts down; <= 0 = nothing pending
 
         private float _windupTimer;
         private byte  _lastChargingSlot;
+
+        // Self-pop edges (B4, spec D7b) — see ObserveSelfPops. Seeded on first observation.
+        private bool _popsInitialized;
+        private bool _wasSpeedActive;
+        private bool _wasJumpSlotActive;
+        private float _lastSlotHopTime = -100f;
+        private float _lastSlotEdgeTime = -100f;      // last Jump slot launch or landing (shockwave dedupe vs the event path)
+        private float _lastEventShockTime = -100f;    // last ring armed by the teleport event path
+        private bool _wasFaded;
+        private bool _wasShellActive;
+        private bool _inEgg;
 
         // Observed-maximum duration trackers — see TrackRemaining.
         private float _stunObservedMax;
@@ -123,7 +134,7 @@ namespace CluckWars.Visuals
                 _dirs[i] = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
             }
 
-            var mat = TelegraphShapes.BuildLineMaterial();
+            var mat = TelegraphShapes.SharedSolidLineMaterial(null);   // shared across every chicken (D12b): colour is per-vertex, never mutated
             _statusRing = new DrainRing(transform, "ControlStateRing", mat, trackWidth: 0.07f, arcWidth: 0.11f);
             _buffRing   = new DrainRing(transform, "AbilityBuffRing",  mat, trackWidth: 0.05f, arcWidth: 0.08f);
 
@@ -133,6 +144,29 @@ namespace CluckWars.Visuals
             _windupGlow = BuildWindupGlow();
         }
 
+        private void OnEnable()
+        {
+            if (_controller == null || _events != null) return;
+            _events = _controller.LocalEvents;
+            _events.Knockback += OnKnockback;
+            _events.Jump      += OnJump;
+        }
+
+        private void OnDisable()
+        {
+            if (_events != null)
+            {
+                _events.Knockback -= OnKnockback;
+                _events.Jump      -= OnJump;
+                _events = null;
+            }
+            _knockPending = false;
+            _jumpPending  = false;
+        }
+
+        private void OnKnockback() => _knockPending = true;
+        private void OnJump()      => _jumpPending = true;
+
         private void LateUpdate()
         {
             if (_controller == null) return;
@@ -140,7 +174,100 @@ namespace CluckWars.Visuals
             UpdateBuffRing();
             UpdateImpactShockwave();
             UpdateWindupGlow();
+            ObserveSelfPops();
         }
+
+        // ---- Self-pops (B4, spec 2026-11-06 section 12 D7b) -------------------
+
+        /// <summary>
+        /// FAST! / POOF! / WADDLE / EGG! / HATCH! over this bird on its owner's screen only
+        /// (<see cref="FloatingCombatText.SpawnSelfPop"/> does the gate). Every edge is read from
+        /// replicated state — the slot active mask, <c>IsControlImmune</c>, <c>VisualOpacity</c> — and
+        /// tracked on every peer so the baseline stays current; the first observation only seeds, so a
+        /// spawn, a pooled object or a late join never pops. HOP! rides <see cref="ObserveJumpLandingEdge"/>.
+        /// </summary>
+        private void ObserveSelfPops()
+        {
+            var obj = _controller.Object;
+            if (obj == null || !obj.IsValid || _abilities == null) return;
+            var abilitiesObj = _abilities.Object;
+            if (abilitiesObj == null || !abilitiesObj.IsValid) return;
+
+            bool speed  = ActiveSlotOf(AbilityJob.Speed) != AbilityController.InvalidSlot;
+            bool shell  = ActiveSlotOf(AbilityJob.Shield) != AbilityController.InvalidSlot;
+            bool jump   = ActiveSlotOf(AbilityJob.Jump) != AbilityController.InvalidSlot;
+            bool immune = _controller.IsControlImmune;
+            bool faded  = IsFadedOpacity(_controller.VisualOpacity);
+
+            if (!_popsInitialized)
+            {
+                _popsInitialized = true;
+                _wasSpeedActive  = speed;
+                _wasJumpSlotActive = jump;
+                _wasFaded        = faded;
+                _wasShellActive  = shell;
+                _inEgg           = shell && immune;
+                return;
+            }
+
+            if (speed && !_wasSpeedActive) SelfPop(UiKeys.HudPopFast, AccentKey.Speed, ChickenStatusBadges.Badge.Speed);
+            // HOP! for the shipped Jump (a dash with no JumpEventId): the rising edge of its slot. The event path skips inside the dedupe window.
+            var jumpEdge = JumpBeatRules.SlotEdge(_wasJumpSlotActive, jump);
+            if (jumpEdge == JumpBeatRules.Edge.Launch)
+            {
+                _lastSlotHopTime = Time.time;
+                SelfPop(UiKeys.HudPopHop, AccentKey.Jump);
+            }
+            if (jumpEdge != JumpBeatRules.Edge.None)
+            {
+                // The landing ring for the shipped dash (no JumpEventId): once per landing, every peer, the body is already there (no settle delay).
+                if (JumpBeatRules.SlotLandingShockwave(jumpEdge, PlayerPreferences.ReducedMotionEnabled, faded, Time.time, _lastEventShockTime))
+                    _knockTimer = 0f;
+                _lastSlotEdgeTime = Time.time;
+            }
+            _wasJumpSlotActive = jump;
+            if (faded && !_wasFaded)       SelfPop(UiKeys.HudPopPoof, FeedbackTuning.CanonicalHideTextColor, ChickenStatusBadges.Badge.Hidden);
+            _wasSpeedActive = speed;
+            _wasFaded       = faded;
+
+            string shellKey = ShellPopKey(shell, immune, ref _wasShellActive, ref _inEgg);
+            if (shellKey != null)
+                SelfPop(shellKey, AccentKey.EggShell,
+                        shellKey == UiKeys.HudPopWaddle ? ChickenStatusBadges.Badge.Waddle
+                      : shellKey == UiKeys.HudPopEgg    ? ChickenStatusBadges.Badge.Egg
+                                                        : ChickenStatusBadges.Badge.None);
+        }
+
+        /// <summary>
+        /// The Egg Shell phase pops (spec section 4.7), pure so it is testable: WADDLE on the slot's
+        /// rising edge, EGG! when control immunity opens while the slot runs, HATCH! when the egg ends by
+        /// either edge (slot over, or immunity closed: timeout, second press, another cast). A walk that
+        /// ends without an egg gets no HATCH!. Returns the key to pop, or null.
+        /// </summary>
+        public static string ShellPopKey(bool shellActive, bool controlImmune, ref bool wasShellActive, ref bool inEgg)
+        {
+            string key = null;
+            if (shellActive && !wasShellActive) { key = UiKeys.HudPopWaddle; inEgg = false; }
+
+            if (shellActive && controlImmune && !inEgg) { inEgg = true; key = UiKeys.HudPopEgg; }
+            else if (inEgg && (!shellActive || !controlImmune)) { inEgg = false; key = UiKeys.HudPopHatch; }
+
+            wasShellActive = shellActive;
+            return key;
+        }
+
+        private int ActiveSlotOf(AbilityJob job)
+        {
+            for (int i = 0; i < AbilityController.SlotCount; i++)
+                if (_abilities.GetSlot(i).Is(job) && _abilities.IsSlotActive(i)) return i;
+            return AbilityController.InvalidSlot;
+        }
+
+        private void SelfPop(string key, AccentKey accent, ChickenStatusBadges.Badge entering = ChickenStatusBadges.Badge.None) =>
+            FloatingCombatText.SpawnSelfPop(_controller, key, FeedbackPalette.Current.Accent(accent), entering);
+
+        private void SelfPop(string key, Color color, ChickenStatusBadges.Badge entering) =>
+            FloatingCombatText.SpawnSelfPop(_controller, key, color, entering);
 
         // ---- §5.1 status ring + depleting arc (cases 17 / 18 / 21) ------------
 
@@ -301,8 +428,12 @@ namespace CluckWars.Visuals
             float fraction = _abilities.ActiveRemaining01For(ringSlot);
             if (fraction <= 0f) { _buffRing.Hide(); return; }
 
-            Color c = ability.AccentColor;
-            c.a = SelfBuffRingAlpha;
+            // A hidden bird must not leak its buff (A1): none for remote peers, floored alpha for its owner.
+            float hiddenAlpha = HiddenVisibilityRules.AlphaFor(_controller);
+            if (hiddenAlpha <= 0f) { _buffRing.Hide(); return; }
+
+            Color c = ability.AccentColor();
+            c.a = SelfBuffRingAlpha * hiddenAlpha;
 
             Vector3 center = _controller.transform.position;
             center.y = GroundY;
@@ -332,6 +463,7 @@ namespace CluckWars.Visuals
         /// </remarks>
         private void UpdateImpactShockwave()
         {
+            _events?.Observe();   // this frame's edges, before the two latches are read
             ObserveKnockbackEdge();
             ObserveJumpLandingEdge();
 
@@ -348,7 +480,7 @@ namespace CluckWars.Visuals
             if (_knockTimer < 0f) return;
 
             _knockTimer += Time.deltaTime;
-            float t = _knockTimer / KnockDuration;
+            float t = _knockTimer / FeedbackTuning.KnockRingSeconds;
             if (t >= 1f)
             {
                 _knockTimer = -1f;
@@ -381,16 +513,9 @@ namespace CluckWars.Visuals
         /// </remarks>
         private void ObserveKnockbackEdge()
         {
-            byte id = _controller.KnockbackEventId;
-            if (!_knockInitialized)
-            {
-                _knockInitialized = true;
-                _lastKnockEventId = id;
-                return;
-            }
-            if (id == _lastKnockEventId) return;
+            if (!_knockPending) return;
+            _knockPending = false;
 
-            _lastKnockEventId = id;
             _knockTimer = 0f;
         }
 
@@ -420,18 +545,15 @@ namespace CluckWars.Visuals
             var obj = _controller.Object;
             if (obj == null || !obj.IsValid) return;
 
-            byte id = _controller.JumpEventId;
-            if (!_jumpInitialized)
-            {
-                _jumpInitialized = true;
-                _lastJumpEventId = id;
-                return;
-            }
-            if (id == _lastJumpEventId) return;
+            if (!_jumpPending) return;
+            _jumpPending = false;
 
-            _lastJumpEventId = id;
-            if (PlayerPreferences.ReducedMotionEnabled) return;
+            // HOP! is a word, not motion, so it is not gated by Reduced Motion (owner's screen only).
+            if (!JumpBeatRules.EventPathDeduped(Time.time, _lastSlotHopTime)) SelfPop(UiKeys.HudPopHop, AccentKey.Jump);
+            bool hidden = IsFadedOpacity(_controller.VisualOpacity);
+            if (!JumpBeatRules.EventShockwave(PlayerPreferences.ReducedMotionEnabled, hidden, Time.time, _lastSlotEdgeTime)) return;
 
+            _lastEventShockTime = Time.time;
             _jumpImpactDelay = FeedbackTuning.JumpTravelSettleSeconds;
         }
 
@@ -491,7 +613,7 @@ namespace CluckWars.Visuals
             float scale01 = Mathf.Lerp(FeedbackTuning.WindupGlowMinScale, FeedbackTuning.WindupGlowMaxScale, t);
 
             var ability = _abilities.ChargingAbility;
-            Color c = ability != null ? ability.AccentColor : Color.white;
+            Color c = ability != null ? ability.AccentColor() : Color.white;
             c.a = WindupGlowPeakAlpha * t;
 
             _windupGlow.color = c;
@@ -504,7 +626,7 @@ namespace CluckWars.Visuals
         public static bool IsFadedOpacity(float visualOpacity) => visualOpacity > 0f && visualOpacity < FadedOpacityThreshold;
 
         /// <summary>Opacity below which a caster counts as invisible for the wind-up tell.</summary>
-        public const float FadedOpacityThreshold = 0.99f;
+        public const float FadedOpacityThreshold = BotSightRules.HiddenOpacityThreshold;
 
         private static bool IsFaded(ChickenController controller)
         {

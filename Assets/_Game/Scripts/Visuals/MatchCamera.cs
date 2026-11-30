@@ -1,4 +1,5 @@
 using CluckWars.Gameplay;
+using CluckWars.Injection;
 using CluckWars.Logging;
 using CluckWars.Settings;
 using UnityEngine;
@@ -168,10 +169,20 @@ namespace CluckWars.Visuals
         [Inject]
         public void Construct(ILogService log) => _log = log;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetInstance() => Instance = null;
+
+        // A destroyed camera must not stay reachable: a caller holding the stale reference would pass a plain
+        // null check written with ?. and then touch a dead object.
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
         private void Awake()
         {
             Instance = this;
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            SelfInject.Ensure(this, _log != null);
             _camera = GetComponent<Camera>();
             // See-through fence near the local bird (Phase 6 chunk 7f). Added here rather than on the
             // scene object so every scene with a match camera gets it without a scene edit.
@@ -373,22 +384,9 @@ namespace CluckWars.Visuals
             return _localChicken != null ? _localChicken.transform.position : _focusPoint;
         }
 
-        private static ChickenController FindLocalChicken()
-        {
-            var all = FindObjectsByType<ChickenController>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            for (int i = 0; i < all.Length; i++)
-            {
-                var c = all[i];
-                if (c == null || c.Object == null || !c.Object.IsValid) continue;
-                // !IsDecoy as well: a Doppelganger decoy shares its caster's InputAuthority,
-                // so it is an equally valid answer here — and FindObjectsByType is unordered,
-                // so it can win. Once latched, the rescan above only re-runs when the
-                // reference goes null, which meant the camera followed the decoy for its
-                // whole lifetime instead of the player.
-                if (c.HasInputAuthority && !c.IsDecoy) return c;
-            }
-            return null;
-        }
+        // The shared rule (input authority AND not a decoy: a Doppelganger shares its caster's InputAuthority, and
+        // once latched the camera followed the decoy for its whole lifetime).
+        private static ChickenController FindLocalChicken() => ChickenController.Local;
 
         private void ApplyCamera()
         {

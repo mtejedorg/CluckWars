@@ -17,8 +17,8 @@ namespace CluckWars.Tests
     /// <remarks>
     /// The enforcement hinges on a <c>[Networked]</c> <c>TickTimer</c> read against a live Runner,
     /// which EditMode never has. So, like <c>ControlImmunityFeedbackTests</c>, the wiring is
-    /// pinned from comment-stripped source (ordering: the thief-side gate must come BEFORE the
-    /// optimistic self-credit, or food is duplicated) and every pure rule is asserted for real.
+    /// pinned from comment-stripped source (ordering: the thief-side gate must come BEFORE the steal
+    /// is asked for, so a shelled victim is never asked) and every pure rule is asserted for real.
     /// </remarks>
     public sealed class StealProofTests
     {
@@ -67,8 +67,8 @@ namespace CluckWars.Tests
             StringAssert.Contains("[Networked] private TickTimer StealProofTimer", src);
             StringAssert.Contains("public bool IsStealProof", src);
             string grant = Body(src, "public void GrantStealProof(", 700);
-            StringAssert.Contains("ControlImmunityRules.ShouldReplace", grant);
-            StringAssert.Contains("StealProofTimer = TickTimer.CreateFromSeconds", grant);
+            StringAssert.Contains("EffectWindow.TryGrant(StealProofTimer, Runner, seconds, out var granted)", grant);   // the later-end-wins rule lives in EffectWindow.TryGrant (ControlImmunityRules.ShouldReplace)
+            StringAssert.Contains("StealProofTimer = granted;", grant);
             StringAssert.DoesNotContain("ControlImmuneTimer", grant, "steal-proof is its own effect kind");
         }
 
@@ -88,45 +88,49 @@ namespace CluckWars.Tests
 
         // ---- 2. Victim-side refusal + refund ----------------------------------
 
-        [TestCase(5f, 8f, 5f)]
-        [TestCase(5f, 3f, 3f)]
-        [TestCase(5f, 0f, 0f)]
-        [TestCase(-4f, 9f, 0f)]
-        public void RefundAmount_IsTheRefusedCredit_NeverMoreThanHeld_NeverNegative(float refused, float held, float expected) =>
-            Assert.AreEqual(expected, StealRules.RefundAmount(refused, held), 1e-5f);
+        // A02: the thief no longer credits itself ahead of the drain, so a refusal has nothing to refund. It reports
+        // zero, which closes the thief's open request (FoodTransferRulesTests plays the amounts out).
 
         [Test]
-        public void RpcDrainStolen_RefusesWhenStealProof_AndRefundsTheThief_BeforeAnyDrain()
+        public void RpcDrainStolen_RefusesWhenStealProof_AndReportsZero_BeforeAnyDrain()
         {
-            string body = Body(Src("Gameplay/ChickenCargo.cs"), "public void RPC_DrainStolen(", 3200);
+            // The drain body is DrainForThief since the Thief's marked steal (BL-217): RPC_DrainStolen and RPC_DrainStolenMarked share it.
+            string body = Body(Src("Gameplay/ChickenCargo.cs"), "private float DrainForThief(", 3200);
             int proof  = body.IndexOf("_controller.IsStealProof", StringComparison.Ordinal);
-            int refund = body.IndexOf("RPC_RefundRefusedSteal(amount", StringComparison.Ordinal);
-            int drain  = body.IndexOf("Cargo -= actual", StringComparison.Ordinal);
+            int refusal = body.IndexOf("refused = true;", StringComparison.Ordinal);
+            int drain  = body.IndexOf("float actual = StealRules.DrainAmount(", StringComparison.Ordinal);
             int stamp  = body.IndexOf("StealEventId++", StringComparison.Ordinal);
             Assert.Greater(proof, 0);
-            Assert.Greater(refund, proof, "the refund is sent from the refusal branch");
-            Assert.Greater(drain, refund, "refusal must return before the drain");
-            Assert.Greater(stamp, refund, "a refused steal must not name a thief (no LastThiefId/StealEventId)");
-            StringAssert.Contains("return;", body.Substring(proof, drain - proof));
+            Assert.Greater(refusal, proof, "the refusal is flagged from the shell branch");
+            Assert.Greater(drain, refusal, "refusal must return before the drain");
+            Assert.Greater(stamp, refusal, "a refused steal must not name a thief (no LastThiefId/StealEventId)");
+            StringAssert.Contains("return 0f;", body.Substring(proof, drain - proof), "a refusal drains nothing");
+
+            string rpc = Body(Src("Gameplay/ChickenCargo.cs"), "public void RPC_DrainStolen(", 3200);
+            StringAssert.Contains("ReportSteal(thief, DrainForThief(thief, amount, out _), requestId)", rpc, "the zero report of a refusal goes out through the same ReportSteal");
         }
 
         [Test]
-        public void RpcRefundRefusedSteal_TakesTheSender_ChecksPlausibility_AndOnlyHonoursTheVictimsAuthority()
+        public void RpcSettleSteal_TakesTheSender_AndOnlyHonoursTheVictimsAuthority()
         {
-            var m = typeof(ChickenCargo).GetMethod(nameof(ChickenCargo.RPC_RefundRefusedSteal));
+            var m = typeof(ChickenCargo).GetMethod(nameof(ChickenCargo.RPC_SettleSteal));
             Assert.IsNotNull(m);
             Assert.IsTrue(m.GetParameters().Any(p => p.ParameterType == typeof(Fusion.RpcInfo)));
-            string body = Body(Src("Gameplay/ChickenCargo.cs"), "public void RPC_RefundRefusedSteal(", 3000);
-            StringAssert.Contains("IsPlausibleAmount", body);
-            StringAssert.Contains("victim.Object.StateAuthority == info.Source", body);
-            StringAssert.Contains("victim.Object.HasStateAuthority", body);
-            StringAssert.Contains("StealRules.RefundAmount(allowed, Cargo)", body);
+            string body = Body(Src("Gameplay/ChickenCargo.cs"), "public void RPC_SettleSteal(", 3000);
+            StringAssert.Contains("SpeaksFor(victim, info)", body);
+            StringAssert.Contains("_requests.SettleSteal(victimId, requestId, amount", body);
+
+            // The rule itself is RpcClaim's (A19): local invoke = simulated here, off the wire = the state authority.
+            Assert.IsTrue(RpcClaim.SpeaksFor(isInvokeLocal: true, simulatedHere: true, senderIsStateAuthority: false));
+            Assert.IsTrue(RpcClaim.SpeaksFor(isInvokeLocal: false, simulatedHere: false, senderIsStateAuthority: true));
+            Assert.IsFalse(RpcClaim.SpeaksFor(isInvokeLocal: false, simulatedHere: true, senderIsStateAuthority: false));
+            Assert.IsNull(typeof(ChickenCargo).GetMethod("RPC_RefundRefusedSteal"), "the optimistic credit and its refund are back");
         }
 
         [Test]
-        public void RpcTransferAllToBountyBag_RefusesAStealProofVictim_BeforeTouchingCargo()
+        public void RpcTransferAllToExecutor_RefusesAStealProofVictim_BeforeTouchingCargo()
         {
-            string body = Body(Src("Gameplay/ChickenCargo.cs"), "public void RPC_TransferAllToBountyBag(", 1400);
+            string body = Body(Src("Gameplay/ChickenCargo.cs"), "public void RPC_TransferAllToExecutor(", 1400);
             int proof = body.IndexOf("_controller.IsStealProof", StringComparison.Ordinal);
             int zero  = body.IndexOf("Cargo = 0f", StringComparison.Ordinal);
             Assert.Greater(proof, 0);
@@ -135,30 +139,66 @@ namespace CluckWars.Tests
 
         // ---- 3. The six thief sites: gate BEFORE the self-credit ---------------
 
-        [TestCase("Abilities/SnatchAbilitySO.cs",      "CreditStealAndDrain(")]
-        [TestCase("Abilities/SneakyStealAbilitySO.cs", "CreditStealAndDrain(")]
-        [TestCase("Abilities/ScrapAbilitySO.cs",       "CreditStealAndDrain(")]
-        [TestCase("Abilities/RollTrampleAbilitySO.cs", "CreditStealAndDrain(")]
-        [TestCase("Gameplay/ChickenController.cs",     "CreditStealAndDrain(")]
-        public void ThiefSite_ChecksStealProof_BeforeCreditingItself(string file, string credit)
+        [TestCase("Abilities/SnatchAbilitySO.cs",      "StealFrom(thief, _scratch[i], StealAmount, thief.Debts)")]   // the Enforcer's debts ride on the same entry point (BL-226)
+        [TestCase("Abilities/SneakyStealAbilitySO.cs", "StealFrom(thief, _scratch[0], StealAmount)")]
+        [TestCase("Abilities/ScrapAbilitySO.cs",       "StealFrom(thief, _scratch[0], StealAmount)")]
+        [TestCase("Abilities/RollTrampleAbilitySO.cs", "StealFrom(thief, _scratch[0], StealAmount)")]
+        [TestCase("Gameplay/ChickenController.cs",     "Cargo.StealFrom(other, StealBackAmount)")]
+        public void ThiefSite_ChecksStealProof_BeforeCreditingItself(string file, string steal)
         {
+            // A20: the gate is no longer written at each site; every site calls the one entry point that carries it.
             string src = Src(file);
-            int gate = src.IndexOf("StealRules.CanStealFrom(", StringComparison.Ordinal);
-            int cred = src.IndexOf(credit, StringComparison.Ordinal);
-            Assert.Greater(gate, 0, $"{file}: no StealRules.CanStealFrom gate - the thief would credit itself against a shell and duplicate food.");
-            Assert.Greater(cred, 0, $"{file}: anchor '{credit}' moved.");
-            Assert.Less(gate, cred, $"{file}: the gate must come BEFORE '{credit}'.");
+            StringAssert.Contains(steal, src, $"{file}: anchor '{steal}' moved.");
+            StringAssert.DoesNotContain("RequestSteal(", StripLineComments(src), $"{file} asks the victim without the steal-proof gate.");
+            StringAssert.DoesNotContain("StealMath.Clamp(", src, $"{file} clamps by hand; ChickenCargo.StealFrom does.");
+        }
+
+        private static string StripLineComments(string src) =>
+            string.Join("\n", src.Split('\n').Where(l => !l.TrimStart().StartsWith("//")));
+
+        [Test]
+        public void TheOneStealEntryPoint_Gates_Clamps_ThenAsks()
+        {
+            string body = AssassinExecuteCreditTests.MethodBody(Dir + "Gameplay/ChickenCargo.cs", "public float StealFrom(");
+            int gate = body.IndexOf("if (!StealRules.CanStealFrom(victim)) return 0f;", StringComparison.Ordinal);
+            int clamp = body.IndexOf("StealMath.Clamp(amount, Capacity - Cargo, victimCargo.Stealable)", StringComparison.Ordinal);
+            int ask = body.IndexOf("RequestSteal(victimCargo, take);", StringComparison.Ordinal);
+            Assert.Greater(gate, 0, "no steal-proof gate: the thief would ask a shelled victim");
+            Assert.Greater(clamp, gate);
+            Assert.Greater(ask, clamp);
+            StringAssert.Contains("if (take <= 0f) return 0f;", body, "nothing is asked for an empty victim or a full thief");
+
+            // The ability wrapper applies the thief's passive, then calls it.
+            string wrapper = AssassinExecuteCreditTests.MethodBody(Dir + "Abilities/AbilityBaseSO.cs", "protected static float StealFrom(");
+            StringAssert.Contains("cargo.StealFrom(victim, ResolveStealAmount(nominalAmount, thief))", wrapper);
+
+            // RequestSteal is private: nothing outside ChickenCargo can ask without the gate.
+            Assert.IsNull(typeof(ChickenCargo).GetMethod("RequestSteal"), "RequestSteal must not be public again");
+        }
+
+        [Test]
+        public void TheTwoOldClamps_AreTheSameNumber()
+        {
+            // Snatch, Roll Trample and the Spine Coat used StealMath.Clamp; Sneaky Steal and Scrap used
+            // Mathf.Min(amount, stealable, space) followed by "<= 0 -> nothing". Same answer for every finite input.
+            foreach (float amount in new[] { 0f, 3f, 4.2f, 5f, 6f, 9.6f })
+            foreach (float space in new[] { -2f, 0f, 0.5f, 3f, 12f })
+            foreach (float stealable in new[] { 0f, 0.25f, 4f, 20f })
+            {
+                float viaMin = Mathf.Min(amount, stealable, space);
+                float old = viaMin <= 0f ? 0f : viaMin;
+                Assert.AreEqual(old, StealMath.Clamp(amount, space, stealable), 0f, $"{amount} {space} {stealable}");
+            }
         }
 
         [Test]
         public void SnatchAndSpineCoat_SkipOnlyTheSteal_TheKnockbackIsUntouched()
         {
             string snatch = Src("Abilities/SnatchAbilitySO.cs");
-            Assert.Less(snatch.IndexOf("StealRules.CanStealFrom(", StringComparison.Ordinal),
-                        snatch.IndexOf("RPC_ApplyKnockback", StringComparison.Ordinal));
-            StringAssert.DoesNotContain("continue", Body(snatch, "StealRules.CanStealFrom(", 200), "Snatch must keep the knockback");
-            string spine = Body(Src("Gameplay/ChickenController.cs"), "StealRules.CanStealFrom(other)", 1400);
-            StringAssert.Contains("other.RPC_ApplyKnockback", spine);
+            // The steal (gated inside StealFrom) and the shove are two unconditional statements: a shell stops only the first.
+            StringAssert.IsMatch(@"StealFrom\(thief, _scratch\[i\], StealAmount, thief\.Debts\);\s*thief\.KnockAway\(_scratch\[i\], KnockbackStrength\);", snatch);
+            string spine = Src("Gameplay/ChickenController.cs");
+            StringAssert.IsMatch(@"Cargo\.StealFrom\(other, StealBackAmount\);\s*KnockAway\(other, StealBackKnockback\);", spine);
         }
 
         [Test]
@@ -167,7 +207,7 @@ namespace CluckWars.Tests
             foreach (var f in new[] { "SneakyStealAbilitySO", "ScrapAbilitySO", "RollTrampleAbilitySO" })
             {
                 string src = Src($"Abilities/{f}.cs");
-                StringAssert.Contains("if (!StealRules.CanStealFrom(_scratch[0])) return;", src, f);
+                StringAssert.Contains("StealFrom(thief, _scratch[0], StealAmount)", src, f);
                 StringAssert.DoesNotContain("_scratch[1]", src, f);
             }
         }
@@ -181,7 +221,7 @@ namespace CluckWars.Tests
             string press = AssassinExecuteCreditTests.MethodBody(Dir + "Gameplay/AssassinExecute.cs", "public bool Press(");
             string body = Body(press, "TryFindBehaviour(MarkedTarget", press.Length); // to the end of Press
             int gate = body.IndexOf("StealRules.CanStealFrom(target)", StringComparison.Ordinal);
-            int rpc  = body.IndexOf("RPC_TransferAllToBountyBag", StringComparison.Ordinal);
+            int rpc  = body.IndexOf("RPC_TransferAllToExecutor", StringComparison.Ordinal);
             Assert.Greater(gate, -1);
             Assert.Less(gate, rpc);
             StringAssert.Contains("RPC_ExecuteRemoval", body);
@@ -196,7 +236,7 @@ namespace CluckWars.Tests
                 string norm = path.Replace('\\', '/');
                 if (norm.Contains("/Editor/") || Path.GetFileName(path) == "ChickenCargo.cs") continue;
                 string src = Src(norm.Substring(Dir.Length));
-                if (!src.Contains(".RPC_DrainStolen(") && !src.Contains(".CreditStealAndDrain(") && !src.Contains(".RPC_TransferAllToBountyBag(")) continue;
+                if (!src.Contains(".RPC_DrainStolen(") && !src.Contains(".RequestSteal(") && !src.Contains(".RPC_TransferAllToExecutor(")) continue;
                 StringAssert.Contains("StealRules.CanStealFrom(", src, $"{Path.GetFileName(path)} steals without the steal-proof gate.");
             }
         }
@@ -215,7 +255,7 @@ namespace CluckWars.Tests
                     Assert.IsFalse(a.TargetEffectIncludesSteal, $"{a.name} cannot be both purely control and steal.");
             }
             Assert.IsTrue(Asset("Snatch").TargetEffectIncludesSteal);
-            Assert.IsTrue(Asset("Snatch").TargetEffectIncludesControl, "Snatch steals AND shoves");
+            Assert.IsFalse(Asset("Snatch").TargetEffectIncludesControl, "the Steal (Snatch) no longer shoves: KnockbackStrength 0, 2026-11-05");
             foreach (var n in new[] { "SneakySteal", "Scrap", "DiveBomb" })
             {
                 Assert.IsTrue(Asset(n).TargetEffectIncludesSteal, n);
@@ -257,18 +297,20 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void TurtleMode_IsStealProofButNotControlImmune_WithTheApprovedNumbers()
+        public void TurtleMode_IsStealProofAndControlImmune_WithTheApprovedNumbers()
         {
             string code = Src("Abilities/TurtleModeAbilitySO.cs");
-            StringAssert.Contains("GrantStealProof(Duration)", Body(code, "public override void OnActivate(", 500));
-            StringAssert.DoesNotContain("GrantControlImmunity", code);
+            // Simplified 2026-11-05: the walk is slow-immune only; the egg that follows is steal-proof and control-immune.
+            string egg = Body(code, "public override bool OnActiveTick(", 700);
+            StringAssert.Contains("GrantStealProof(remainingSeconds)", egg);
+            StringAssert.Contains("GrantControlImmunity(remainingSeconds)", egg);
             StringAssert.DoesNotContain("DamageResistance", code);
 
             var turtle = (TurtleModeAbilitySO)Asset("TurtleMode");
             Assert.AreEqual(3f, turtle.Duration, 1e-5f);
-            Assert.AreEqual(10f, turtle.Cooldown, 1e-5f);
+            Assert.AreEqual(8f, turtle.Cooldown, 1e-5f);
             Assert.AreEqual(0.5f, turtle.SpeedMultiplier, 1e-5f);
-            Assert.AreEqual("Pull into your shell for 3 seconds. You walk slowly, but nobody can steal your food.", turtle.DescriptionText);
+            Assert.AreEqual("Walk slowly for 1s (slows can't stop you), then turn into an egg for 2s: nothing can touch you. Press again to come out early.", turtle.DescriptionText);
             Assert.AreEqual(turtle.DescriptionText, turtle.Description, "stale .asset Description");
             StringAssert.DoesNotContain("DamageResistance", File.ReadAllText("Assets/_Game/Data/Abilities/TurtleMode.asset"));
         }

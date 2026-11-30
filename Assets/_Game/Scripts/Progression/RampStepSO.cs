@@ -19,7 +19,7 @@ namespace CluckWars.Progression
     /// <b>What advances a step is not on this asset.</b> The ramp is exactly four fixed, hand-designed
     /// steps for this pitch milestone (never designer-extended without a code change — the plan pins
     /// the table), so <see cref="RampController"/> hard-codes each step's advance condition (bank 10,
-    /// bank 20 or two connected Headbutts, steal 5, one round per sequential role) the same way
+    /// bank 20, steal 5, one round per sequential role) the same way
     /// <see cref="RecordEngine"/> hard-codes <c>CareerRecordKind</c>'s two questions rather than
     /// modelling a general predicate language for two cases. This asset supplies the two things that
     /// genuinely are data: what the step unlocks, and what it says about itself.

@@ -12,21 +12,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c8df485b91b2e624baa9de3c89269b98, type: 3}
   m_Name: Shadowstep
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Abilities.ShadowstepAbilitySO
-  DisplayName: Shadowstep
-  ShortLabel: STEP
-  Description: Dashes forward at 3x speed for 0.4s, straight over walls.
-  AccentColor: {r: 0.4, g: 0.2, b: 0.9, a: 1}
+  DisplayName: Jump
+  ShortLabel: JUMP
+  Description: "Dash forward, right over walls."
+  AccentKey: 6
+  CustomAccentColor: {r: 0.4, g: 0.2, b: 0.9, a: 1}
   Category: 3
   TerrainTraversal: 3
   JumpTier: 0
-  SlotKind: 1
-  AllowedClasses: 8
+  AllowedClasses: 13
+  PeckSlotPreEquippedBy: 0
+  SignaturePreEquippedBy: 0
   BotRole: 0
-  Duration: 0.4
-  Cooldown: 6
-  SearchMask:
+  Duration: 0.18
+  Cooldown: 2
   CastMotion: 7
+  AreaKind: 0
+  SearchMask:
     serializedVersion: 2
     m_Bits: 256
+  Retired: 0
   SpeedMultiplier: 3
   _unlockKey: ability.shadowstep

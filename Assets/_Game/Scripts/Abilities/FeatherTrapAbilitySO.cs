@@ -15,8 +15,8 @@ namespace CluckWars.Abilities
     /// Slow is applied passively: each chicken's authority calls
     /// <see cref="ChickenController.CheckAbilityZoneSlow"/> every
     /// <c>FixedUpdateNetwork</c> tick — no per-tick RPC overhead.
-    /// Speedy's Slippery passive does <em>not</em> reduce zone-slow duration
-    /// (zones persist independently of the target). Cooldown tier: Medium.
+    /// Speedy's Slippery passive weakens the slow (<c>PassiveAbilitySO.ModifyIncomingSlowFactor</c>,
+    /// Maestro 2026-11-05). Cooldown tier: Medium.
     ///
     /// Requires <see cref="PrefabRegistrySO.AbilityZone"/> to be assigned.
     /// </remarks>
@@ -28,7 +28,6 @@ namespace CluckWars.Abilities
         public override (string name, object value)[] DescriptionArgs() =>
             new (string, object)[] { ("secs", Num(ZoneDuration)), ("pct", Pct(SlowFactor)) };
 
-        private const string Source = "FeatherTrap";
 
         [Tooltip("Distance in front of the caster where the zone center is placed.")]
         [Min(0f)] public float ForwardOffset = 4.5f;
@@ -45,9 +44,9 @@ namespace CluckWars.Abilities
         // Places a zone rather than hitting targets directly, so OnActivate has no
         // GatherTargets loop — this descriptor exists purely so the hold-to-aim
         // preview (Stage 3) can draw the zone's real footprint before it's thrown.
-        public override AbilityAimShape AimShape => AbilityAimShape.ForwardCircle;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.ForwardCircle;
         public override float AimRadius => ZoneRadius;
-        public override float AimForwardOffset => ForwardOffset;
+        public override float AuthoredAimForwardOffset => ForwardOffset;
 
         // The cast lands a cloud, not a hit — chickens are slowed later, by the zone. A trap
         // thrown at empty ground (the normal, correct play) reports 0 targets, so cast-time
@@ -67,15 +66,11 @@ namespace CluckWars.Abilities
         // lands before the cast and its cooldown are committed. The logger reaches an ability
         // through AbilityContext because SOs are assets Zenject cannot inject; read
         // AbilityContext.Log before reaching for anything shorter.
-        public override bool CanActivate(AbilityContext ctx) => ctx.CanSpawnZone(Source, "Feather Trap");
+        // CanActivate: the base default (it declares an area, so the zone prefab chain is checked before the cast).
 
         public override void OnActivate(AbilityContext ctx)
         {
-            var caster = ctx.Controller.transform;
-            TryGetAreaEffect(out var spec);   // ForwardOffset ahead, on the caster's ground plane
-            AreaEffectSpawner.Spawn(ctx, spec, AreaEffectSpawner.Placement(caster.position, caster.forward, spec), Source, "Feather Trap");
+            SpawnArea(ctx);   // ForwardOffset ahead, on the caster's ground plane
         }
-
-        public override void OnDeactivate(AbilityContext ctx) { }
     }
 }

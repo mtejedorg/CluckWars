@@ -41,13 +41,14 @@ namespace CluckWars.Visuals
         // Rival pill: dot diameter as a share of the text height, and the gap between dot and text, world units.
         private const float RivalDotScale = 0.78f;
         private const float RivalDotGap = 0.09f;
+        // The slow glyph sprite height as a share of the text height.
+        private const float SlowGlyphHeightScale = 1.1f;
         private static Sprite _pillSprite;
         private static Sprite _rivalPillSprite;
         private static Sprite _dotSprite;
 
         private ChickenController _controller;
         private ChickenCombat     _combat;
-        private ChickenCargo      _cargo;
         private TextMesh  _text;
         private MeshRenderer _textRenderer;
         private Transform _textTransform;
@@ -55,21 +56,24 @@ namespace CluckWars.Visuals
         private SpriteRenderer _rivalPill;
         private SpriteRenderer _rivalDotRing;
         private SpriteRenderer _rivalDot;
+        private SpriteRenderer _slowGlyph;      // the slow state sprite, right of the name (feedback batch C3)
+        private ChickenStatusBadges _badges;    // owner of the wired state sprites
 
         private int  _appliedPlayerId  = -2;
         private ChickenClass _appliedClass;
         private bool _appliedClassValid;
         private bool _appliedLocal;
         private bool _appliedBot;
-        private bool _appliedBountyActive;
         private bool _wasStunned;
         private string _appliedStateIcon = string.Empty;
+        private bool _appliedSlowGlyph;
+        private bool _slowGlyphWanted;   // set by StateIcon: the slow sprite replaces the emoji
         private float _youEmphasis;   // 0..1, GET READY "this is you" marker (YouMarkerRules)
         private float _headLift;      // root-local metres added above _offset for a taller class model (Phase 8 D6)
 
         // WP7 info-zone rule: a rival mostly under the HUD hides its label (RivalIndicator decides, from this plate's rect).
         private RivalIndicator _rivalIndicator;
-        private bool _hiddenByHud;
+        private bool _labelHidden;
         private Vector2 _plateCentreLocal;   // the visible pill's centre and half size in label space, set by FitMarks
         private Vector2 _plateHalfSize;
 
@@ -91,6 +95,47 @@ namespace CluckWars.Visuals
             return true;
         }
 
+        /// <summary>Height of the local "You" pill around a label of <paramref name="textHeight"/>.</summary>
+        public static float YouPillHeight(float textHeight) => textHeight + YouPillPadding.y * 2f;
+
+        /// <summary>Root-local Y of a pill's top edge for an upright label: the label's Y plus the pill's centre and half
+        /// height (label space) scaled by the label's scale. The layout tests use it as the conservative world-Y bound
+        /// (a billboarded label only tilts away from it).</summary>
+        public static float PillTopLocalY(float labelLocalY, float pillCentreY, float pillHalfHeight, float labelScale) =>
+            labelLocalY + (pillCentreY + pillHalfHeight) * labelScale;
+
+        /// <summary>
+        /// World point <paramref name="gap"/> metres above the visible pill's top edge, measured up the label's own
+        /// billboarded axis (the "You" pill on the local bird, the rival pill otherwise; whatever the last fit made it).
+        /// Measuring along the label's axis, not world Y, keeps the gap the same on screen at any camera pitch, which is
+        /// what the status badge stack needs to sit on the pill. False until the first fit.
+        /// </summary>
+        public bool TryGetPillTopAnchor(float gap, out Vector3 world)
+        {
+            world = default;
+            if (_textTransform == null || _plateHalfSize == Vector2.zero) return false;
+            // TransformPoint carries the label's and its parents' scale, so a scaled bird keeps the same proportions.
+            float labelScale = Mathf.Max(1e-4f, _textTransform.localScale.y);
+            world = _textTransform.TransformPoint(new Vector3(0f, _plateCentreLocal.y + _plateHalfSize.y + gap / labelScale, 0f));
+            return true;
+        }
+
+        /// <summary>
+        /// The visible pill's left edge as an x offset from the label origin, in this root's local units (the label's scale
+        /// applied): the stack-root x of the edge for <see cref="ChickenStatusBadges"/>, whose stack anchors at the label
+        /// origin's x (<see cref="TryGetPillTopAnchor"/>) and billboards the same way. False until the first fit.
+        /// </summary>
+        public bool TryGetPillLeftOffset(out float x)
+        {
+            x = 0f;
+            if (_textTransform == null || _plateHalfSize == Vector2.zero) return false;
+            x = (_plateCentreLocal.x - _plateHalfSize.x) * _textTransform.localScale.x;
+            return true;
+        }
+
+        /// <summary>Root-local metres the label is raised for a taller class model (<see cref="SetHeadLift"/>).</summary>
+        public float HeadLift => _headLift;
+
         /// <summary>Raises the label for a class model drawn taller than the collider (Phase 8 D6).
         /// Root-local metres; presentation only.</summary>
         public void SetHeadLift(float lift)
@@ -103,17 +148,19 @@ namespace CluckWars.Visuals
         {
             _controller = GetComponent<ChickenController>();
             _combat     = GetComponent<ChickenCombat>();
-            _cargo      = GetComponent<ChickenCargo>();
+            _badges     = GetComponent<ChickenStatusBadges>();
             _rivalIndicator = GetComponent<RivalIndicator>();   // absent: the label never hides for the HUD
             BuildLabel();
         }
 
         /// <summary>
-        /// Sorting orders of the label parts. Rival marks stay in 1-3; the local bird's "You" pill and text sit above them
-        /// so a rival nameplate never draws over it where two overlap on screen.
+        /// Sorting orders of the label parts (<see cref="FeedbackTuning.RivalPillSortingOrder"/> and friends): rival marks
+        /// in the 10-12 label band, the local bird's "You" pill and text above them so a rival nameplate never draws over
+        /// it where two overlap on screen.
         /// </summary>
-        public const int RivalPillOrder = 1, RivalTextOrder = 2;
-        public const int LocalPillOrder = 11, LocalTextOrder = 12;
+        public const int RivalPillOrder = FeedbackTuning.RivalPillSortingOrder, RivalTextOrder = FeedbackTuning.RivalTextSortingOrder;
+        public const int LocalPillOrder = FeedbackTuning.LocalPillSortingOrder, LocalTextOrder = FeedbackTuning.LocalTextSortingOrder;
+        private const int RivalDotRingOrder = FeedbackTuning.RivalTextSortingOrder, RivalDotOrder = FeedbackTuning.RivalDotSortingOrder;
 
         private void BuildLabel()
         {
@@ -155,9 +202,13 @@ namespace CluckWars.Visuals
             // A rival's mark (round-4 finding 4): the same capsule in ink with a cream rim, cream text on it (so the label
             // never depends on the ground behind it) and the player colour as a dot on the left, ringed in cream.
             _rivalPill = AddSprite(_textTransform, "RivalMark", PillSprite(rival: true), RivalPillOrder, SpriteDrawMode.Sliced);
-            _rivalDotRing = AddSprite(_textTransform, "RivalDotRing", DotSprite(), 2, SpriteDrawMode.Simple);
+            _rivalDotRing = AddSprite(_textTransform, "RivalDotRing", DotSprite(), RivalDotRingOrder, SpriteDrawMode.Simple);
             _rivalDotRing.color = PlayerPalette.RivalPillRim;
-            _rivalDot = AddSprite(_textTransform, "RivalDot", DotSprite(), 3, SpriteDrawMode.Simple);
+            _rivalDot = AddSprite(_textTransform, "RivalDot", DotSprite(), RivalDotOrder, SpriteDrawMode.Simple);
+
+            // The slow state glyph, drawn right of the name inside the pill (a sprite, not an emoji; the sprite is
+            // wired on ChickenStatusBadges). One order above the text (set in FitMarks) so it never hides under the pill.
+            _slowGlyph = AddSprite(_textTransform, "SlowGlyph", null, RivalTextOrder + 1, SpriteDrawMode.Simple);
         }
 
         private static SpriteRenderer AddSprite(Transform parent, string name, Sprite sprite, int order, SpriteDrawMode mode)
@@ -180,10 +231,12 @@ namespace CluckWars.Visuals
             if (_text == null || _controller == null) return;
 
             // ── Under the HUD (WP7): hide the whole label while a rival is mostly inside an info zone ──
-            bool hide = _rivalIndicator != null && _rivalIndicator.isActiveAndEnabled && _rivalIndicator.HidesNameplate;
-            if (hide != _hiddenByHud)
+            // A1: and while the bird is hidden (Hide / Smoke Roost) for this peer; its owner keeps the label.
+            bool hide = (_rivalIndicator != null && _rivalIndicator.isActiveAndEnabled && _rivalIndicator.HidesNameplate)
+                        || HiddenVisibilityRules.IsHiddenFor(_controller);
+            if (hide != _labelHidden)
             {
-                _hiddenByHud = hide;
+                _labelHidden = hide;
                 _textTransform.gameObject.SetActive(!hide);
                 // A label that changed while hidden was fitted against an inactive mesh: refit it now it shows again.
                 if (!hide) _appliedPlayerId = -2;
@@ -206,8 +259,9 @@ namespace CluckWars.Visuals
             if (isNowStunned)
             {
                 ShowMarks(false, false, Color.clear);
+                if (_slowGlyph != null) _slowGlyph.enabled = false;
                 _text.text  = "☠";
-                _text.color = new Color(0.75f, 0.20f, 0.20f, 0.85f);
+                _text.color = FeedbackTuning.CanonicalRemovedNameColor;
                 BillboardToCamera();
                 return;
             }
@@ -220,19 +274,20 @@ namespace CluckWars.Visuals
                 var klass = _controller.Class;
                 bool isLocal = _controller.HasInputAuthority;
                 bool isBot = _controller.IsBot;
-                bool bountyActive = _controller.LeaderBountyActive;
                 string stateIcon = StateIcon();
+                bool slowGlyph = _slowGlyphWanted;
                 if (corner != _appliedPlayerId || !_appliedClassValid || klass != _appliedClass
                     || isLocal != _appliedLocal || isBot != _appliedBot
-                    || bountyActive != _appliedBountyActive || stateIcon != _appliedStateIcon)
+                    || stateIcon != _appliedStateIcon
+                    || slowGlyph != _appliedSlowGlyph)
                 {
                     _appliedPlayerId = corner;
                     _appliedClass = klass;
                     _appliedClassValid = true;
                     _appliedLocal = isLocal;
                     _appliedBot = isBot;
-                    _appliedBountyActive = bountyActive;
                     _appliedStateIcon = stateIcon;
+                    _appliedSlowGlyph = slowGlyph;
 
                     // No corner yet (spawn not stamped): the class is all there is to say.
                     string label = corner < 0
@@ -242,7 +297,6 @@ namespace CluckWars.Visuals
                     // colour are never the only way to tell two rivals apart (round-3 finding 11).
                     if (isBot && !isLocal && corner >= 0 && MatchStandings.BotIndex(klass) >= 0)
                         label = UiText.Format(UiKeys.LobbyPlayerTag, ("n", corner + 1)) + " " + label;
-                    if (bountyActive) label = UiText.Format(UiKeys.NameplateBounty, ("name", label));
                     _text.text = stateIcon.Length > 0 ? stateIcon + " " + label : label;
                     _text.color = isLocal ? PlayerPalette.YouMarkInk : PlayerPalette.RivalPillText;
                     FitMarks(isLocal, PlayerPalette.ForCorner(corner));
@@ -300,12 +354,31 @@ namespace CluckWars.Visuals
             if (size.x <= 0f || size.y <= 0f) size = new Vector2(0.6f, 0.3f);   // mesh not built yet: a "You"-sized pill
             var centre = new Vector3(_textRenderer.localBounds.center.x, _textRenderer.localBounds.center.y, 0.01f);
 
+            // Room on the right for the slow glyph sprite: as tall as the text, one small gap away from it.
+            float glyphW = 0f, glyphGap = 0f;
+            if (_slowGlyph != null)
+            {
+                _slowGlyph.enabled = _slowGlyphWanted && _slowGlyph.sprite != null;
+                _slowGlyph.sortingOrder = _textRenderer.sortingOrder + 1;   // one above the text, rival or local
+                if (_slowGlyph.enabled)
+                {
+                    float glyphH = size.y * SlowGlyphHeightScale;
+                    float sh = _slowGlyph.sprite.bounds.size.y;
+                    float sc = sh > 1e-4f ? glyphH / sh : 1f;
+                    glyphW = _slowGlyph.sprite.bounds.size.x * sc;   // the slow glyph is wider than tall: width follows the sprite
+                    glyphGap = RivalDotGap * 0.5f;
+                    _slowGlyph.transform.localScale = new Vector3(sc, sc, 1f);
+                    _slowGlyph.transform.localPosition = new Vector3(centre.x + size.x * 0.5f + glyphGap + glyphW * 0.5f, centre.y, 0.005f);
+                }
+            }
+            float glyphExtra = glyphW > 0f ? glyphW + glyphGap : 0f;
+
             if (isLocal)
             {
                 if (_youPill == null) return;
-                _youPill.size = size + YouPillPadding * 2f;
-                _youPill.transform.localPosition = centre;
-                _plateCentreLocal = centre;
+                _youPill.size = new Vector2(size.x + glyphExtra + YouPillPadding.x * 2f, YouPillHeight(size.y));
+                _youPill.transform.localPosition = centre + Vector3.right * (glyphExtra * 0.5f);
+                _plateCentreLocal = _youPill.transform.localPosition;
                 _plateHalfSize = _youPill.size * 0.5f;
                 return;
             }
@@ -313,8 +386,8 @@ namespace CluckWars.Visuals
             if (_rivalPill == null) return;
             float dot = size.y * RivalDotScale;
             float extra = dot + RivalDotGap;               // room on the left for the dot
-            _rivalPill.size = new Vector2(size.x + extra, size.y) + YouPillPadding * 2f;
-            _rivalPill.transform.localPosition = centre + Vector3.left * (extra * 0.5f);
+            _rivalPill.size = new Vector2(size.x + extra + glyphExtra, size.y) + YouPillPadding * 2f;
+            _rivalPill.transform.localPosition = centre + Vector3.left * ((extra - glyphExtra) * 0.5f);
             _plateCentreLocal = _rivalPill.transform.localPosition;
             _plateHalfSize = _rivalPill.size * 0.5f;
             var dotPos = new Vector3(centre.x - size.x * 0.5f - RivalDotGap - dot * 0.5f, centre.y, 0.005f);
@@ -394,16 +467,30 @@ namespace CluckWars.Visuals
         }
 
         /// <summary>
-        /// Control-state badge for the nameplate (ART.md §6.10).
+        /// E3 (one glyph per state): the pill snail marks an enemy snare (the replicated <see cref="ControlVfx.Snared"/> bit,
+        /// raised by the victim's StateAuthority, so every peer agrees) and only while the Slow badge row is not shown for
+        /// this bird (cut by the row cap). Pile and bump drag set <see cref="ControlVfx.Slowed"/> without
+        /// <see cref="ControlVfx.Snared"/> and never draw it.
         /// </summary>
+        public static bool ShowsPillSnail(ControlVfx flags, bool slowRowShown) =>
+            (flags & ControlVfx.Snared) != 0 && !slowRowShown;
+
+        /// <summary>Control-state badge for the nameplate (ART.md §6.10).</summary>
         private string StateIcon()
         {
+            _slowGlyphWanted = false;
             if (_controller == null) return string.Empty;
             if (_controller.Rooted) return "🌱";
 
-            bool slowed = _controller.SlowMultiplier < 0.999f
-                          || (_cargo != null && _cargo.IsPileSlow);
-            return slowed ? "🐌" : string.Empty;
+            bool slowRowShown = _badges != null && _badges.IsRowVisible(ChickenStatusBadges.Badge.Slow);
+            if (!ShowsPillSnail(_controller.ControlFlags, slowRowShown)) return string.Empty;
+
+            // Sprite when the badges component carries one; the emoji is the fallback (the badge row logs the
+            // missing wiring once, ChickenStatusBadges.WarnMissingSprite).
+            var slowSprite = _badges != null ? _badges.SpriteFor(StateGlyphStyle.StateGlyph.Slowed) : null;
+            _slowGlyphWanted = slowSprite != null;
+            if (_slowGlyphWanted && _slowGlyph != null) _slowGlyph.sprite = slowSprite;
+            return _slowGlyphWanted ? string.Empty : "🐌";
         }
 
         private void BillboardToCamera()

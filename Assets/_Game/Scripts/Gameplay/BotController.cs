@@ -1,4 +1,5 @@
 using CluckWars.Abilities;
+using CluckWars.Injection;
 using CluckWars.Logging;
 using Fusion;
 using UnityEngine;
@@ -61,7 +62,7 @@ namespace CluckWars.Gameplay
         /// Roughly one Speed Burst's worth of gain on the shipped arena; below it the burst
         /// expires before it has saved anything.
         /// </summary>
-        private const float MinSprintWorthDistance = 6f;
+        public const float MinSprintWorthDistance = 6f;
 
         private enum BotState { Idle, CollectFood, ReturnToBase, Flee, Hunt, Stalk, Guard, Search }
 
@@ -70,6 +71,9 @@ namespace CluckWars.Gameplay
         [Tooltip("Distance at which the bot considers itself 'arrived' at a target. Not used for piles — see _pileStandoff.")]
         [Min(0.1f)]
         [SerializeField] private float _arrivalRadius = 1.5f;
+
+        /// <summary>The distance at which the bot counts as arrived (read by the balance simulator's sight rule).</summary>
+        public float ArrivalRadius => _arrivalRadius;
 
         [Tooltip("How far past a pile's surface the bot aims when collecting. Piles are solid, so aiming at the centre grinds the bot into the blocker forever; aiming a little OUTSIDE the surface gives it a reachable point on walkable ground. Must stay above the NavMesh agent radius (0.5) so the point isn't inside the pile's carve, and inside FoodPile._collectReach so standing there actually collects.")]
         [Min(0.1f)]
@@ -89,6 +93,8 @@ namespace CluckWars.Gameplay
         private ChickenCombat     _combat;
         private ChickenCargo      _cargo;
         private AbilityController _abilities;
+        private AssassinExecute   _execute;
+        private ThiefLoot         _loot;
         private ILogService       _log;
 
         // ---- Strategy -------------------------------------------------------
@@ -125,6 +131,10 @@ namespace CluckWars.Gameplay
         private Vector3     _lastPathTarget = new Vector3(float.MinValue, 0f, float.MinValue);
         private int         _navCorner = -1;
 
+        // The rival base walls, inflated by BaseKeepOutRules.BotClearance: refreshed every tick in Navigate.
+        private static readonly KeepOutCircle[] _keepOut = new KeepOutCircle[8];
+        private int _keepOutCount;
+
         // ---- Perception (cached per think tick) -----------------------------
 
         /// <summary>Nearest living rival, whatever they are carrying. Drives the danger check.</summary>
@@ -139,6 +149,14 @@ namespace CluckWars.Gameplay
         private MatchPhase _phase   = MatchPhase.Opening;
         private bool       _leading;
 
+        /// <summary>Steal is kept for the Thief's marked rival this think (<see cref="BotLootRules.HoldSteal"/>): <see cref="TryCast"/> skips it.</summary>
+        private bool _holdSteal;
+
+        /// <summary>What this bot believes of each rival's position (<see cref="BotSightRules"/>): live while the rival is
+        /// visible, the last position seen while it is hidden. Every decision reads rival positions through
+        /// <see cref="Sight"/>, never off the rival's transform (<c>BotSightTests</c> guards it).</summary>
+        private readonly System.Collections.Generic.Dictionary<ChickenController, RivalSighting> _sightings = new();
+
         // ---- Injection ------------------------------------------------------
 
         [Inject]
@@ -151,12 +169,14 @@ namespace CluckWars.Gameplay
 
         public override void Spawned()
         {
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            SelfInject.Ensure(this, _log != null);
 
             _controller = GetComponent<ChickenController>();
             _combat     = GetComponent<ChickenCombat>();
             _cargo      = GetComponent<ChickenCargo>();
             _abilities  = GetComponent<AbilityController>();
+            _execute    = GetComponent<AssassinExecute>();
+            _loot       = GetComponent<ThiefLoot>();
 
             _profile = BotTactics.ProfileFor(_controller != null ? _controller.Class : ChickenClass.Warrior);
 
@@ -208,6 +228,7 @@ namespace CluckWars.Gameplay
             // that produced it, or the bot stands turning toward a rival that left.
             _pileGoal   = null;
             _faceIntent = null;
+            ReadWarriorFacts();   // before Perceive: WorthAHit and WorthAFight read them (ScriptedPolicy.Think does the same)
 
             // Resolve home BEFORE perceiving: Perceive's leading check reads _homeBase, and
             // on the very first think it would otherwise be null and report "not leading".
@@ -217,21 +238,36 @@ namespace CluckWars.Gameplay
 
             float cargo         = _cargo != null ? _cargo.Cargo : 0f;
             float cargoFraction = _cargo != null ? _cargo.Fraction : 0f;
-            float distHome      = PlanarDistance(_controller.transform.position, homePos);
+            float distHome      = Planar.Distance(_controller.transform.position, homePos);
+            float returnAt      = BotTactics.ReturnThreshold(_profile, _phase, _leading, _cargo != null ? _cargo.Capacity : 0f);
+
+            // Free actions of the Warrior kits under test (design 2026-11-25, section 7): a hit for food (the Bully), a builder or a cash on a rival (the Enforcer).
+            // Mirrors of ScriptedPolicy.HitForFood and EnforcerOverlay, in the same place of the think; each is silent for a kit without the facts.
+            HitForFood();
+            EnforcerOverlay();
 
             // Priority 0: BANK OR LOSE IT. Cargo in the beak scores nothing when the timer
             // expires, and on a 45 s match the window to walk home is small. This outranks
-            // everything, including a fight the bot is winning.
-            if (BotTactics.MustBankNow(cargo, distHome, EstimateMoveSpeed(),
-                                       MatchTimeRemaining(), EstimateDepositSeconds(cargo)))
+            // everything, including a fight the bot is winning. A Thief with the loot mark on banks by its own rule
+            // (BotLootRules.BankNow: the clock, the win, or a beak too full for the next marked steal), which includes the clock test.
+            bool lootThief = _loot != null && _loot.Facts.Active;
+            if (lootThief ? LootBankNow(cargo, distHome)
+                          : BotTactics.MustBankNow(cargo, distHome, EstimateMoveSpeed(),
+                                                   MatchTimeRemaining(), EstimateDepositSeconds(cargo)))
             {
-                EnterReturnToBase(homePos, "clock");
+                EnterReturnToBase(homePos, lootThief ? "loot" : "clock");
                 return;
             }
 
             // Overlay (never returns): a loaded bot with a stealer in reach pulls up a steal-proof
             // shell if it has one ready.
             TryStealGuard(cargo);
+
+            // A Death Mark in progress owns the bot until it pays or fizzles: see BotTactics.NextMarkStep. An execute's loot is ordinary
+            // cargo (no bag since 2026-11-24), so a Spoiler that just killed is a chicken above its return threshold and the deposit
+            // rule below sends it home; a bot at or above that threshold banks before it marks again.
+            if (TryFollowThroughMark(BotTactics.LoadedToBank(cargo, cargoFraction, returnAt,
+                                                             _state == BotState.ReturnToBase))) return;
 
             // Latch ReturnToBase until all cargo is deposited (IP1). Fire the Bank plan
             // once actually on the base — a deposit accelerator is worthless anywhere else,
@@ -241,7 +277,7 @@ namespace CluckWars.Gameplay
                 _moveTarget = homePos;
                 if (distHome <= HomeDepositRadius())
                     TryCast(BotSituation.Banking, null);
-                else
+                else if (!TryStealInPassing(cargo))
                     TryGuardOverlay();
                 return;
             }
@@ -252,8 +288,8 @@ namespace CluckWars.Gameplay
                                                     : _profile.DangerRadius;
 
             // Priority 1: RETREAT — loaded, and something is close enough to take it.
-            if (cargoFraction >= _profile.ProtectCargoThreshold &&
-                _nearestRival != null && _nearestRivalDist <= dangerR)
+            if (BotLootRules.Retreat(cargoFraction >= _profile.ProtectCargoThreshold && _nearestRival != null && _nearestRivalDist <= dangerR,
+                                     lootThief && TryGetPursuedMark(out _, out _)))
             {
                 _state      = BotState.Flee;
                 _moveTarget = homePos;
@@ -267,11 +303,16 @@ namespace CluckWars.Gameplay
             // Priority 2: DEPOSIT — enough banked-in-beak to be worth the walk. The
             // threshold moves with the clock and the scoreboard: a leader in the endgame
             // banks early and stops being a target, a trailing bot holds a bigger load.
-            if (cargoFraction >= BotTactics.ReturnThreshold(_profile, _phase, _leading))
+            // (A loot Thief decided at priority 0.)
+            if (!lootThief && cargoFraction >= returnAt)
             {
                 EnterReturnToBase(homePos, $"cargo={cargoFraction:P0}");
                 return;
             }
+
+            // Priority 2b: THE LOOT MARK — walk to the marked rival at any distance and keep Steal for it (BotLootRules).
+            if (lootThief && TryChaseMarked())
+                return;
 
             // Priority 3: HUNT / STALK — the most VALUABLE rival in reach, which is very
             // often not the nearest one. Empty-handed rivals are only worth attacking
@@ -284,7 +325,7 @@ namespace CluckWars.Gameplay
             // for every other strategy the base is just a drop-off.
             if (_profile.Strategy == BotStrategy.Bunker && _profile.GuardRadius > 0f &&
                 _nearestRival != null &&
-                PlanarDistance(_nearestRival.transform.position, homePos) <= _profile.GuardRadius)
+                Planar.Distance(Sight(_nearestRival).Position, homePos) <= _profile.GuardRadius)
             {
                 _state      = BotState.Guard;
                 _moveTarget = homePos;
@@ -312,7 +353,7 @@ namespace CluckWars.Gameplay
                 if (_nearestRival != null)
                 {
                     _state      = BotState.Search;
-                    _moveTarget = _nearestRival.transform.position;
+                    _moveTarget = Sight(_nearestRival).Position;
 
                     if (_state != _prevState)
                         _log?.Debug(Source, $"{Who} → Search (nearest rival {_nearestRivalDist:0.0}m, " +
@@ -344,7 +385,7 @@ namespace CluckWars.Gameplay
                 // because a centre-distance threshold is never satisfied once the pile is
                 // wider than the threshold itself.
                 bool contested = _nearestRival != null &&
-                                 pile.DistanceToSurface(_nearestRival.transform.position) < _arrivalRadius;
+                                 pile.DistanceToSurface(Sight(_nearestRival).Position) < _arrivalRadius;
 
                 if (contested)
                 {
@@ -409,11 +450,11 @@ namespace CluckWars.Gameplay
 
             _state = standoff > 0f ? BotState.Stalk : BotState.Hunt;
 
-            var preyPos = _preyTarget.transform.position;
+            var preyPos = Sight(_preyTarget).Position;
             if (standoff > 0f && _preyDist > 0.01f)
             {
                 var away = (_controller.transform.position - preyPos);
-                away.y = 0f;
+                away = Planar.Flat(away);
                 _moveTarget = preyPos + away.normalized * standoff;
             }
             else
@@ -424,6 +465,25 @@ namespace CluckWars.Gameplay
             if (_state != _prevState)
                 _log?.Debug(Source, $"{Who} → {_state} prey dist={_preyDist:0.0}, cargo={_preyCargo:P0}.");
             return true;
+        }
+
+        /// <summary>Whether this bot may leave its work to chase a rival: the kit holds a Steal or a hit that pays (<see cref="BotEngageRules"/>).</summary>
+        private bool MayEngage()
+        {
+            if (_abilities == null) return true;
+            bool stun = false, shove = false, slow = false, steal = false;
+            for (int i = 0; i < _abilities.EquippedSlotCount; i++)
+            {
+                var ability = _abilities.GetSlot(i);
+                if (ability == null) continue;
+                stun |= ability.Is(AbilityJob.Stun);
+                shove |= ability.Is(AbilityJob.Shove);
+                slow |= ability.Is(AbilityJob.Slow);
+                steal |= ability.Is(AbilityJob.Steal);
+            }
+            var passive = _abilities.Passive;
+            bool pays = passive != null && BotEngageRules.HitPays(passive.HitSteal, passive.Bite, stun, shove, slow, steal);
+            return BotEngageRules.MayEngage(_profile.Strategy == BotStrategy.Brawler, steal, pays);
         }
 
         /// <summary>
@@ -443,6 +503,46 @@ namespace CluckWars.Gameplay
                 if (!float.IsPositiveInfinity(reach) && reach > best) best = reach;
             }
             return best * _stalkStandoffFraction;
+        }
+
+        /// <summary>
+        /// On the way home, casts Steal at a rival carrying food that is already in reach (<see cref="BotTactics.ShouldStealInPassing"/>). Never sets a
+        /// move target or a facing: the bot walks the path it was on. Silent when it cannot fire: no Steal, on cooldown or nobody in reach is ordinary.
+        /// </summary>
+        private bool TryStealInPassing(float cargo)
+        {
+            if (_abilities == null || _cargo == null || _freeCast) return false;
+
+            int slot = AbilityController.InvalidSlot;
+            for (int i = 0; i < _abilities.EquippedSlotCount; i++)
+                if (_abilities.GetSlot(i).Is(AbilityJob.Steal)) { slot = i; break; }
+            if (slot == AbilityController.InvalidSlot || !_abilities.IsReady(slot)) return false;
+
+            var steal = _abilities.GetSlot(slot);
+            if (!steal.IsUsable(_controller)) return false;
+
+            float reach = BotTactics.EffectiveReach(steal);
+            float room  = _cargo.Capacity - cargo;
+            var all = ChickenController.ActiveControllers;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var rival = all[i];
+                if (rival == null || rival == _controller || rival.Cargo == null) continue;
+                if (rival.Combat != null && rival.Combat.IsRemoved) continue;
+
+                var sight = Sight(rival);
+                if (sight.GivenUp || sight.Hidden) continue;   // "would it land" reads the real position, so a hidden rival is left alone
+
+                float dist = Planar.Distance(_controller.transform.position, sight.Position);
+                if (!BotTactics.ShouldStealInPassing(_profile, room, rival.Cargo.Stealable, dist, reach)) continue;
+                if (!steal.WouldAffect(_controller, rival)) continue;
+                if (steal.IsDirectionalAim && !BotTactics.IsAimedWellEnough(steal, _controller.transform.forward, sight.Position - _controller.transform.position)) continue;
+
+                if (!_abilities.BotTryActivate(slot)) return false;
+                _log?.Debug(Source, $"{Who} cast Steal (slot {slot}) in passing on {rival.name} ({dist:0.0} m, {rival.Cargo.Stealable:0.0} to take) on the way home.");
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -492,7 +592,7 @@ namespace CluckWars.Gameplay
         /// </remarks>
         private bool TryCast(BotSituation situation, ChickenController target)
         {
-            if (_abilities == null) return false;
+            if (_abilities == null || _freeCast) return false;   // a free cast of the Warrior kits already went this think
 
             var plan = BotTactics.CastPlan(_profile.Strategy, situation,
                                            targetIsLoaded: _preyCargo > 0f && target == _preyTarget);
@@ -501,8 +601,12 @@ namespace CluckWars.Gameplay
             var  selfPos    = _controller.transform.position;
             var  forward    = _controller.transform.forward;
             bool haveTarget = target != null;
-            var  toTarget   = haveTarget ? target.transform.position - selfPos : Vector3.zero;
-            float targetDist = haveTarget ? PlanarDistance(selfPos, target.transform.position) : 0f;
+            // Where the bot believes the target is. A hidden target is aimed at, ranged and cast at on that belief alone,
+            // and the game's own "would it land" check is skipped for it: that check reads the real position.
+            var  sight      = haveTarget ? Sight(target) : default;
+            var  targetPos  = sight.Position;
+            var  toTarget   = haveTarget ? targetPos - selfPos : Vector3.zero;
+            float targetDist = haveTarget ? Planar.Distance(selfPos, targetPos) : 0f;
 
             int   bestSlot  = AbilityController.InvalidSlot;
             float bestScore = float.MaxValue;
@@ -514,6 +618,8 @@ namespace CluckWars.Gameplay
 
                 int priority = IndexInPlan(plan, ability.ResolveBotRole());
                 if (priority < 0) continue;
+
+                if (_holdSteal && ability.Is(AbilityJob.Steal)) continue;   // kept for the marked rival
 
                 if (!ability.IsUsable(_controller)) continue;
 
@@ -543,13 +649,13 @@ namespace CluckWars.Gameplay
             {
                 // In reach, wrong way round. Turn now, fire next think — cancelling here is
                 // what used to make a bot walk in circles next to a rival it never hit.
-                _faceIntent = target.transform.position;
+                _faceIntent = targetPos;
                 return false;
             }
 
-            if (chosen.RequiresEnemyInRange && (!haveTarget || !chosen.WouldAffect(_controller, target)))
+            if (chosen.RequiresEnemyInRange && (!haveTarget || (!sight.Hidden && !chosen.WouldAffect(_controller, target))))
             {
-                if (haveTarget) _faceIntent = target.transform.position;
+                if (haveTarget) _faceIntent = targetPos;
                 return false;
             }
 
@@ -561,13 +667,155 @@ namespace CluckWars.Gameplay
         }
 
         /// <summary>
+        /// The Thief's loot mark (BL-217): <see cref="BotLootRules.BankNow"/> with the live numbers. The same decision the match simulator's P0 takes with
+        /// the same function (<c>ScriptedPolicy</c>).
+        /// </summary>
+        private bool LootBankNow(float cargo, float distHome)
+        {
+            var gm = GameManager.Instance;
+            var config = gm != null ? gm.Config : null;
+            float depositRate = config != null ? config.DepositRatePerSecond : 9f;
+            return BotLootRules.BankNow(cargo, _cargo != null ? _cargo.Capacity : 0f, _loot.Facts.Bounty,
+                _homeBase != null ? _homeBase.FoodTotal : 0f, gm != null ? Mathf.Max(1, gm.FoodTargetToWin) : 40f,
+                distHome, EstimateMoveSpeed(), depositRate, MatchTimeRemaining());
+        }
+
+        /// <summary>The marked rival this Thief walks to now (<see cref="BotLootRules.Pursue"/>) with what the bot believes of its position.</summary>
+        private bool TryGetPursuedMark(out ChickenController mark, out RivalSighting sight)
+        {
+            mark = null;
+            sight = default;
+            if (_loot == null || !_loot.MarkLive) return false;
+            if (!Runner.TryFindBehaviour(_loot.MarkedTarget, out mark) || mark == null ||
+                (mark.Combat != null && mark.Combat.IsRemoved)) return false;
+
+            sight = Sight(mark);
+            var config = GameManager.Instance != null ? GameManager.Instance.Config : null;
+            bool behindWall = config != null && PlayerBase.TryGetBaseCentre(mark.HomeCornerIndex, out Vector2 centre) &&
+                              BotLootRules.BehindWall(new Vector2(sight.Position.x, sight.Position.z), centre, config.BaseKeepOutRadius);
+            return BotLootRules.Pursue(true, !sight.GivenUp, mark.IsStealProof, behindWall, MarkIsCatchable(mark, sight.Position));
+        }
+
+        // BotLootRules.CanIntercept with the live numbers: false means "he will be home before I get there", so the bot lets the mark go and Steal goes elsewhere.
+        private bool MarkIsCatchable(ChickenController mark, Vector3 markPos)
+        {
+            var config = GameManager.Instance != null ? GameManager.Instance.Config : null;
+            if (config == null || _abilities == null || mark.Stats == null || !PlayerBase.TryGetBaseCentre(mark.HomeCornerIndex, out Vector2 centre)) return true;
+            float reach = 0f;
+            for (int i = 0; i < _abilities.EquippedSlotCount; i++)
+            {
+                var a = _abilities.GetSlot(i);
+                if (a.Is(AbilityJob.Steal)) { reach = BotTactics.EffectiveReach(a) * BotTactics.CommitReachFraction; break; }
+            }
+            Vector3 me = _controller.transform.position;
+            return BotLootRules.CanIntercept(Vector2.Distance(new Vector2(me.x, me.z), centre), Vector2.Distance(new Vector2(markPos.x, markPos.z), centre),
+                config.BaseKeepOutRadius, reach, EstimateMoveSpeed(), mark.Stats.MoveSpeed, Planar.Distance(me, markPos));
+        }
+
+        /// <summary>
+        /// Walks to the marked rival and casts Steal once it is in reach (BotLootRules.Pursue / HoldSteal). Returns false, leaving the ordinary rules, when there is
+        /// no live mark or the rival is abandoned (shelled, behind its base wall, given up while hidden): Steal then goes elsewhere and the mark moves.
+        /// </summary>
+        private bool TryChaseMarked()
+        {
+            if (_abilities == null || !TryGetPursuedMark(out ChickenController mark, out RivalSighting sight)) return false;
+
+            int slot = AbilityController.InvalidSlot;
+            for (int i = 0; i < _abilities.EquippedSlotCount; i++)
+                if (_abilities.GetSlot(i).Is(AbilityJob.Steal)) { slot = i; break; }
+            float dist = Planar.Distance(_controller.transform.position, sight.Position);
+            if (slot != AbilityController.InvalidSlot)
+            {
+                var steal = _abilities.GetSlot(slot);
+                _holdSteal = BotLootRules.HoldSteal(true, dist, Mathf.Max(0.1f, EstimateMoveSpeed()), _abilities.ResolvedCooldownFor(slot));
+                if (_abilities.IsReady(slot) && steal.IsUsable(_controller))
+                {
+                    bool onMarked = dist <= BotTactics.EffectiveReach(steal) * BotTactics.CommitReachFraction && steal.WouldAffect(_controller, mark);
+                    if ((onMarked || !_holdSteal) && _abilities.BotTryActivate(slot))
+                        _log?.Debug(Source, $"{Who} cast Steal (slot {slot}) for the loot mark on {mark.name} ({(onMarked ? "on the marked rival" : "on another rival in reach")}).");
+                }
+            }
+
+            _state      = BotState.Hunt;
+            _moveTarget = sight.Position;
+            if (_state != _prevState)
+                _log?.Debug(Source, $"{Who} → Hunt (loot mark on {mark.name}, {dist:0.0} m).");
+            return true;
+        }
+
+        /// <summary>
+        /// The Spoiler's loop: mark whenever it can, then hunt the mark across the map (a target at home is approached up to its
+        /// wall, RefreshRivalWalls), stun it, and press Kill. Returns true while a mark owns the bot.
+        /// </summary>
+        private bool TryFollowThroughMark(bool loadedToBank)
+        {
+            if (_execute == null || _abilities == null) return false;
+
+            if (_execute.MarkedTarget == NetworkBehaviourId.None)
+            {
+                // A bot loaded to the return threshold banks first: the loot of a kill is worth more than a new mark.
+                if (loadedToBank) return false;
+                for (int slot = 0; slot < _abilities.EquippedSlotCount; slot++)
+                {
+                    var ability = _abilities.GetSlot(slot);
+                    if (ability.Is(AbilityJob.DeathMark) && _abilities.IsReady(slot) && ability.IsUsable(_controller) &&
+                        _abilities.BotTryActivate(slot))
+                        _log?.Debug(Source, $"{Who} marked a rival (slot {slot}).");
+                }
+                return false;   // the mark replicates next tick; this think goes on as usual
+            }
+            if (!Runner.TryFindBehaviour(_execute.MarkedTarget, out ChickenController mark) || mark == null) return false;
+
+            // A mark that hid is hunted to where it was last seen; once the bot has searched that spot the ordinary FSM
+            // takes over until the mark shows itself. A hidden mark is not stunned: "would it land" reads the real position.
+            var markSight = Sight(mark);
+            if (markSight.GivenUp) return false;
+
+            _state      = BotState.Hunt;
+            _moveTarget = markSight.Position;
+
+            // The longest ready stun that would land now, measured on THIS target (its passive may shorten it: Bulwark, Relentless; Slippery no longer does). Never at a shelled
+            // target (it takes the stun but cannot be executed) or a control-immune one (the stun does not land).
+            int stunSlot = AbilityController.InvalidSlot;
+            float stunSeconds = 0f;
+            bool stunnable = !mark.IsStealProof && !mark.IsControlImmune && !markSight.Hidden;
+            for (int slot = 0; stunnable && slot < _abilities.EquippedSlotCount; slot++)
+            {
+                var ability = _abilities.GetSlot(slot);
+                if (!FixedKit.EmitsStun(ability) || !_abilities.IsReady(slot) || !ability.IsUsable(_controller)
+                    || !ability.WouldAffect(_controller, mark)) continue;
+                float raw = AbilityBaseSO.ResolveOutgoingControlSeconds(ability.EmittedControl.Seconds, _controller);   // the caster's Relentless, then the target's passive
+                var passive = mark.Abilities != null ? mark.Abilities.Passive : null;
+                float onTarget = passive != null ? passive.ModifyControlDuration(raw, ControlKind.Stun, mark) : raw;
+                if (onTarget > stunSeconds) { stunSeconds = onTarget; stunSlot = slot; }
+            }
+
+            float armLeft = _execute.ArmTimer.RemainingTime(Runner) ?? 0f;
+            float windowLeft = _execute.WindowTimer.RemainingTime(Runner) ?? 0f;
+            var step = BotTactics.NextMarkStep(true, _execute.CanKillNow, armLeft, windowLeft,
+                stunSlot != AbilityController.InvalidSlot, stunSeconds);
+            if (step == BotMarkStep.Stun && _abilities.BotTryActivate(stunSlot))
+                _log?.Debug(Source, $"{Who} mark {step}: cast slot {stunSlot} ({stunSeconds:0.00} s on {mark.name}, arm in {armLeft:0.00} s).");
+            if (step == BotMarkStep.Kill)
+                for (int slot = 0; slot < _abilities.EquippedSlotCount; slot++)
+                    if (_abilities.GetSlot(slot).Is(AbilityJob.DeathMark) && _abilities.BotTryActivate(slot))
+                    {
+                        _log?.Debug(Source, $"{Who} mark Kill: cast slot {slot}.");
+                        break;
+                    }
+
+            if (_state != _prevState) _log?.Debug(Source, $"{Who} → Hunt (following a Death Mark, {step}).");
+            return true;
+        }
+
+        /// <summary>
         /// Phase 7 chunk D: cast Egg Shell / Turtle Mode (whichever is ready) when a rival that owns a
         /// steal ability is within <see cref="BotTactics.StealGuardRadius"/> and our cargo is worth
         /// protecting. Silent when it cannot fire: no shell equipped or on cooldown is ordinary.
         /// </summary>
         private void TryStealGuard(float cargo)
         {
-            if (_abilities == null || cargo < BotTactics.StealGuardMinCargo) return;
+            if (_abilities == null) return;
 
             var   selfPos = _controller.transform.position;
             var   all     = ChickenController.ActiveControllers;
@@ -577,10 +825,18 @@ namespace CluckWars.Gameplay
                 var c = all[i];
                 if (c == null || c == _controller) continue;
                 if (c.Combat != null && (c.Combat.IsRemoved || c.Combat.IsDead)) continue;
-                float dist = PlanarDistance(selfPos, c.transform.position);
+                var sight = Sight(c);
+                if (sight.GivenUp) continue;
+                float dist = Planar.Distance(selfPos, sight.Position);
                 if (dist >= nearest || dist > BotTactics.StealGuardRadius) continue;
                 if (HasStealAbility(c)) nearest = dist;
             }
+
+            // The Shield under way: its egg starts on its own after the walk, and a second press would END it, so a bot
+            // leaves a running Shield alone (Maestro 2026-11-05 simplification; the old second-press lock is gone).
+            for (int slot = 0; slot < _abilities.EquippedSlotCount; slot++)
+                if (_abilities.GetSlot(slot).Is(AbilityJob.Shield) && _abilities.IsSlotActive(slot)) return;
+            if (cargo < BotTactics.StealGuardMinCargo) return;
 
             if (!BotTactics.ShouldStealGuard(cargo, nearest, _controller.IsStealProof)) return;
 
@@ -658,8 +914,10 @@ namespace CluckWars.Gameplay
                 return;
             }
 
+            RefreshRivalWalls();
+
             var toTarget = _moveTarget - selfPos;
-            toTarget.y = 0f;
+            toTarget = Planar.Flat(toTarget);
 
             if (HasArrived(selfPos, toTarget))
             {
@@ -675,12 +933,29 @@ namespace CluckWars.Gameplay
 
             // Steer along the NavMesh path (walls + solid piles are obstacles);
             // fall back to the direct line when no path resolves.
-            var steer = ResolveSteerPoint(selfPos);
+            var steer = BaseKeepOutRules.SteerAround(selfPos, ResolveSteerPoint(selfPos), _keepOut, _keepOutCount,
+                _controller.HomeCornerIndex, PinwheelLayout.ArenaClampLimit(MapGenerator.ArenaHalfSize));
             var dir   = steer - selfPos;
-            dir.y = 0f;
+            dir = Planar.Flat(dir);
             if (dir.sqrMagnitude < 0.0001f) dir = toTarget;
             dir.Normalize();
             _controller.BotTick(new Vector2(dir.x, dir.z), Runner.DeltaTime);
+        }
+
+        /// <summary>
+        /// The shared NavMesh knows nothing about who owns which base (one bake, and the owner needs its own base walkable),
+        /// so rival walls are handled here. A target inside one (a rival at home, a steal at its doorstep) becomes the nearest
+        /// point just outside: the bot arrives there and stands, instead of grinding the edge with "arrived" never true.
+        /// </summary>
+        private void RefreshRivalWalls()
+        {
+            var config = GameManager.Instance != null ? GameManager.Instance.Config : null;
+            _keepOutCount = config != null ? PlayerBase.GatherKeepOut(_keepOut, config.BaseKeepOutRadius) : 0;
+            for (int i = 0; i < _keepOutCount; i++)
+                _keepOut[i] = _keepOut[i].WithRadius(_keepOut[i].Radius + BaseKeepOutRules.BotClearance);
+
+            if (BaseKeepOutRules.TryCorrect(_moveTarget, _keepOut, _keepOutCount, _controller.HomeCornerIndex, out var outside))
+                _moveTarget = outside;
         }
 
         /// <summary>
@@ -745,10 +1020,238 @@ namespace CluckWars.Gameplay
             {
                 float dx = corners[_navCorner].x - selfPos.x;
                 float dz = corners[_navCorner].z - selfPos.z;
-                if (dx * dx + dz * dz > 0.36f) break;
+                bool walled = BaseKeepOutRules.TryCorrect(corners[_navCorner], _keepOut, _keepOutCount, _controller.HomeCornerIndex, out _);
+                if (!walled && dx * dx + dz * dz > 0.36f) break;   // a corner inside a rival wall can never be reached
                 _navCorner++;
             }
             return corners[Mathf.Min(_navCorner, corners.Length - 1)];
+        }
+
+        // ---- The Warrior kits under test (design 2026-11-25, section 7) ----------
+        //
+        // Mirrors of ScriptedPolicy.HitForFood, WorthAHit, WorthAFight and EnforcerOverlay, called in P0's places (the drift guard
+        // BotWarriorOrderTests pins the order). The decisions are BotHitStealRules and BotEnforcerRules, the functions P0 calls; this class only reads the facts.
+        // A rival is considered only through what the bot sees of it (BotSightRules, ARCH-DATA-15): not given up, not faded, not in a shell.
+        // The bot has no reaction delay, as P0 runs at 0 (MatchReport, "Reaction delay baseline").
+
+        private const float Eps = 1e-4f;                   // as ScriptedPolicy.Eps
+        private const float MinFightSeconds = 0.25f;       // as the literal in ScriptedPolicy.WorthAFight
+
+        private HitStealFacts _hit;
+        private BiteFacts     _bite;
+        private DebtFacts     _debt;
+        private float         _hitReach;
+        private float         _fightReach;
+        private bool          _freeCast;
+
+        /// <summary>The Enforcer's rule is on: the bite or the debt Steal has a number above 0 (with both off it plays its plain kit by the ordinary rules).</summary>
+        private bool EnforcerOn => _debt.IsEnforcer && (_bite.Active || _debt.Steal > 0f);
+
+        private void ReadWarriorFacts()
+        {
+            var passive = _abilities != null ? _abilities.Passive : null;
+            _hit  = passive != null ? passive.HitSteal : HitStealFacts.None;
+            _bite = passive != null ? passive.Bite : BiteFacts.None;
+            _debt = passive != null ? passive.Debt : DebtFacts.None;
+            _hitReach = _fightReach = 0f;   // read from the kit again every think: a loadout can change
+            _freeCast = false;
+        }
+
+        /// <summary>A rival the bot may act on now: alive, seen, not faded and not in a steal-proof shell. <paramref name="sight"/> is what the bot believes of it.</summary>
+        private bool Actionable(ChickenController rival, out RivalSighting sight)
+        {
+            sight = default;
+            if (rival == null || rival == _controller || (rival.Combat != null && rival.Combat.IsRemoved)) return false;
+            sight = Sight(rival);
+            return !sight.GivenUp && !sight.Hidden && !rival.IsStealProof;
+        }
+
+        private int SlotOfJob(AbilityJob job)
+        {
+            for (int slot = 0; slot < _abilities.EquippedSlotCount; slot++)
+                if (_abilities.GetSlot(slot).Is(job)) return slot;
+            return -1;
+        }
+
+        private float Room => _cargo != null ? _cargo.FreeSpace : 0f;
+
+        private static float StealableOf(ChickenController rival) => rival.Cargo != null ? rival.Cargo.Stealable : 0f;
+
+        private float LockLeftOn(ChickenController rival) => _controller.Hits != null ? _controller.Hits.LockLeftOn(rival) : 0f;
+
+        private bool Ready(int slot) => slot >= 0 && _abilities.IsReady(slot) && _abilities.GetSlot(slot).IsUsable(_controller);
+
+        // The ability would land on the rival now, at the commit fraction of its reach (range, the base wall, a Steal's food).
+        private bool CanHit(int slot, ChickenController rival, in RivalSighting sight)
+        {
+            var ab = _abilities.GetSlot(slot);
+            return Planar.Distance(_controller.transform.position, sight.Position) <= BotTactics.EffectiveReach(ab) * BotTactics.CommitReachFraction && ab.WouldAffect(_controller, rival);
+        }
+
+        private bool FreeCast(int slot, string why)
+        {
+            if (slot < 0 || !_abilities.BotTryActivate(slot)) return false;
+            _freeCast = true;
+            _log?.Debug(Source, $"{Who} cast slot {slot} ('{_abilities.GetSlot(slot).name}') {why}.");
+            return true;
+        }
+
+        /// <summary>How long <paramref name="rival"/> stays fresh to a hit (BotEnforcerRules.FreshLeft over its replicated Peck state); 0 when it is not.</summary>
+        private float FreshLeftOf(ChickenController rival)
+        {
+            var peck = rival.Abilities;
+            if (peck == null) return 0f;
+            return BotEnforcerRules.FreshLeft(peck.IsPeckCasting, peck.PeckCastLeft, peck.SecondsSinceFed,
+                BiteRules.LandedWithFood(peck.FedTick, peck.FedStateId, peck.FreshStateId), peck.FreshBitten, _bite.FreshSeconds);
+        }
+
+        // A hit that takes food: cast a ready Stun or Shove when some rival in its reach would give at least 1 (BotHitStealRules). One cast per think.
+        private void HitForFood()
+        {
+            if (!_hit.Active || _freeCast || _abilities == null || _controller.IsStunned) return;
+            var all = ChickenController.ActiveControllers;
+            int stunSlot = -1, shoveSlot = -1;
+            float stunGain = 0f, shoveGain = 0f;
+            for (int slot = 0; slot < _abilities.EquippedSlotCount; slot++)
+            {
+                var ab = _abilities.GetSlot(slot);
+                if (ab == null || (!ab.Is(AbilityJob.Stun) && !ab.Is(AbilityJob.Shove)) || !Ready(slot)) continue;
+                float amount = _hit.AmountFor(ab.Job);
+                if (amount <= 0f) continue;
+                float left = Mathf.Max(0f, Room);
+                float total = 0f;
+                for (int i = 0; i < all.Count; i++)
+                {
+                    var rival = all[i];
+                    if (!Actionable(rival, out var sight) || !CanHit(slot, rival, sight)) continue;
+                    float gain = BotHitStealRules.Gain(amount, StealableOf(rival), left, LockLeftOn(rival) > Eps);
+                    left -= gain;
+                    total += gain;
+                }
+                if (ab.Is(AbilityJob.Stun)) { stunSlot = slot; stunGain = total; } else { shoveSlot = slot; shoveGain = total; }
+            }
+            if (!BotHitStealRules.CastForFood(Mathf.Max(stunGain, shoveGain))) return;
+            float stunCooldown = stunSlot >= 0 ? _abilities.ResolvedCooldownFor(stunSlot) : float.MaxValue;
+            float shoveCooldown = shoveSlot >= 0 ? _abilities.ResolvedCooldownFor(shoveSlot) : float.MaxValue;
+            int pick = BotHitStealRules.PickHitter(stunGain, shoveGain, stunCooldown, shoveCooldown);
+            if (pick == BotHitStealRules.Stun) FreeCast(stunSlot, "for a hit-steal (Stun)");
+            else if (pick == BotHitStealRules.Shove) FreeCast(shoveSlot, "for a hit-steal (Shove)");
+        }
+
+        // Is a rival worth walking to for a hit: it would give at least 1 food and its lock ends before the walk does.
+        private bool WorthAHit(ChickenController rival, float dist)
+        {
+            if (_hitReach <= 0f)
+            {
+                for (int slot = 0; slot < _abilities.EquippedSlotCount; slot++)
+                {
+                    var ab = _abilities.GetSlot(slot);
+                    if (ab == null || (!ab.Is(AbilityJob.Stun) && !ab.Is(AbilityJob.Shove)) || _hit.AmountFor(ab.Job) <= 0f) continue;
+                    float reach = BotTactics.EffectiveReach(ab);
+                    if (!float.IsPositiveInfinity(reach) && reach > _hitReach) _hitReach = reach;
+                }
+            }
+            float gain = BotHitStealRules.Gain(Mathf.Max(_hit.Stun, _hit.Shove), StealableOf(rival), Mathf.Max(0f, Room), false);
+            float walk = Mathf.Max(0f, dist - _hitReach) / Mathf.Max(0.1f, EstimateMoveSpeed());
+            return BotHitStealRules.WorthHunting(gain, LockLeftOn(rival), walk);
+        }
+
+        // A rival worth leaving the pile for: the fight's food per second (a bite when it is still fresh on arrival, then the Steal on the debts the
+        // builder and the bite would have put on it) beats the Peck's (BotEnforcerRules.Fight).
+        private bool WorthAFight(ChickenController rival, float dist)
+        {
+            if (_fightReach <= 0f)
+            {
+                for (int slot = 0; slot < _abilities.EquippedSlotCount; slot++)
+                {
+                    var ab = _abilities.GetSlot(slot);
+                    if (ab == null || (!ab.Is(AbilityJob.Stun) && !ab.Is(AbilityJob.Shove) && !ab.Is(AbilityJob.Steal))) continue;
+                    float reach = BotTactics.EffectiveReach(ab);
+                    if (!float.IsPositiveInfinity(reach) && reach > _fightReach) _fightReach = reach;
+                }
+            }
+            float walk = Mathf.Max(0f, dist - _fightReach) / Mathf.Max(0.1f, EstimateMoveSpeed());
+            const float reaction = 0f;
+            bool fresh = BotEnforcerRules.HitFresh(FreshLeftOf(rival) - walk, reaction);
+            float room = Mathf.Max(0f, Room);
+            float rivalCargo = StealableOf(rival);
+            var peck = rival.Abilities;
+            float bite = 0f;
+            if (fresh)
+            {
+                float rivalPeck = PeckAbilitySO.AmountFor(rival) * _bite.FoodShare;
+                bite = rivalPeck <= 0f ? 0f : (peck != null && peck.IsPeckCasting) ? Mathf.Min(rivalPeck, room) : BiteRules.FromCargo(rivalPeck, room, rivalCargo);
+            }
+            int steal = SlotOfJob(AbilityJob.Steal);
+            float stealGain = 0f;
+            if (steal >= 0)
+            {
+                int count = _controller.Debts != null ? _controller.Debts.CountOn(rival) : 0;
+                if (fresh) count = Mathf.Min(_debt.Cap, count + 2);   // the builder's hit and the fresh stack
+                float left = peck != null && peck.IsPeckCasting ? rivalCargo : Mathf.Max(0f, rivalCargo - bite);
+                stealGain = BotEnforcerRules.StealGain(ResolvedStealAmount(steal), 1f, _debt.Steal, count, room - bite, left);
+            }
+            float seconds = walk + 2f * Mathf.Max(MinFightSeconds, reaction);
+            return BotEnforcerRules.Fight(bite + stealGain, seconds, PeckAbilitySO.AmountFor(_controller), PeckCycleSeconds());
+        }
+
+        // A free cast of the Enforcer, in the order of the design: a builder on a fresh rival in reach (or the Steal when no builder is ready and
+        // the rival carries), else a due cash of the debts on a rival in Steal's reach. One cast per think; it never moves the chicken.
+        private void EnforcerOverlay()
+        {
+            if (!EnforcerOn || _freeCast || _abilities == null || _controller.IsStunned) return;
+            int stun = SlotOfJob(AbilityJob.Stun), shove = SlotOfJob(AbilityJob.Shove), steal = SlotOfJob(AbilityJob.Steal);
+            bool stealReady = Ready(steal);
+            var all = ChickenController.ActiveControllers;
+
+            for (int i = 0; i < all.Count; i++)
+            {
+                var rival = all[i];
+                if (!Actionable(rival, out var sight)) continue;
+                if (!BotEnforcerRules.HitFresh(FreshLeftOf(rival), 0f)) continue;
+                bool stunOk = Ready(stun) && CanHit(stun, rival, sight);
+                bool shoveOk = Ready(shove) && CanHit(shove, rival, sight);
+                int pick = BotEnforcerRules.PickBuilder(stunOk, shoveOk,
+                    stun >= 0 ? _abilities.ResolvedCooldownFor(stun) : float.MaxValue, shove >= 0 ? _abilities.ResolvedCooldownFor(shove) : float.MaxValue);
+                if (pick == BotEnforcerRules.Stun) { FreeCast(stun, "to stack a debt on a fresh rival (Stun)"); return; }
+                if (pick == BotEnforcerRules.Shove) { FreeCast(shove, "to stack a debt on a fresh rival (Shove)"); return; }
+                // No builder in reach: the Steal stacks the fresh debt too, when the rival carries and it is in reach.
+                if (stealReady && CanHit(steal, rival, sight)) { FreeCast(steal, "to stack a debt on a fresh rival (Steal)"); return; }
+            }
+
+            if (!stealReady) return;
+            float nextBuilder = float.MaxValue;
+            if (stun >= 0) nextBuilder = Mathf.Min(nextBuilder, _abilities.CooldownRemaining(stun));
+            if (shove >= 0) nextBuilder = Mathf.Min(nextBuilder, _abilities.CooldownRemaining(shove));
+            var debts = _controller.Debts;
+            if (debts == null) return;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var rival = all[i];
+                if (!Actionable(rival, out var sight)) continue;
+                int count = debts.CountOn(rival);
+                if (count < 1 || !CanHit(steal, rival, sight)) continue;
+                float gain = BotEnforcerRules.StealGain(ResolvedStealAmount(steal), 1f, _debt.Steal, count, Room, StealableOf(rival));
+                if (!BotEnforcerRules.Cash(count, _debt.Cap, debts.DecayLeftOn(rival), nextBuilder, gain)) continue;
+                FreeCast(steal, "to cash the debts on a rival (Steal)");
+                return;
+            }
+        }
+
+        /// <summary>The Steal slot's nominal amount after this chicken's own passive (the factor ScriptedPolicy passes as <c>StealFactor</c>).</summary>
+        private float ResolvedStealAmount(int slot)
+        {
+            float nominal = _abilities.GetSlot(slot).NominalStealAmount;
+            var passive = _abilities.Passive;
+            return passive != null ? passive.ModifyStealAmount(nominal, _controller) : nominal;
+        }
+
+        /// <summary>One full Peck cycle: the longer of its cooldown and its cast (what ScriptedPolicy reads off the kit's farm numbers).</summary>
+        private float PeckCycleSeconds()
+        {
+            int slot = _abilities.FindPeckSlot();
+            if (slot == AbilityController.InvalidSlot) return 0f;
+            return Mathf.Max(_abilities.ResolvedCooldownFor(slot), PeckCastRules.CastSeconds(_controller.Stats, _abilities.GetSlot(slot).Duration));
         }
 
         // ---- Perception (runs inside the throttled Think) -------------------
@@ -771,6 +1274,7 @@ namespace CluckWars.Gameplay
             var selfPos = _controller.transform.position;
             var all     = ChickenController.ActiveControllers;
 
+            _holdSteal        = false;
             _nearestRival     = null;
             _nearestRivalDist = float.MaxValue;
             _preyTarget       = null;
@@ -782,7 +1286,8 @@ namespace CluckWars.Gameplay
 
             // The radius prey is scored against: the hunt band for a chaser, else the engage
             // band. Guarding-only strategies score nobody as prey and rely on the overlay.
-            float preyRadius = Mathf.Max(_profile.HuntRadius, _profile.EngageRadius);
+            // A Brawler with no Steal and no hit that pays has nothing to cast at a rival: it forages (BotEngageRules, BL-224).
+            float preyRadius = MayEngage() ? Mathf.Max(_profile.HuntRadius, _profile.EngageRadius) : 0f;
 
             for (int i = 0; i < all.Count; i++)
             {
@@ -790,7 +1295,12 @@ namespace CluckWars.Gameplay
                 if (c == null || c == _controller) continue;
                 if (c.Combat != null && c.Combat.IsRemoved) continue;
 
-                float dist = PlanarDistance(selfPos, c.transform.position);
+                // One look per rival per think: a hidden rival is where the bot last saw it, or dropped altogether once
+                // the bot has searched there (BotSightRules).
+                var sight = ObserveRival(c, selfPos);
+                if (sight.GivenUp) continue;
+
+                float dist = Planar.Distance(selfPos, sight.Position);
 
                 if (dist < _nearestRivalDist)
                 {
@@ -800,8 +1310,11 @@ namespace CluckWars.Gameplay
 
                 if (preyRadius <= 0f) continue;
 
+                if (_hit.Active && !WorthAHit(c, dist)) continue;    // the Bully hunts only a rival that would give food by the time he is there
+                if (EnforcerOn && !WorthAFight(c, dist)) continue;   // the Enforcer leaves the pile only for a fight that beats the Peck
+
                 var   rivalCargo = c.Cargo;
-                float frac       = rivalCargo != null ? rivalCargo.Fraction : 0f;
+                float frac       = rivalCargo != null ? rivalCargo.StealableFraction : 0f;
                 float banked     = BankedShareFor(c, winTarget);
 
                 float priority = BotTactics.TargetPriority(dist, frac, banked, preyRadius, _profile.LeaderFocus);
@@ -819,6 +1332,20 @@ namespace CluckWars.Gameplay
             _phase   = gm != null ? BotTactics.ResolvePhase(gm.TimeRemaining, gm.MatchDurationSeconds)
                                   : MatchPhase.Mid;
             _leading = IsLeading();
+        }
+
+        /// <summary>This bot's belief about <paramref name="rival"/>, as of the last <see cref="Perceive"/> (looks once if it has not seen it yet).</summary>
+        private RivalSighting Sight(ChickenController rival) =>
+            _sightings.TryGetValue(rival, out var s) ? s : ObserveRival(rival, _controller.transform.position);
+
+        /// <summary>The one place a rival's real position is read: feeds <see cref="BotSightRules.Observe"/> and stores the belief.</summary>
+        private RivalSighting ObserveRival(ChickenController rival, Vector3 selfPos)
+        {
+            RivalSighting? previous = _sightings.TryGetValue(rival, out var p) ? p : (RivalSighting?)null;
+            var s = BotSightRules.Observe(previous, rival.transform.position /* SIGHT-SOURCE */, rival.VisualOpacity,
+                selfPos, (float)Runner.SimulationTime, _arrivalRadius);
+            _sightings[rival] = s;
+            return s;
         }
 
         /// <summary>
@@ -883,7 +1410,7 @@ namespace CluckWars.Gameplay
                 if (!p.HasCollectableFood) continue;
 
                 float toPile = p.DistanceToSurface(selfPos);
-                float toHome = PlanarDistance(p.transform.position, homePos);
+                float toHome = Planar.Distance(p.transform.position, homePos);
                 float cost   = BotTactics.PileCost(toPile, toHome, p.Available, _profile.RoundTripBias);
 
                 if (cost < bestCost)
@@ -968,13 +1495,6 @@ namespace CluckWars.Gameplay
             var config = gm != null ? gm.Config : null;
             float rate = config != null ? Mathf.Max(0.5f, config.DepositRatePerSecond) : 9f;
             return cargo / rate;
-        }
-
-        private static float PlanarDistance(Vector3 a, Vector3 b)
-        {
-            float dx = a.x - b.x;
-            float dz = a.z - b.z;
-            return Mathf.Sqrt(dx * dx + dz * dz);
         }
     }
 }

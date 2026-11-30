@@ -110,7 +110,7 @@ namespace CluckWars.Visuals
             // instances of the same unlit transparent material and permanently cost four
             // unbatchable SetPass calls on the local chicken. Same one-material-many-lines
             // shape AbilityRangeIndicator.Awake already uses.
-            var mat = TelegraphShapes.BuildLineMaterial();
+            var mat = TelegraphShapes.SharedSolidLineMaterial(null);   // shared across every chicken (D12b): colour is per-vertex, never mutated
 
             for (int slot = 0; slot < AbilityController.SlotCount; slot++)
             {
@@ -183,7 +183,8 @@ namespace CluckWars.Visuals
             var obj = _abilities.Object;
             if (obj == null || !obj.IsValid) return false;
 
-            return _controller.HasInputAuthority;
+            // The shared rule, not HasInputAuthority alone: a decoy shares its caster's input authority (A10).
+            return ChickenController.Local == _controller;
         }
 
         private void ClearHot()
@@ -267,6 +268,13 @@ namespace CluckWars.Visuals
             }
 
             var ability = _abilities.GetSlot(slot);
+            // A live Death Mark of the local Assassin: only the stun's guide stays (the one decision that matters on the hunt);
+            // every other guide comes back the frame the mark ends.
+            if (!ShowsGuideDuringMark(ability, MarkFeedback.Current.AssassinMarkActive))
+            {
+                HideLine(slot);
+                return;
+            }
             if (!TryResolveAmbientShape(ability, out var shape, out float radius,
                                         out float forwardOffset, out float coneAngle))
             {
@@ -274,7 +282,7 @@ namespace CluckWars.Visuals
                 return;
             }
 
-            Color c = ability.AccentColor;
+            Color c = ability.AccentColor();
             c.a = AlphaFor(slot, aimGestureLive: aimedSlot >= 0);
             lr.startColor = lr.endColor = c;
 
@@ -305,6 +313,11 @@ namespace CluckWars.Visuals
             ink.SetPositions(pts);
             if (!ink.enabled) ink.enabled = true;
         }
+
+        /// <summary>Whether <paramref name="ability"/>'s always-on guide draws while the local Assassin's mark is live: only a
+        /// stun's (<see cref="FixedKit.EmitsStun"/>; it was Ambush's before the 2026-11-05 roster).</summary>
+        public static bool ShowsGuideDuringMark(AbilityBaseSO ability, bool assassinMarkActive) =>
+            !assassinMarkActive || FixedKit.EmitsStun(ability);
 
         private void HideLine(int slot)
         {

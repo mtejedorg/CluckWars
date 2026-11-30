@@ -46,6 +46,10 @@ namespace CluckWars.Tests
                       .OfType<AbilityBaseSO>()
                       .ToList();
 
+        /// <summary>The assets on disk minus the retired ones (out of the registry on purpose: Egg Shell, and the 17 abilities
+        /// the 2026-11-05 "one ability per job" roster replaced). What the shipped bound must cover.</summary>
+        private static List<AbilityBaseSO> LiveAbilityAssets() => AllAbilityAssets().Where(a => !a.Retired).ToList();
+
         // ---- The magnitude bound -------------------------------------------------
 
         [Test]
@@ -54,7 +58,7 @@ namespace CluckWars.Tests
             // Recomputed from the assets on disk rather than from the registry, so an ability
             // that exists but is missing from the registry shows up here as a bound that is
             // too small — which is what would silently reject its steals in a real match.
-            var assets = AllAbilityAssets();
+            var assets = LiveAbilityAssets();
             Assert.IsNotEmpty(assets, $"No ability assets found under {TestAssets.AbilitiesDir}.");
 
             float biggestAmount     = assets.Max(a => a.NominalStealAmount);
@@ -80,7 +84,7 @@ namespace CluckWars.Tests
             // of its steals gets refused at the victim's authority.
             var registered = new HashSet<AbilityBaseSO>(Registry().All ?? System.Array.Empty<AbilityBaseSO>());
 
-            foreach (var ability in AllAbilityAssets().Where(a => a.NominalStealAmount > 0f))
+            foreach (var ability in LiveAbilityAssets().Where(a => a.NominalStealAmount > 0f))
             {
                 Assert.IsTrue(registered.Contains(ability),
                     $"{ability.name} steals {ability.NominalStealAmount} cargo but is not in " +
@@ -130,10 +134,113 @@ namespace CluckWars.Tests
             Assert.AreEqual(0f, StealRules.MaxSingleSteal(new AbilityBaseSO[] { null }), 0.0001f);
         }
 
+        // ---- The hit-steal and the debt bonus (design 2026-11-25, 16.2) ----
+
+        private readonly List<Object> _made = new List<Object>();
+
+        [TearDown]
+        public void DestroyMade()
+        {
+            foreach (var o in _made) if (o != null) Object.DestroyImmediate(o);
+            _made.Clear();
+        }
+
+        private BullyPassiveSO MakeBully(float stun, float shove, float slow = 0f)
+        {
+            var p = ScriptableObject.CreateInstance<BullyPassiveSO>();
+            p.HitStealStun = stun; p.HitStealShove = shove; p.HitStealSlow = slow;
+            _made.Add(p);
+            return p;
+        }
+
+        private EnforcerPassiveSO MakeEnforcer(float perDebt, int cap)
+        {
+            var p = ScriptableObject.CreateInstance<EnforcerPassiveSO>();
+            p.DebtSteal = perDebt; p.DebtCap = cap;
+            _made.Add(p);
+            return p;
+        }
+
+        // The pool without any passive: the shipped passives carry their own (today off) facts, which these tests set themselves.
+        private static List<AbilityBaseSO> PlainAbilities() => Registry().All.Where(a => !(a is PassiveAbilitySO)).ToList();
+
+        [Test]
+        public void MaxSingleSteal_CoversTheHitStealAndTheFullDebtBonus()
+        {
+            var plain = PlainAbilities();
+            float old = StealRules.MaxSingleSteal(plain);
+
+            // A debt bonus on top of the biggest steal: a capped count of the passive's per-debt food.
+            var withDebts = new List<AbilityBaseSO>(plain) { MakeEnforcer(2f, 3) };
+            Assert.AreEqual(old + 6f, StealRules.MaxSingleSteal(withDebts), 1e-4f, "the full bonus (perDebt x cap) rides on the largest steal");
+
+            // A hit-steal amount larger than any steal the pool can make is covered too (the Stun and Shove declare no steal themselves).
+            var withHit = new List<AbilityBaseSO>(plain) { MakeBully(old + 5f, 1f) };
+            Assert.AreEqual(old + 5f, StealRules.MaxSingleSteal(withHit), 1e-4f, "the biggest hit-steal amount");
+            Assert.IsTrue(StealRules.IsPlausibleAmount(old + 5f, StealRules.MaxSingleSteal(withHit)), "an honest hit-steal drain is not refused");
+
+            // A small hit-steal never lowers the bound.
+            var small = new List<AbilityBaseSO>(plain) { MakeBully(2f, 2f, 2f) };
+            Assert.AreEqual(old, StealRules.MaxSingleSteal(small), 1e-4f);
+        }
+
+        [Test]
+        public void MaxSingleSteal_CoversTheFullyInflatedSteal()
+        {
+            // The Enforcer's Steal on a rival holding a capped count: the ability's nominal amount plus perDebt x cap (design 4.3); the victim's receiver must accept it.
+            var plain = PlainAbilities();
+            var steal = plain.First(a => a.Job == AbilityJob.Steal);
+            var pool = new List<AbilityBaseSO>(plain) { MakeEnforcer(2f, 3) };
+            float inflated = steal.NominalStealAmount + 2f * 3f;
+            Assert.IsTrue(StealRules.IsPlausibleAmount(inflated, StealRules.MaxSingleSteal(pool)), $"a Steal inflated to {inflated} must not be refused as a forgery");
+            Assert.IsFalse(StealRules.IsPlausibleAmount(StealRules.MaxSingleSteal(pool) + 0.5f, StealRules.MaxSingleSteal(pool)), "and the bound is still a bound");
+        }
+
+        [Test]
+        public void MaxSingleSteal_WithNoHitStealOrDebt_IsTheOldBound()
+        {
+            var plain = PlainAbilities();
+            var pool = new List<AbilityBaseSO>(plain) { MakeBully(0f, 0f), MakeEnforcer(0f, 3) };
+            float oldBound = plain.Max(a => a.NominalStealAmount) * Mathf.Max(1f, plain.OfType<PassiveAbilitySO>().Select(p => p.MaxStealMultiplier).DefaultIfEmpty(1f).Max());
+            Assert.AreEqual(oldBound, StealRules.MaxSingleSteal(pool), 1e-4f, "passives that are off add nothing");
+        }
+
+        [Test]
+        public void MaxReach_CoversEveryHitterOfAHitStealPassive()
+        {
+            var plain = PlainAbilities();
+            var pool = new List<AbilityBaseSO>(plain) { MakeBully(2f, 2f) };
+            float bound = StealRules.MaxReach(pool);
+
+            var hitters = plain.Where(a => a.Job == AbilityJob.Stun || a.Job == AbilityJob.Shove).ToList();
+            Assert.IsNotEmpty(hitters, "the pool holds Stun and Shove abilities (the check is not vacuous).");
+            foreach (var h in hitters)
+            {
+                Assert.GreaterOrEqual(bound, StealRules.HitReach(h), $"{h.name} hits at {StealRules.HitReach(h):0.00} m but the bound is {bound:0.00} m.");
+                Assert.IsTrue(StealRules.IsWithinStealRange(Vector3.zero, new Vector3(StealRules.HitReach(h), 0f, 0f), bound, 0f), $"an honest hit-steal by {h.name} at the edge of its reach");
+            }
+            Assert.AreEqual(Mathf.Max(StealRules.MaxReach(plain), hitters.Max(h => StealRules.HitReach(h))), bound, 1e-4f,
+                "the bound is today's value or the longest hitter, whichever is larger");
+        }
+
+        [Test]
+        public void MaxReach_IgnoresHittersWhenHitStealIsOff()
+        {
+            var plain = PlainAbilities();
+            var off = new List<AbilityBaseSO>(plain) { MakeBully(0f, 0f) };
+            Assert.AreEqual(StealRules.MaxReach(plain), StealRules.MaxReach(off), 1e-4f, "no hit-steal passive, no hitter reach");
+
+            // Only the jobs a passive prices count: a Stun-only hit-steal does not lengthen the bound by a Shove's reach.
+            var stunOnly = new List<AbilityBaseSO>(plain) { MakeBully(2f, 0f) };
+            var stuns = plain.Where(a => a.Job == AbilityJob.Stun).ToList();
+            float expected = Mathf.Max(StealRules.MaxReach(plain), stuns.Max(s => StealRules.HitReach(s)));
+            Assert.AreEqual(expected, StealRules.MaxReach(stunOnly), 1e-4f);
+        }
+
         // ---- The reach bound -----------------------------------------------------
 
         [Test]
-        public void MaxReach_CoversDiveBombsPositionAfterItsOwnJump()
+        public void MaxReach_OfAPoolWithDiveBomb_CoversItsPositionAfterItsOwnJump()
         {
             // THE trap in this hardening pass. Dive Bomb has a Capsule aim shape, so
             // AbilityController.TryActivate resolves its lane from the take-off pose and defers
@@ -152,11 +259,21 @@ namespace CluckWars.Tests
             float worstCase = diveBomb.ForwardOffset + diveBomb.SweepRadius
                             + nominalJump + JumpResolver.GetMaxExtension(nominalJump);
 
-            Assert.GreaterOrEqual(ShippedMaxReach(), worstCase,
-                $"Dive Bomb can be {worstCase:0.00} m from its victim when the drain lands " +
-                $"(lane {diveBomb.ForwardOffset} + {diveBomb.SweepRadius}, then a jump of up to " +
-                $"{nominalJump + JumpResolver.GetMaxExtension(nominalJump):0.00} m), but the bound only " +
-                $"admits {ShippedMaxReach():0.00} m. Real Dive Bomb steals would be silently refused.");
+            // Dive Bomb is retired (2026-11-05), so this pins the mechanism on a pool that holds it: the day it is registered
+            // again, the receiver's bound must already pay its jump. Shaped only: under RangeOnly the lane is a circle resolved
+            // after the jump, so there is no take-off pose to pay for.
+            var saved = AbilityTargeting.Mode;
+            AbilityTargeting.Mode = TargetingMode.Shaped;
+            try
+            {
+                float bound = StealRules.MaxReach(new AbilityBaseSO[] { diveBomb });
+                Assert.GreaterOrEqual(bound, worstCase,
+                    $"Dive Bomb can be {worstCase:0.00} m from its victim when the drain lands " +
+                    $"(lane {diveBomb.ForwardOffset} + {diveBomb.SweepRadius}, then a jump of up to " +
+                    $"{nominalJump + JumpResolver.GetMaxExtension(nominalJump):0.00} m), but the bound only " +
+                    $"admits {bound:0.00} m. Real Dive Bomb steals would be silently refused.");
+            }
+            finally { AbilityTargeting.Mode = saved; }
         }
 
         [Test]
@@ -164,7 +281,7 @@ namespace CluckWars.Tests
         {
             // The three honestly proximity-gated stealers. They resolve targets at the caster's
             // live position, so their authored AimRadius is the whole story.
-            var assets = AllAbilityAssets();
+            var assets = LiveAbilityAssets();
             float bound = ShippedMaxReach();
 
             foreach (var ability in assets.Where(a => a.NominalStealAmount > 0f && !a.CastPoseIsUnreconstructable))
@@ -338,9 +455,11 @@ namespace CluckWars.Tests
             // scan above cannot see. Pinning the set here means a SECOND such caller — which
             // would have no NominalStealAmount backing it and no bound to fit inside — cannot be
             // added without this going red.
+            // ChickenHitSteal.cs joined the set with the Bully's hit-steal (BL-226): its amounts are the passive's own, which StealRules.MaxSingleSteal covers
+            // through the hit-steal term (MaxSingleSteal_CoversTheHitStealAndTheFullDebtBonus pins it), so it has a bound to fit inside.
             var callers = NonAbilityFilesCallingTheDrainRpc();
             CollectionAssert.AreEquivalent(
-                new[] { "ChickenController.cs" }, callers,
+                new[] { "ChickenController.cs", "ChickenHitSteal.cs" }, callers,
                 "The set of non-ability RPC_DrainStolen callers changed: " + string.Join(", ", callers) +
                 ". Every caller's amount must be covered by StealRules.MaxSingleSteal, which is " +
                 "derived from AbilityBaseSO.NominalStealAmount — so a caller with no ability asset " +
@@ -409,7 +528,8 @@ namespace CluckWars.Tests
                 {
                     string trimmed = line.TrimStart();
                     if (trimmed.StartsWith("//")) return false;
-                    return trimmed.Contains("CreditStealAndDrain(");
+                    // A20: a steal is a call of the one entry point (the ability wrapper or ChickenCargo.StealFrom).
+                    return System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"(?<!Can)StealFrom\(");
                 });
                 if (calls) yield return path;
             }

@@ -31,3 +31,4 @@ MonoBehaviour:
     m_Bits: 256
   _unlockKey: ability.quick_drop
   DepositRateMultiplier: 4
+  Retired: 1

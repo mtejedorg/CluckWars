@@ -13,9 +13,7 @@ MonoBehaviour:
   m_Name: GettingRobbed
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.RampStepSO
   DisplayName: Getting Robbed
-  ObjectiveDescription: Land Headbutt twice in one round, or bank 20 total.
-  AbilityKeysGranted:
-  - ability.egg_shell
-  - ability.headbutt
+  ObjectiveDescription: Bank 20 in total.
+  AbilityKeysGranted: []
   RoleKeysGranted: []
   GrantRolesSequentially: 0

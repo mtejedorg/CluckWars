@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using CluckWars.Abilities;
 using CluckWars.Gameplay;
@@ -14,7 +15,7 @@ using UnityEngine.InputSystem.LowLevel;
 namespace CluckWars.Tests
 {
     /// <summary>
-    /// Phase 6 chunk 5: the aim byte (A7), right-stick shaping, touch / pad magnetism, the gamepad binding table and
+    /// Phase 6 chunk 5: the aim byte decode (A7), touch / pad magnetism, the gamepad binding table and
     /// "Quick Moves" (A8). Pure layer plus source guards for the wiring that needs a runner.
     /// </summary>
     public sealed class Phase6Chunk5Tests
@@ -34,141 +35,31 @@ namespace CluckWars.Tests
 
         private static readonly bool[] All = { true, true, true, true };
 
-        // ---- Aim quantiser ---------------------------------------------------------------------
+        // ---- No device aims (item 5, 2026-11-20) -----------------------------------------------------
 
         [Test]
-        public void Aim_ZeroIsReserved_NoDirectionEverEncodesToIt()
+        public void NoDeviceAims_PcAndPadActLikeTouch_TheWireAimByteIsAlwaysZero()
         {
-            Assert.AreEqual(0, AimQuantizer.Encode(Vector2.zero), "No aim encodes as 0.");
-            Assert.AreEqual(Vector2.zero, AimQuantizer.Decode(0));
+            Assert.IsNull(typeof(IInputProvider).GetMethod("GetAim"), "IInputProvider has no aim member.");
+            Assert.IsNull(typeof(CompositeInputProvider).GetMethod("GetAim"));
+            Assert.IsNull(typeof(KeyboardInputProvider).GetMethod("GetAim"));
+            Assert.IsNull(typeof(GamepadInputProvider).GetMethod("GetAim"));
 
-            for (int deg = 0; deg < 3600; deg++)
-            {
-                float rad = deg * 0.1f * Mathf.Deg2Rad;
-                byte b = AimQuantizer.Encode(new Vector2(Mathf.Sin(rad), Mathf.Cos(rad)));
-                Assert.GreaterOrEqual(b, 1, $"{deg * 0.1f} degrees encoded as the reserved 0.");
-            }
+            string net = Read("Assets/_Game/Scripts/App/FusionNetworkService.cs");
+            StringAssert.DoesNotContain("Aim =", net, "FusionNetworkService leaves the aim byte at 0, as a touch client always did.");
+            StringAssert.DoesNotContain("AimQuantizer", net);
+            StringAssert.DoesNotContain("GetAim", net);
+
+            string pad = Read("Assets/_Game/Scripts/Input/GamepadInputProvider.cs");
+            StringAssert.DoesNotContain("rightStick", pad, "The right stick does nothing.");
+            StringAssert.DoesNotContain("GetAim", pad);
         }
 
         [Test]
-        public void Aim_RoundTrip_ErrorIsAtMostHalfAStep()
-        {
-            float worst = 0f;
-            for (int deg = 0; deg < 7200; deg++)
-            {
-                float rad = deg * 0.05f * Mathf.Deg2Rad;
-                var dir = new Vector2(Mathf.Sin(rad), Mathf.Cos(rad));
-                float err = Vector2.Angle(dir, AimQuantizer.Decode(AimQuantizer.Encode(dir)));
-                worst = Mathf.Max(worst, err);
-            }
-            Assert.LessOrEqual(worst, AimQuantizer.StepDegrees * 0.5f + 0.01f,
-                $"Worst round-trip error {worst:0.000} deg exceeds half a step ({AimQuantizer.StepDegrees * 0.5f:0.000}).");
-        }
-
-        [Test]
-        public void Aim_CardinalDirections_AreExactAndSnapIsIdempotent()
-        {
-            // 0 deg is +Z (north), 90 deg is +X: the same convention the movement vector uses (x, z).
-            Assert.AreEqual(1, AimQuantizer.Encode(new Vector2(0f, 1f)));
-            Vector2 north = AimQuantizer.Decode(1);
-            Assert.AreEqual(0f, north.x, 1e-5f);
-            Assert.AreEqual(1f, north.y, 1e-5f);
-
-            var d = new Vector2(0.3f, -0.8f).normalized;
-            var once = AimQuantizer.Snap(d);
-            var twice = AimQuantizer.Snap(once);
-            Assert.AreEqual(AimQuantizer.Encode(once), AimQuantizer.Encode(twice));
-            Assert.AreEqual(1f, once.magnitude, 1e-4f);
-        }
-
-        [Test]
-        public void Aim_EveryByteDecodesToADistinctUnitVector()
-        {
-            var seen = new HashSet<byte>();
-            for (int b = 1; b <= 255; b++)
-            {
-                var v = AimQuantizer.Decode((byte)b);
-                Assert.AreEqual(1f, v.magnitude, 1e-4f);
-                Assert.AreEqual((byte)b, AimQuantizer.Encode(v), $"Byte {b} must be its own fixed point.");
-                Assert.IsTrue(seen.Add(AimQuantizer.Encode(v)));
-            }
-            Assert.AreEqual(255, seen.Count);
-        }
-
-        // ---- Right stick -----------------------------------------------------------------------
-
-        [Test]
-        public void RightStick_InsideDeadZone_IsNoAim()
-        {
-            var f = new StickAimFilter();
-            Assert.AreEqual(Vector2.zero, f.Update(new Vector2(0.24f, 0f), 1f));
-            Assert.AreEqual(Vector2.zero, f.Update(new Vector2(0f, -0.25f), 2f), "The dead zone edge itself is still dead.");
-        }
-
-        [Test]
-        public void RightStick_OuterZone_RescalesToFullAtNinetyFivePercent()
-        {
-            var f = new StickAimFilter();
-            Assert.AreEqual(1f, f.Update(new Vector2(0.95f, 0f), 1f).magnitude, 1e-4f, "0.95 reads as full deflection.");
-            Assert.AreEqual(1f, f.Update(new Vector2(1f, 0f), 1.1f).magnitude, 1e-4f, "Past 0.95 is clamped.");
-            // Halfway up the ramp: (0.6 - 0.25) / (0.95 - 0.25) = 0.5.
-            Assert.AreEqual(0.5f, f.Update(new Vector2(0f, 0.6f), 1.2f).magnitude, 1e-4f);
-            // Direction is preserved.
-            var v = f.Update(new Vector2(-0.5f, 0f), 1.3f);
-            Assert.Less(v.x, 0f);
-            Assert.AreEqual(0f, v.y, 1e-5f);
-        }
-
-        [Test]
-        public void RightStick_HoldsLastAimFor150ms_ThenDrops()
-        {
-            var f = new StickAimFilter();
-            var live = f.Update(new Vector2(0f, 1f), 10f);
-            Assert.AreNotEqual(Vector2.zero, live);
-
-            Assert.AreEqual(live, f.Update(Vector2.zero, 10.10f), "100 ms after release the aim is still held.");
-            Assert.AreEqual(live, f.Update(Vector2.zero, 10.15f), "Exactly 150 ms is still inside the hold.");
-            Assert.AreEqual(Vector2.zero, f.Update(Vector2.zero, 10.16f), "After 150 ms it drops to no aim.");
-            Assert.AreEqual(Vector2.zero, f.Update(Vector2.zero, 10.10f + 5f), "And stays dropped.");
-        }
-
-        [Test]
-        public void RightStick_HoldRestartsWhenTheStickMovesAgain_AndIsIdempotentPerTime()
-        {
-            var f = new StickAimFilter();
-            f.Update(new Vector2(1f, 0f), 1f);
-            var held = f.Update(Vector2.zero, 1.05f);
-            Assert.AreEqual(held, f.Update(Vector2.zero, 1.05f), "Reading twice at the same time changes nothing.");
-
-            f.Update(new Vector2(0f, 1f), 1.10f);
-            Assert.AreNotEqual(Vector2.zero, f.Update(Vector2.zero, 1.20f), "A fresh deflection restarts the 150 ms.");
-            Assert.AreEqual(Vector2.zero, f.Update(Vector2.zero, 1.30f));
-        }
-
-        // ---- Mouse and stick resolution -------------------------------------------------------------
-
-        [Test]
-        public void Mouse_UnderHalfAMetreFromTheBird_IsFacing()
-        {
-            var bird = new Vector3(3f, 0f, 4f);
-            Assert.AreEqual(Vector2.zero, AimRules.Resolve(AimInput.FromGroundPoint(bird + new Vector3(0.49f, 0f, 0f)), bird, 0f));
-            var far = AimRules.Resolve(AimInput.FromGroundPoint(bird + new Vector3(0f, 0f, 2f)), bird, 0f);
-            Assert.AreEqual(0f, far.x, 1e-5f);
-            Assert.AreEqual(1f, far.y, 1e-5f);
-        }
-
-        [Test]
-        public void Aim_None_ResolvesToFacing()
-        {
-            Assert.AreEqual(Vector2.zero, AimRules.Resolve(AimInput.None, Vector3.zero, 45f));
-            Assert.AreEqual(Vector2.zero, AimRules.Resolve(AimInput.FromStick(Vector2.zero), Vector3.zero, 45f));
-        }
-
-        [Test]
-        public void Stick_AimUsesTheSameCameraRotationAsMovement()
+        public void Stick_ToWorld_UsesTheSameCameraRotationAsMovement()
         {
             // Camera yaw 0: stick up is world +Z.
-            var up = AimRules.Resolve(AimInput.FromStick(new Vector2(0f, 1f)), Vector3.zero, 0f);
+            var up = AimRules.StickToWorld(new Vector2(0f, 1f), 0f);
             Assert.AreEqual(0f, up.x, 1e-5f);
             Assert.AreEqual(1f, up.y, 1e-5f);
 
@@ -183,18 +74,6 @@ namespace CluckWars.Tests
                 Assert.AreEqual(legacy.x, AimRules.StickToWorld(stick, yawDeg).x, 1e-6f);
                 Assert.AreEqual(legacy.y, AimRules.StickToWorld(stick, yawDeg).y, 1e-6f);
             }
-        }
-
-        [Test]
-        public void Ray_HitsTheGroundPlane_AtTheBirdsHeight()
-        {
-            var ray = new Ray(new Vector3(0f, 10f, 0f), new Vector3(0f, -1f, 1f).normalized);
-            Assert.IsTrue(AimRules.TryRayToGround(ray, 2f, out var hit));
-            Assert.AreEqual(2f, hit.y, 1e-4f);
-            Assert.AreEqual(8f, hit.z, 1e-3f);
-
-            Assert.IsFalse(AimRules.TryRayToGround(new Ray(Vector3.zero, Vector3.right), 0f, out _), "A level ray never hits.");
-            Assert.IsFalse(AimRules.TryRayToGround(new Ray(Vector3.zero, Vector3.up), -5f, out _), "A plane behind the ray is a miss.");
         }
 
         // ---- Magnetism and angle picks ----------------------------------------------------------------
@@ -281,6 +160,15 @@ namespace CluckWars.Tests
         [Test]
         public void DirectionalShapes_UseAndRotateToAim_SingleTargetOnlyPicks()
         {
+            // The authored shapes, so Shaped (2026-11-05: RangeOnly turns these into caster circles; SimplifiedAbilitiesTests).
+            var savedMode = AbilityTargeting.Mode;
+            AbilityTargeting.Mode = TargetingMode.Shaped;
+            try { DirectionalShapesUnderShaped(); }
+            finally { AbilityTargeting.Mode = savedMode; }
+        }
+
+        private void DirectionalShapesUnderShaped()
+        {
             foreach (AbilityBaseSO cone in new AbilityBaseSO[] { Make<WingSlamAbilitySO>(), Make<HeadbuttAbilitySO>(), Make<SnatchAbilitySO>() })
             {
                 Assert.AreEqual(AbilityAimShape.Cone, cone.AimShape);
@@ -292,7 +180,7 @@ namespace CluckWars.Tests
                 Assert.AreEqual(AbilityAimShape.ForwardCircle, circle.AimShape);
                 Assert.IsTrue(circle.RotatesToAim);
             }
-            foreach (AbilityBaseSO single in new AbilityBaseSO[] { Make<MarkKillAbilitySO>(), Make<SneakyStealAbilitySO>() })
+            foreach (AbilityBaseSO single in new AbilityBaseSO[] { Make<SneakyStealAbilitySO>() })
             {
                 Assert.AreEqual(AbilityAimShape.SingleTarget, single.AimShape);
                 Assert.IsTrue(single.UsesAim, "Single-target picks by angle to the aim.");
@@ -387,29 +275,39 @@ namespace CluckWars.Tests
         // ---- Gamepad table ----------------------------------------------------------------------------
 
         [Test]
-        public void Gamepad_AbilityTable_IsTotal_RB_RT_LB_LT()
+        public void Gamepad_AbilityTable_IsTotal_ShoulderAndFaceButtonPerSlot()
         {
+            Assert.AreEqual(AbilityController.SlotCount, GamepadInputProvider.AbilityButtons.Length, "One row per slot.");
+            // Face buttons: A, Y, B, X = slots 1-4 (the diamond mirrors the slot roles).
+            CollectionAssert.AreEqual(
+                new[] { GamepadButton.South, GamepadButton.North, GamepadButton.East, GamepadButton.West },
+                GamepadInputProvider.AbilityButtons.Select(r => r[0]).ToArray());
+            // Shoulders and triggers: RB, RT, LB, LT = slots 1-4.
             CollectionAssert.AreEqual(
                 new[] { GamepadButton.RightShoulder, GamepadButton.RightTrigger, GamepadButton.LeftShoulder, GamepadButton.LeftTrigger },
-                GamepadInputProvider.AbilityButtons);
-            Assert.AreEqual(AbilityController.SlotCount, GamepadInputProvider.AbilityButtons.Length, "One button per slot.");
+                GamepadInputProvider.AbilityButtons.Select(r => r[1]).ToArray());
+            foreach (var row in GamepadInputProvider.AbilityButtons) Assert.AreEqual(2, row.Length);
         }
 
         [Test]
         public void Gamepad_NoButtonDrivesTwoThings()
         {
             var seen = new HashSet<GamepadButton>();
-            foreach (var b in GamepadInputProvider.AbilityButtons)
-                Assert.IsTrue(seen.Add(b), $"{b} is bound to two ability slots.");
+            foreach (var row in GamepadInputProvider.AbilityButtons)
+                foreach (var b in row)
+                    Assert.IsTrue(seen.Add(b), $"{b} is bound to two ability slots.");
 
-            Assert.IsFalse(seen.Contains(GamepadInputProvider.CancelButton), "B must not also fire an ability.");
+            Assert.IsFalse(seen.Contains(GamepadInputProvider.CancelButton), "L3 must not also fire an ability.");
             Assert.IsFalse(seen.Contains(GamepadInputProvider.BackButton), "Start must not also fire an ability.");
-            Assert.AreNotEqual(GamepadInputProvider.CancelButton, GamepadInputProvider.BackButton);
-            Assert.AreEqual(GamepadButton.East, GamepadInputProvider.CancelButton, "B is East.");
+            Assert.AreEqual(GamepadButton.LeftStick, GamepadInputProvider.CancelButton, "The hold cancel is L3.");
             Assert.AreEqual(GamepadButton.Start, GamepadInputProvider.BackButton);
+            Assert.AreNotEqual(GamepadInputProvider.CancelButton, GamepadInputProvider.BackButton, "cancel != pause");
 
-            foreach (var face in new[] { GamepadButton.South, GamepadButton.West, GamepadButton.North })
-                Assert.IsFalse(seen.Contains(face), $"{face} fights the right stick and must stay unbound.");
+            // The menu back button is B and is the ONE shared button: it is slot 3 by design.
+            Assert.AreEqual(GamepadButton.East, GamepadInputProvider.MenuBackButton);
+            CollectionAssert.Contains(GamepadInputProvider.AbilityButtons[2], GamepadInputProvider.MenuBackButton);
+            for (int slot = 0; slot < 4; slot++)
+                if (slot != 2) CollectionAssert.DoesNotContain(GamepadInputProvider.AbilityButtons[slot], GamepadInputProvider.MenuBackButton);
         }
 
         // ---- Composite -----------------------------------------------------------------------------------
@@ -418,7 +316,6 @@ namespace CluckWars.Tests
         {
             public InputDeviceKind Kind;
             public float Active = float.NegativeInfinity;
-            public AimInput Aim = AimInput.None;
             public Vector2 GetMovement() => Vector2.zero;
             public bool GetAbility1Pressed() => false;
             public bool GetAbility2Pressed() => false;
@@ -430,27 +327,6 @@ namespace CluckWars.Tests
             public bool IsAbilityCancelArmed() => false;
             public InputDeviceKind Device => Kind;
             public float LastActiveTime => Active;
-            public AimInput GetAim(float groundY) => Aim;
-        }
-
-        [Test]
-        public void Composite_AimComesFromTheMostRecentlyUsedDeviceThatHasOne()
-        {
-            var mouse = new FakeDevice { Kind = InputDeviceKind.KeyboardMouse, Active = 5f, Aim = AimInput.FromGroundPoint(new Vector3(1, 0, 1)) };
-            var pad = new FakeDevice { Kind = InputDeviceKind.Gamepad, Active = 9f, Aim = AimInput.FromStick(Vector2.up) };
-            Assert.AreEqual(AimInputKind.Direction, new CompositeInputProvider(mouse, pad).GetAim(0f).Kind, "The pad was used last.");
-
-            pad.Active = 2f;
-            Assert.AreEqual(AimInputKind.GroundPoint, new CompositeInputProvider(mouse, pad).GetAim(0f).Kind, "Now the mouse was.");
-
-            pad.Active = 99f;
-            pad.Aim = AimInput.None;
-            Assert.AreEqual(AimInputKind.GroundPoint, new CompositeInputProvider(mouse, pad).GetAim(0f).Kind,
-                "A device with no aim never hides another's.");
-
-            mouse.Aim = AimInput.None;
-            Assert.AreEqual(AimInputKind.None, new CompositeInputProvider(mouse, pad).GetAim(0f).Kind);
-            Assert.AreEqual(AimInputKind.None, new CompositeInputProvider().GetAim(0f).Kind);
         }
 
         [Test]
@@ -468,10 +344,9 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void ProvidersWithoutAim_NeedNoCode_DefaultMembersMeanNoAimNoDevice()
+        public void ProvidersWithoutADevice_NeedNoCode_DefaultMembersMeanNoDevice()
         {
             IInputProvider bare = new BareProvider();
-            Assert.AreEqual(AimInputKind.None, bare.GetAim(0f).Kind);
             Assert.AreEqual(InputDeviceKind.None, bare.Device);
             Assert.IsTrue(float.IsNegativeInfinity(bare.LastActiveTime));
         }
@@ -528,17 +403,16 @@ namespace CluckWars.Tests
         public void FireTick_AppliesAimBeforeTargetsResolve_AndComposeIsWired()
         {
             string ctl = Read("Assets/_Game/Scripts/Gameplay/AbilityController.cs");
-            int aim = ctl.IndexOf("ApplyAimForFire(decision.Slot, input);", StringComparison.Ordinal);
+            int aim = ctl.IndexOf("ApplySoftLockForFire(decision.Slot, input);", StringComparison.Ordinal);
             int cast = ctl.IndexOf("TryActivate(decision.Slot);", aim, StringComparison.Ordinal);
-            Assert.Greater(aim, 0, "The Fire case must apply the aim.");
+            Assert.Greater(aim, 0, "The Fire case must apply the soft-lock aim.");
             Assert.Greater(cast, aim, "Aim is applied before TryActivate resolves targets.");
             StringAssert.Contains("quickCast", ctl);
 
             StringAssert.Contains("new GamepadInputProvider()", Read("Assets/_Game/Scripts/Installers/ProjectInstaller.cs"));
 
-            string net = Read("Assets/_Game/Scripts/Networking/FusionNetworkService.cs");
-            StringAssert.Contains("Aim = aim", net);
-            StringAssert.Contains("InputButton.QuickMoves", net);
+            string net = Read("Assets/_Game/Scripts/App/FusionNetworkService.cs");
+                        StringAssert.Contains("InputButton.QuickMoves", net);
             StringAssert.Contains("InputButton.SoftLockTouch", net);
             StringAssert.Contains("InputButton.SoftLockPad", net);
         }
@@ -551,6 +425,19 @@ namespace CluckWars.Tests
             StringAssert.Contains("settings.quickMoves.desc,Moves fire the moment you tap.", csv);
             Assert.AreEqual("settings.quickMoves", CluckWars.Localization.UiKeys.SettingsQuickMoves);
             Assert.AreEqual("settings.quickMoves.desc", CluckWars.Localization.UiKeys.SettingsQuickMovesDesc);
+        }
+
+        /// <summary>
+        /// Maestro: holding an ability previews its range and the chicken keeps moving. The hold used to turn the stick into
+        /// facing for directional abilities, so the bird stopped dead. Only bots' own turn-in-place may suppress translation.
+        /// </summary>
+        [Test]
+        public void HoldingAnAbility_NeverStopsThePlayersMovement_SourceGuard()
+        {
+            string fun = AssassinExecuteCreditTests.MethodBody("Assets/_Game/Scripts/Gameplay/ChickenController.cs", "public override void FixedUpdateNetwork()");
+            StringAssert.DoesNotContain("aiming != null, lockFacing", fun, "a charge must not suppress translation");
+            StringAssert.Contains("_movement.Tick(input.Movement, Runner.DeltaTime,", fun, "the stick always walks the bird");
+            StringAssert.DoesNotContain("faceOverride", fun, "no explicit aim turns the bird any more");
         }
     }
 }

@@ -13,9 +13,8 @@ MonoBehaviour:
   m_Name: FirstCluck
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.RampStepSO
   DisplayName: First Cluck
-  ObjectiveDescription: Bank 10 in a round.
-  AbilityKeysGranted:
-  - ability.peck
+  ObjectiveDescription: Bank 10 in total.
+  AbilityKeysGranted: []
   RoleKeysGranted:
   - class.warrior
   GrantRolesSequentially: 0

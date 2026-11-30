@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.IO;
 using System.Text;
@@ -8,8 +9,8 @@ using NUnit.Framework;
 namespace CluckWars.Tests
 {
     /// <summary>
-    /// Security hardening of the steal-proof refund (<c>RPC_RefundRefusedSteal</c>) and the
-    /// Death Mark transfer (<c>RPC_TransferAllToBountyBag</c>): neither may be driven by a peer
+    /// Security hardening of the steal settlement (<c>RPC_SettleSteal</c>) and the
+    /// Death Mark transfer (<c>RPC_TransferAllToExecutor</c>): neither may be driven by a peer
     /// without a real steal / mark behind it. The ledger is pure and asserted for real; the
     /// Fusion-side wiring is pinned from comment-stripped source.
     /// </summary>
@@ -164,12 +165,12 @@ namespace CluckWars.Tests
         // ---- Wiring (source guards) ---------------------------------------------
 
         [Test]
-        public void RefundRpc_ConsumesAPendingRecord_BeforeTouchingCargo()
+        public void SettleRpc_ConsumesAPendingRecord_BeforeTouchingCargo()
         {
-            string body = Body(Src("Gameplay/ChickenCargo.cs"), "public void RPC_RefundRefusedSteal(", 3200);
-            int consume = body.IndexOf("_pendingSteals.TryConsume(victimId", StringComparison.Ordinal);
-            int cargo = body.IndexOf("Cargo -= refund", StringComparison.Ordinal);
-            Assert.Greater(consume, 0, "the refund must be matched against a pending record");
+            string body = Body(Src("Gameplay/ChickenCargo.cs"), "public void RPC_SettleSteal(", 3200);
+            int consume = body.IndexOf("_requests.SettleSteal(victimId, requestId", StringComparison.Ordinal);
+            int cargo = body.IndexOf("Cargo += settled.ToCargo", StringComparison.Ordinal);
+            Assert.Greater(consume, 0, "the report must be matched against a pending record");
             Assert.Greater(cargo, consume);
             StringAssert.Contains("return;", body.Substring(consume, cargo - consume), "no record -> reject");
             StringAssert.Contains("_log?.Warn", body.Substring(consume, cargo - consume));
@@ -179,13 +180,12 @@ namespace CluckWars.Tests
         public void HelperRecordsBeforeItSendsTheDrain_AndEveryDrainGoesThroughIt()
         {
             string cargo = Src("Gameplay/ChickenCargo.cs");
-            string helper = Body(cargo, "public void CreditStealAndDrain(", 1300);
-            int credit = helper.IndexOf("ReceiveStolen(amount", StringComparison.Ordinal);
-            int record = helper.IndexOf("_pendingSteals.Record(", StringComparison.Ordinal);
-            int rpc = helper.IndexOf("RPC_DrainStolen(amount", StringComparison.Ordinal);
-            Assert.Greater(credit, 0);
-            Assert.Greater(record, credit);
-            Assert.Greater(rpc, record, "a local invoke can refund synchronously, so the record must exist first");
+            string helper = Body(cargo, "private void RequestSteal(", 1100);
+            int record = helper.IndexOf("_requests.AskSteal(", StringComparison.Ordinal);
+            int rpc = helper.IndexOf("RPC_DrainStolen(asked", StringComparison.Ordinal);
+            Assert.Greater(record, 0);
+            Assert.Greater(rpc, record, "a local invoke settles synchronously, so the record must exist first");
+            StringAssert.DoesNotContain("Cargo +=", helper, "A02: the request credits nothing; RPC_SettleSteal does");
 
             foreach (var path in Directory.GetFiles(Dir, "*.cs", SearchOption.AllDirectories))
             {
@@ -205,16 +205,18 @@ namespace CluckWars.Tests
         public void DrainSite_UsesTheHelper_AndNoLongerSelfCreditsByHand(string file)
         {
             string src = Src(file);
-            StringAssert.Contains(".CreditStealAndDrain(", src);
+            // A20: every site goes through the one entry point, which calls the (now private) request helper.
+            StringAssert.IsMatch(@"(?<!Can)StealFrom\(", src);
+            StringAssert.DoesNotContain("RequestSteal(", string.Join("\n", src.Split('\n').Where(l => !l.TrimStart().StartsWith("//"))));
             Assert.IsFalse(Regex.IsMatch(src, @"Cargo\s*\+=\s*(stolen|take)\b"),
                 $"{file} still credits itself by hand; the pending record would be missing.");
         }
 
         [Test]
-        public void TransferAllToBountyBag_RequiresTheAssassinsAuthority_AndAMarkOnThisChicken()
+        public void TransferAllToExecutor_RequiresTheAssassinsAuthority_AndAMarkOnThisChicken()
         {
             string cargo = Src("Gameplay/ChickenCargo.cs");
-            string rpc = Body(cargo, "public void RPC_TransferAllToBountyBag(", 1400);
+            string rpc = Body(cargo, "public void RPC_TransferAllToExecutor(", 1400);
             StringAssert.Contains("RpcInfo info = default", rpc);
             int resolve = rpc.IndexOf("TryResolveExecutor(", StringComparison.Ordinal);
             int zero = rpc.IndexOf("Cargo = 0f", StringComparison.Ordinal);
@@ -223,10 +225,9 @@ namespace CluckWars.Tests
             StringAssert.Contains("_log?.Warn", rpc.Substring(resolve, zero - resolve));
 
             string guard = Body(cargo, "private bool TryResolveExecutor(", 1800);
-            StringAssert.Contains("execute.Object.HasStateAuthority", guard);
-            StringAssert.Contains("execute.Object.StateAuthority == info.Source", guard);
+            StringAssert.Contains("RpcClaim.SenderSpeaksFor(execute, info)", guard, "the one sender rule (A19)");
             // Mark AND stun, each current or recorded recently by the victim (CW-230: KillReady outlives the stun).
-            StringAssert.Contains("ExecuteRules.HasExecuteEvidence(execute.MarkedTarget == _controller.Id, markSeen, sinceMark",
+            StringAssert.Contains("ExecuteRules.HasMarkEvidence(execute.MarkedTarget == _controller.Id, markSeen, sinceMark, latency)",
                 AssassinExecuteCreditTests.MethodBody("Assets/_Game/Scripts/Gameplay/ChickenCargo.cs", "private bool TryResolveExecutor("));
         }
     }

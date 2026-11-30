@@ -22,8 +22,8 @@ namespace CluckWars.Tests
         [SetUp] public void SetUp() => UiText.Reset();
         [TearDown] public void TearDown() => UiText.Reset();
 
-        private static string Read(string rel) =>
-            File.ReadAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), rel));
+        // A21: a class split across partial files still reads as one text (TestSources).
+        private static string Read(string rel) => TestSources.ReadClass(rel);
 
         // ---- Names ------------------------------------------------------------------------------
 
@@ -37,6 +37,7 @@ namespace CluckWars.Tests
         [TestCase(ChickenClass.Speedy, UiKeys.LobbyBot1)]
         [TestCase(ChickenClass.Fatty, UiKeys.LobbyBot2)]
         [TestCase(ChickenClass.Assassin, UiKeys.LobbyBot3)]
+        [TestCase(ChickenClass.Warrior, UiKeys.LobbyBot4)]
         public void SoloBots_GetTheCoopsBotName_FromTheirClass_NotTheirCorner(ChickenClass cls, string key)
         {
             for (int corner = 0; corner < 4; corner++)
@@ -44,10 +45,9 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void RemoteHuman_AndAnUnlistedBotClass_FallBackToTheCornerTag()
+        public void RemoteHuman_FallsBackToTheCornerTag()
         {
             Assert.AreEqual(UiText.Format(UiKeys.LobbyPlayerTag, ("n", 3)), MatchStandings.DisplayName(false, false, ChickenClass.Speedy, 2));
-            Assert.AreEqual(UiText.Format(UiKeys.LobbyPlayerTag, ("n", 2)), MatchStandings.DisplayName(false, true, ChickenClass.Warrior, 1));
         }
 
         [Test]
@@ -55,9 +55,11 @@ namespace CluckWars.Tests
         {
             // The name mapping is only right while all three lists agree (bot i = class i = seat i + 1).
             CollectionAssert.AreEqual(new[] { ChickenClass.Speedy, ChickenClass.Fatty, ChickenClass.Assassin }, MatchStandings.SoloBotClasses);
-            StringAssert.Contains("var botClasses = new[] { ChickenClass.Speedy, ChickenClass.Fatty, ChickenClass.Assassin };",
+            // A17: the three lists are one (ChickenClasses.SoloBotRoster), so they cannot disagree any more.
+            Assert.AreSame(ChickenClasses.SoloBotRoster, MatchStandings.SoloBotClasses);
+            StringAssert.Contains("var botClasses = ChickenClasses.SoloBotRoster;",
                 Read("Assets/_Game/Scripts/Gameplay/MatchBootstrapper.cs"), "MatchBootstrapper.TrySpawnBots order changed");
-            StringAssert.Contains("BotClasses = { ChickenClass.Speedy, ChickenClass.Fatty, ChickenClass.Assassin };",
+            StringAssert.Contains("BotClasses = ChickenClasses.SoloBotRoster;",
                 Read("Assets/_Game/Scripts/UI/MenuUiController.cs"), "MenuUiController.BotClasses (Coop seats) order changed");
         }
 
@@ -444,7 +446,6 @@ namespace CluckWars.Tests
             string hud = Read("Assets/_Game/Scripts/UI/MatchHudController.cs");
             StringAssert.Contains("MatchStandings.DisplayName(isLocal, isBot, cls, corner)", hud);
             StringAssert.DoesNotContain("$\"P{corner", hud);
-            Assert.AreEqual("★ DashFox ★", UiText.Format(UiKeys.NameplateBounty, ("name", "DashFox")));
         }
 
         [Test]

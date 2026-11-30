@@ -119,17 +119,19 @@
     -unity-background-image-tint-color: rgb(115, 179, 255); /* neutral until equipped */
 }
 /* MOBA arc positions (element edge offsets, measured from the AbilityRoot's bottom-right corner).
-   Phase 6 chunk 6 (A11): every hex CENTRE sits on a 270 px (~115 dp at 1 dp = 2.35 px) arc around slot 1's
-   centre (170,170 from the corner), 40 degrees apart, so the thumb that rests on slot 1 reaches all four
-   without leaving its pivot (the old fourth slot was ~364 px / 155 dp away). Neighbours are 185 px apart
-   centre to centre against a 150 px hex, so the gap between hexes is 35 px. Centres (from the corner):
-     a1 (170,170)  a2 (217,436)  a3 (377,344)  a4 (440,170)
-   TouchHudLayoutTests parses these four rules and fails if any centre drifts past 125 dp of slot 1, two hexes
-   overlap, or one leaves the 2400x1080 / 1920x864 / 1440x1080 panels. */
-.cw-hex--a1 { right: 95px;  bottom: 95px;  }   /* centre (-170,170) */
-.cw-hex--a2 { right: 142px; bottom: 361px; }   /* centre (-217,436) : straight up, a touch left */
-.cw-hex--a3 { right: 302px; bottom: 269px; }   /* centre (-377,344) : the diagonal */
-.cw-hex--a4 { right: 365px; bottom: 95px;  }   /* centre (-440,170) : level with slot 1, to its left */
+   Every slot has a fixed role (Maestro 2026-11-20), and the geometry says it: slot 1 (income, the most used) sits in the
+   corner where the thumb rests; slots 2 (movement) and 4 (main attack, combo partner of 1) are MIRROR IMAGES of each other
+   across the 45-degree diagonal through slot 1's centre, at the same distance; slot 3 (flex, the least used) sits ON that
+   diagonal, further out. Centres from the corner (x leftwards, y up), offsets from slot 1 in brackets:
+     a1 (170,170)  a2 (188,360) [18,190]  a4 (360,188) [190,18]  a3 (377,377) [207,207]
+   a2 and a4 are 190.9 px from a1 (5.4 degrees off the horizontal / vertical axis: the tilt is small on purpose, a bigger
+   one pushes a3 past 125 dp = 294 px of slot 1, or a3 into a2 / a4), a3 is 292.7 px (124.6 dp) out. Gaps between hexes:
+   a1-a2 / a1-a4 40.9 px, a3-a2 / a3-a4 39.8 px, a2-a4 243 px (150 px hex). TouchHudLayoutTests (Phase6Chunk6Tests) pins
+   the reach, the overlap and the panels; Phase6Chunk6Tests.Cluster_Slots2And4MirrorAcrossTheDiagonal_Slot3SitsOnItFurtherOut pins the mirror. */
+.cw-hex--a1 { right: 95px;  bottom: 95px;  }   /* centre (-170,170) : the corner */
+.cw-hex--a2 { right: 113px; bottom: 285px; }   /* centre (-188,360) : above slot 1, a touch left */
+.cw-hex--a3 { right: 302px; bottom: 302px; }   /* centre (-377,377) : ON the diagonal, furthest out */
+.cw-hex--a4 { right: 285px; bottom: 113px; }   /* centre (-360,188) : left of slot 1, a touch up (mirror of a2) */
 
 /* --- Layer 6 : cooldown clip (dark overlay rising from the bottom) --------- */
 /* The wrapper's height % = remaining/total; overflow hidden crops the fill's
@@ -174,6 +176,27 @@
     /* tint (accent, semi-transparent) written per-frame by the controller */
 }
 
+/* --- Layer 6 (third) : Peck cast fill (BL-212) ------------------------------
+   While the local chicken's Peck cast runs, this clip RISES from the bottom over the effective cast time (height % =
+   elapsed / cast, written by the controller from the replicated slot timer: no second clock), in cream. Cream is neither
+   the cooldown's black nor the drain's category accent, so the three layers read apart. It hands over to the cooldown
+   sweep by disappearing the tick the cast ends. Same clip mechanism as .cw-hex-cd; the tint is written from code. Touch
+   arc and desktop / pad strip share it. */
+.cw-hex-peckcast {
+    position: absolute;
+    left: 3px; right: 3px; bottom: 3px;   /* inside the ink rim, like .cw-hex-fill */
+    height: 0%;
+    overflow: hidden;
+    display: none;
+}
+.cw-hex-peckcast-fill {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 144px;                    /* == .cw-hex-fill height, so the silhouette aligns */
+    background-image: url("project://database/Assets/_Game/Art/UI/Atoms/HexGlossy.png");
+    -unity-background-scale-mode: scale-to-fit;
+}
+
 /* --- Layer 7 : ability icon (design-exported sprite, swapped per-ability) -- */
 .cw-hex-icon {
     width: 88px; height: 88px;        /* the icon alone identifies the move (Phase 2 art) */
@@ -197,12 +220,18 @@
 }
 
 /* --- Layer 9 : cooldown seconds (centered, only while cd > 0) -------------- */
+/* I11 (2026-11-10): on the touch arc the bare centred digit ("4") twinned the slot badge ("4", top-left), so a
+   child read two identical numbers. Touch now writes "4s" (HudLayoutRules.TouchCooldownText) in a 40 px band
+   pinned to the LOWER-CENTRE of the hex, under the (dimmed) icon: y 98..138 of the 150 px pointy-top hex, where
+   the hex is still >= 80 px wide, clear of the badge (top-left) and the category mark (top-right). Accent gold
+   #f5c842 (the pip colour, which is hidden while cooling) keeps it apart from the cream badge numeral. The
+   desktop / pad strip restores the centred cream digit below (.cw-hud--desktop / .cw-hud--pad overrides). */
 .cw-hex-cdnum {
     position: absolute;
-    left: 0; right: 0; top: 0; bottom: 0;
+    left: 0; right: 0; top: auto; bottom: 12px; height: 40px;
     -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/LilitaOne-Regular.ttf");
-    font-size: 46px;
-    color: rgb(254, 245, 224);
+    font-size: 36px;
+    color: rgb(245, 200, 66);
     /* ink outline: the number sits on top of the cream icon silhouette */
     -unity-text-outline-width: 4px;
     -unity-text-outline-color: rgb(42, 26, 12);
@@ -282,6 +311,22 @@
     color: rgb(254, 245, 224);
     -unity-text-align: middle-center;
 }
+/* Arrow-key badge: the HUD fonts (Lilita One, Nunito, Noto Emoji) have no arrow glyphs, so an arrow key is a drawn
+   cream arrow (HudArrowUp.png points up) turned by one modifier class per direction (HudLayoutRules.ArrowClass).
+   Hidden unless TouchControlsController shows it on a keyboard badge. */
+.cw-hex-badge-arrow {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 30px; height: 30px;
+    margin-left: -15px; margin-top: -15px;
+    background-image: url("project://database/Assets/_Game/Art/UI/Atoms/HudArrowUp.png");
+    -unity-background-scale-mode: scale-to-fit;
+    display: none;
+}
+.cw-hex-badge-arrow--up    { rotate: 0deg; }
+.cw-hex-badge-arrow--right { rotate: 90deg; }
+.cw-hex-badge-arrow--down  { rotate: 180deg; }
+.cw-hex-badge-arrow--left  { rotate: 270deg; }
 
 /* --- In-range pip (Phase 6, A1; Phase 7 B20: 28 -> 40 px) ----------------------------------------------
    Bottom-centre of the hex (top-left = slot badge, top-right = category mark). Gold #f5c842 with a
@@ -379,6 +424,33 @@
     -unity-text-align: middle-center;
     color: rgb(254, 245, 224);
 }
+/* Sprite glyph rows (feedback batch C3): the row's glyph element carries one of these classes (set by the
+   controller from HudFeedbackStyle.GlyphClassFor) and draws the state sprite from StateGlyphStyle; the text glyph
+   above stays as the fallback for a kind with no sprite (Root). The sprite box fills the whole 46 x 28 slot
+   (BL-135, feedback I15): the four wide state glyphs (Stunned / Hidden / Speeding / Slowed) are width-limited, so a
+   28 x 28 box letterboxed them to 15-17 px tall; at 46 wide scale-to-fit lets them reach ~28 px tall like the badge
+   rows, and square glyphs stay 28 px centred. Slot width is unchanged (was 28 + 9 + 9), so the name text start does
+   not move. */
+.cw-status-glyph--stunned, .cw-status-glyph--slowed, .cw-status-glyph--knocked-back, .cw-status-glyph--shield-walk,
+.cw-status-glyph--shield-egg, .cw-status-glyph--hidden, .cw-status-glyph--speeding, .cw-status-glyph--hunting,
+.cw-status-glyph--safe, .cw-status-glyph--peck-chain, .cw-status-glyph--marked {
+    width: 46px; height: 28px;
+    margin-left: 0; margin-right: 0;
+    align-self: center;
+    -unity-background-scale-mode: scale-to-fit;
+}
+.cw-status-glyph--stunned { background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_Stunned.png"); }
+.cw-status-glyph--slowed { background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_Slowed.png"); }
+.cw-status-glyph--knocked-back { background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_KnockedBack.png"); }
+.cw-status-glyph--shield-walk { background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_ShieldWalk.png"); }
+.cw-status-glyph--shield-egg { background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_ShieldEgg.png"); }
+.cw-status-glyph--hidden { background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_Hidden.png"); }
+.cw-status-glyph--speeding { background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_Speeding.png"); }
+.cw-status-glyph--hunting { background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_Hunting.png"); }
+.cw-status-glyph--safe { background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_Safe.png"); }
+.cw-status-glyph--peck-chain { background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_PeckChain.png"); }
+.cw-status-glyph--marked { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Glyph_Skull.png"); }
+
 /* 28px = 12 sp, the same floor the hex short-label was raised to in the
    2026-07-23 Android pass. Nothing in this sheet goes below it. */
 .cw-status-name {
@@ -432,9 +504,11 @@
 .cw-hex-icon--roll         { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_RollPushAbilitySO.png"); }
 .cw-hex-icon--trap         { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_FeatherTrapAbilitySO.png"); }
 .cw-hex-icon--aura         { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_FeatherAuraAbilitySO.png"); }
+.cw-hex-icon--slow         { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_SlowAbilitySO.png"); }
 .cw-hex-icon--root         { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_RootEggAbilitySO.png"); }
 .cw-hex-icon--shell        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_EggShellAbilitySO.png"); }
 .cw-hex-icon--turtle       { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_TurtleModeAbilitySO.png"); }
+.cw-hex-icon--turtle-egg   { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Phases/Icon_TurtleModeAbilitySO_egg.png"); }
 .cw-hex-icon--spine        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_SpineCoatAbilitySO.png"); }
 .cw-hex-icon--burst        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_SpeedBurstAbilitySO.png"); }
 .cw-hex-icon--invis        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_InvisibilityAbilitySO.png"); }
@@ -459,6 +533,7 @@
 .cw-hex-icon--hoarder      { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_HoarderPassiveSO.png"); }
 .cw-hex-icon--bulwark      { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_BulwarkPassiveSO.png"); }
 .cw-hex-icon--relentless   { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_RelentlessPassiveSO.png"); }
+.cw-hex-icon--enforcer { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_EnforcerPassiveSO.png"); }
 .cw-hex-icon--bully        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_BullyPassiveSO.png"); }
 .cw-hex-icon--spoiler      { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_SpoilerPassiveSO.png"); }
 .cw-hex-icon--thief        { background-image: url("project://database/Assets/_Game/Art/UI/Icons/Abilities/Icon_ThiefPassiveSO.png"); }
@@ -493,6 +568,60 @@
     width: 90px; height: 90px;
     background-image: url("project://database/Assets/_Game/Art/UI/Fx/Fx_Whiff.png");
     -unity-background-scale-mode: scale-to-fit;
+}
+
+/* The Peck cut flash (BL-213): a hex-shaped wash over the whole hex for a moment when a stun, shove, execution or an
+   emptied pile cuts the local chicken's cast. Built in code (BuildFlashElements), hidden until driven; colour and
+   fade come from FeedbackTuning / PeckCastHexRules. Same hex silhouette as the fill layers, inside the ink rim. */
+.cw-hex-peckcut {
+    position: absolute;
+    left: 3px; top: 3px;
+    width: 144px; height: 144px;
+    background-image: url("project://database/Assets/_Game/Art/UI/Atoms/HexGlossy.png");
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+/* The "AUTO" tag of the Peck hex while Auto-Peck is on (PeckLongPressRules.AutoTagClass, built in code, shown by
+   PeckLongPressRules.AutoPeckBadgeVisible): a cream pill with an ink rim across the bottom of the hex, 28 px text (the HUD
+   floor). It sits over the cooldown seconds only for the short Peck cooldown. Same on the touch arc and the desktop / pad strip. */
+.cw-hex-autotag {
+    position: absolute;
+    left: 30px; right: 30px; bottom: 4px; height: 32px;
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/LilitaOne-Regular.ttf");
+    font-size: 28px; letter-spacing: 1px;
+    color: rgb(42, 26, 12);
+    background-color: rgb(254, 245, 224);
+    border-left-width: 3px; border-right-width: 3px; border-top-width: 3px; border-bottom-width: 3px;
+    border-left-color: rgb(42, 26, 12); border-right-color: rgb(42, 26, 12);
+    border-top-color: rgb(42, 26, 12); border-bottom-color: rgb(42, 26, 12);
+    border-top-left-radius: 8px; border-top-right-radius: 8px;
+    border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    padding: 0; margin: 0;
+}
+
+/* The Enforcer's Steal amount chip (BL-232, RefreshStealChip): a small pill pinned to the hex's upper-right corner, under the category mark and clear of
+   the icon (the hex's right edge is vertical from y 37 to 112). The fill is written from code (the debt colour, FeedbackTuning.WarriorDebtColor);
+   cream digits with an ink rim like the badge. Same on the touch arc and the desktop / pad strip. */
+.cw-hex-stealchip {
+    position: absolute;
+    right: -20px; top: 58px;
+    min-width: 54px; height: 42px;
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/LilitaOne-Regular.ttf");
+    font-size: 34px;
+    color: rgb(254, 245, 224);
+    -unity-text-outline-width: 2px;
+    -unity-text-outline-color: rgb(42, 26, 12);
+    background-color: rgb(255, 133, 31);
+    border-left-width: 3px; border-right-width: 3px; border-top-width: 3px; border-bottom-width: 3px;
+    border-left-color: rgb(42, 26, 12); border-right-color: rgb(42, 26, 12);
+    border-top-color: rgb(42, 26, 12); border-bottom-color: rgb(42, 26, 12);
+    border-top-left-radius: 21px; border-top-right-radius: 21px;
+    border-bottom-left-radius: 21px; border-bottom-right-radius: 21px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    padding: 0 6px; margin: 0;
 }
 
 /* The cancel X shown over the held hex while the edge band is armed: two crossed bars, bigger than the
@@ -545,10 +674,14 @@
    The UI Toolkit panel is NOT area-scaled: ScaleWithScreenSize + MatchWidthOrHeight 0.5 is a LINEAR blend,
    scale = (W/1920 + H/1080) / 2, so a 9:20 phone (1080x2400, Pixel 10 Pro 1080x2410) gets a 776 x 1724 panel,
    not the 966 x 2147 the WP7 layout was sized for. At 776 px the landscape arc (hexes up to 515 px from the
-   right) ran into the joystick (80..360). Portrait touch uses a 2 x 2 grid instead, same order as the arc
-   (a1 bottom-right, a2 above it, a4 to its left, a3 diagonal): boxes 30 px apart side by side (column pitch 180,
-   ~ the landscape arc's 185), 25 px apart above; with their 80 px rings 20 / 15 px, so the 10 px denied-press
-   bump (a horizontal shake) still leaves >= 10 px (WP8 gate: 9:16 caught a 7.7 px gap at pitch 174), the right column 80 px from the edge (the edge-cancel arm
+   right) ran into the joystick (80..360). Portrait touch uses a 2 x 2 grid instead, same roles as the arc
+   (a1 bottom-right corner, a2 above it, a4 to its left, a3 on the diagonal; a2 and a4 mirror images across the
+   diagonal through a1, a3 further out; pinned by Phase6Chunk6Tests.Cluster_Slots2And4MirrorAcrossTheDiagonal_Slot3SitsOnItFurtherOut): column and
+   row pitch both 180 (a1 centre (155,170), a2 (155,350), a4 (335,170), a3 (335,350)), so the boxes are 30 px apart both
+   ways and the 80 px rings 20 px, so the 10 px denied-press bump (a horizontal shake) still leaves >= 10 px (WP8 gate:
+   9:16 caught a 7.7 px gap at pitch 174). The tilt of the landscape arc is 0 here on purpose: the left column is already
+   at the stick's edge on the 749 px panel (centre 335 from the right), and any tilt either squeezes a3 against a2 / a4
+   or pushes a3 past that edge. The right column is 80 px from the edge (the edge-cancel arm
    band is 36 dp = ~80 panel px on a 9:20 phone), and the stick + status strip 40 px from the left. It fits
    down to a 749 px panel (just under 9:21). Placed BEFORE the desktop / pad block on purpose: at equal specificity those
    rules win when the keyboard / pad strip is up. HudControlZones mirrors every number
@@ -556,8 +689,8 @@
    ============================================================================ */
 .layout--portrait .cw-joy-base     { left: 40px; }
 .layout--portrait .cw-hex--a1 { right: 80px;  bottom: 95px;  }
-.layout--portrait .cw-hex--a2 { right: 80px;  bottom: 270px; }
-.layout--portrait .cw-hex--a3 { right: 260px; bottom: 270px; }
+.layout--portrait .cw-hex--a2 { right: 80px;  bottom: 275px; }
+.layout--portrait .cw-hex--a3 { right: 260px; bottom: 275px; }
 .layout--portrait .cw-hex--a4 { right: 260px; bottom: 95px;  }
 
 /* ============================================================================
@@ -565,16 +698,35 @@
    TouchControlsController puts .cw-hud--desktop (keyboard + mouse) or .cw-hud--pad (gamepad) on #TouchRoot while
    that is the last-used device, and takes it off the moment a finger touches the screen. The joystick goes; the
    hexes become an INFORMATION strip at the bottom centre (picking-mode Ignore, scale 0.75 written by the
-   controller), left to right in slot order, each badged with the key or button that fires it.
-   Strip geometry: 4 hexes, 136 px pitch, centred on the screen: left edges at -279 / -143 / -7 / +129 from centre.
+   controller), each badged with the key or button that fires it. The strip is arranged like the keys
+   (HudLayoutRules.StripArrangement), by one modifier class on the same root:
+     .cw-hud--strip-row  keyboard scheme ArrowsQwer: one row, left to right Q W E R = slots 1, 2, 4, 3.
+                         Left edges from the centre: a1 -279, a2 -143, a4 -7, a3 +129 (136 px pitch), bottom 4.
+     .cw-hud--strip-tee  keyboard scheme WasdArrows and the pad: the inverted T of the arrow cluster / face diamond.
+                         Bottom row (bottom 4) a4 -211, a1 -75, a3 +61 (same 136 px pitch); a2 on top in the middle
+                         (-75) at bottom 128 (124 px above). The top hex's unscaled box reaches 278 px up, its scaled
+                         drawing ~259 px: clear of the status strip (left 40, <= 380 wide so it ends at 420 px) because
+                         the T's left drawing edge is >= 520 px at the narrowest 4:3 panel (1646 px wide: 823 - 211 +
+                         18.75), and clear of the top band (290 px from the top, panel >= 960 px tall).
+   HudControlZones mirrors every number (StripRowLeftFromCentreBottomPx, StripTeeLeftFromCentreBottomPx).
    ============================================================================ */
 .cw-hud--desktop .cw-joy-base, .cw-hud--pad .cw-joy-base { display: none; }
 .cw-hud--desktop .cw-status-strip, .cw-hud--pad .cw-status-strip { left: 40px; bottom: 60px; }
 
-.cw-hud--desktop .cw-hex--a1, .cw-hud--pad .cw-hex--a1 { left: 50%; right: auto; bottom: 4px; margin-left: -279px; }
-.cw-hud--desktop .cw-hex--a2, .cw-hud--pad .cw-hex--a2 { left: 50%; right: auto; bottom: 4px; margin-left: -143px; }
-.cw-hud--desktop .cw-hex--a3, .cw-hud--pad .cw-hex--a3 { left: 50%; right: auto; bottom: 4px; margin-left: -7px; }
-.cw-hud--desktop .cw-hex--a4, .cw-hud--pad .cw-hex--a4 { left: 50%; right: auto; bottom: 4px; margin-left: 129px; }
+.cw-hud--desktop .cw-hex--a1, .cw-hud--pad .cw-hex--a1 { left: 50%; right: auto; bottom: 4px; }
+.cw-hud--desktop .cw-hex--a2, .cw-hud--pad .cw-hex--a2 { left: 50%; right: auto; bottom: 4px; }
+.cw-hud--desktop .cw-hex--a3, .cw-hud--pad .cw-hex--a3 { left: 50%; right: auto; bottom: 4px; }
+.cw-hud--desktop .cw-hex--a4, .cw-hud--pad .cw-hex--a4 { left: 50%; right: auto; bottom: 4px; }
+
+.cw-hud--strip-row .cw-hex--a1 { margin-left: -279px; }
+.cw-hud--strip-row .cw-hex--a2 { margin-left: -143px; }
+.cw-hud--strip-row .cw-hex--a3 { margin-left: 129px; }
+.cw-hud--strip-row .cw-hex--a4 { margin-left: -7px; }
+
+.cw-hud--strip-tee .cw-hex--a1 { margin-left: -75px; }
+.cw-hud--strip-tee .cw-hex--a2 { margin-left: -75px; bottom: 128px; }
+.cw-hud--strip-tee .cw-hex--a3 { margin-left: 61px; }
+.cw-hud--strip-tee .cw-hex--a4 { margin-left: -211px; }
 
 /* Badge: a key cap. 40 px text x the strip's 0.75 scale = 30 px on screen (floor 28); cream on near-black ink is
    far above 4.5:1. A two-letter pad label (RB / LT) widens the cap into a pill. */
@@ -583,6 +735,12 @@
     padding-left: 10px; padding-right: 10px;
 }
 .cw-hud--desktop .cw-hex-badge-text, .cw-hud--pad .cw-hex-badge-text { font-size: 40px; }
+/* I11: the strip has no twin-number problem (its badge is a key name) - keep the centred cream seconds there. */
+.cw-hud--desktop .cw-hex-cdnum, .cw-hud--pad .cw-hex-cdnum {
+    top: 0; bottom: 0; height: auto;
+    font-size: 46px;
+    color: rgb(254, 245, 224);
+}
 
 /* ============================================================================
    FIRST-TIME HOLD HINT  (Phase 6 chunk 6, A1)
@@ -623,6 +781,8 @@
     transition-duration: 0.25s;
 }
 .cw-hud--desktop .cw-hold-hint, .cw-hud--pad .cw-hold-hint { max-width: 1400px; }
+/* The T's top hex reaches ~259 px up: the hint sits above it. */
+.cw-hud--strip-tee .cw-hold-hint-host { bottom: 280px; }
 .cw-hold-hint--on { opacity: 1; }
 
 /* ============================================================================
@@ -635,3 +795,127 @@
    ============================================================================ */
 .layout--portrait .cw-status-strip { width: 280px; left: 40px; }   /* left: the portrait touch stick's (40); the desktop strip's is 40 too */
 .layout--portrait .cw-status-value { min-width: 72px; }
+
+/* --- Death Mark (TouchControlsController, from MarkFeedback.Current) ---------------------------------------
+   KILL: exactly while a Death Mark press would kill. The fill turns kill-yellow (#FFEB1A, written inline with the
+   other fill tints), the rim cream, and the icon, label, pip and seconds give way to the word. Its 1.15 size is
+   multiplied into the controller's inline scale (a USS scale would be overwritten). Lit Ambush: the target stands in
+   Ambush's own shape and the slot is ready; same yellow fill and cream rim, the icon inked, the pip hidden. */
+/* The word sits below the slot badge (top-left, to y 68) and the category mark (top-right), 12 px in from each side of the 150 px
+   hex: "POUNCE" at 28 px (the HUD floor) is ~100 px wide, so it fits the 126 px content with margin (UiProbe U3). It was 42 px with
+   letter-spacing 2 (158 px wide, over the 140 px content, its first letter under the badge): the rule is unchanged by K2, which
+   only moved `bottom`, so it overflowed before K2 too. */
+.cw-hex-killtext {
+    position: absolute;
+    left: 12px; right: 12px; top: 64px; bottom: auto; height: 26px;
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/LilitaOne-Regular.ttf");
+    font-size: 28px; letter-spacing: 1px;
+    color: rgb(22, 16, 28);
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    padding: 0; margin: 0;
+    display: none;
+}
+.cw-hex--kill { -unity-background-image-tint-color: rgb(254, 245, 224); }
+.cw-hex--kill .cw-hex-killtext { display: flex; }
+.cw-hex--kill .cw-hex-icon,
+.cw-hex--kill .cw-hex-label,
+.cw-hex--kill .cw-hex-cdnum,
+.cw-hex--kill .cw-hex-pip { visibility: hidden; }
+.cw-hex--lit { -unity-background-image-tint-color: rgb(254, 245, 224); }
+.cw-hex--lit .cw-hex-icon { -unity-background-image-tint-color: rgb(22, 16, 28); }
+.cw-hex--lit .cw-hex-pip { visibility: hidden; }
+
+/* --- Hunt hex (TouchControlsController + HuntHexRules, from MarkFeedback.Current) -------------------------
+   While the local player's Death Mark is on, the Death Mark hex carries the hunt: .cw-hex--hunt shows the dot (the target's
+   seat colour, written inline), the blocker badge or metres chip, and the layer-9 count (cream, written inline). The duration
+   ring is the mark window (HexDurationRing, the marker's colour). The hex stays at full alpha (the controller's tint). */
+/* Top-centre, where the hex is narrowest; clear of the slot badge (top-left) and the category mark (top-right). */
+.cw-hex-huntdot {
+    position: absolute;
+    left: 66px; top: 10px;
+    width: 18px; height: 18px;
+    border-left-width: 2px; border-right-width: 2px; border-top-width: 2px; border-bottom-width: 2px;
+    border-left-color: rgb(42, 26, 12); border-right-color: rgb(42, 26, 12);
+    border-top-color: rgb(42, 26, 12); border-bottom-color: rgb(42, 26, 12);
+    border-top-left-radius: 9px; border-top-right-radius: 9px;
+    border-bottom-left-radius: 9px; border-bottom-right-radius: 9px;
+    display: none;
+}
+/* The blocker badge at the left rim, below the slot badge: an ink disc (egg: cream) with the sprite on it. One class per blocker,
+   none for "too far" (the metres chip is the glyph there) or when nothing blocks. */
+.cw-hex-huntglyph {
+    position: absolute;
+    left: 2px; top: 70px;
+    width: 40px; height: 40px;
+    border-left-width: 4px; border-right-width: 4px; border-top-width: 4px; border-bottom-width: 4px;
+    border-left-color: rgb(20, 10, 26); border-right-color: rgb(20, 10, 26);
+    border-top-color: rgb(20, 10, 26); border-bottom-color: rgb(20, 10, 26);
+    border-top-left-radius: 20px; border-top-right-radius: 20px;
+    border-bottom-left-radius: 20px; border-bottom-right-radius: 20px;
+    background-color: rgb(20, 10, 26);
+    -unity-background-scale-mode: scale-to-fit;
+    display: none;
+}
+.cw-hex-huntglyph--star {
+    background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_Stunned.png");
+}
+.cw-hex-huntglyph--lock {
+    background-image: url("project://database/Assets/_Game/Art/UI/Icons/Glyph_Lock.png");
+    -unity-background-image-tint-color: rgb(254, 245, 224);
+}
+.cw-hex-huntglyph--egg {
+    background-color: rgb(254, 245, 224);
+    background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_ShieldEgg.png");
+}
+.cw-hex-huntglyph--far { display: none; }
+/* The red metres chip ("6 m", mark.distance): the glyph for a target beyond the kill range. 28 px text is the HUD floor. */
+.cw-hex-huntfar {
+    position: absolute;
+    left: 40px; top: 66px;
+    min-width: 64px; height: 34px;
+    padding-left: 6px; padding-right: 6px;
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/LilitaOne-Regular.ttf");
+    font-size: 28px;
+    color: rgb(254, 245, 224);
+    background-color: rgb(230, 10, 10);
+    border-top-left-radius: 8px; border-top-right-radius: 8px;
+    border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    display: none;
+}
+.cw-hex--hunt .cw-hex-huntdot { display: flex; }
+/* The Thief's loot dot (LootHexRules): the same top-centre dot on the Steal hex while a mark is coming or live. Gold or empty, scale and pulse are written inline from the palette. */
+.cw-hex--loot .cw-hex-huntdot { display: flex; }
+/* The count owns the lower centre, where the in-range pip sits. */
+.cw-hex--hunt .cw-hex-pip { visibility: hidden; }
+.cw-hex--hunt .cw-hex-huntglyph--star,
+.cw-hex--hunt .cw-hex-huntglyph--lock,
+.cw-hex--hunt .cw-hex-huntglyph--egg { display: flex; }
+/* The count leads on the hunt hex: 51 px (1.4x the 36 px cooldown digit), cream (inline), centred low, with the icon shrunk
+   and raised above it (paw 52 px at y 32..84; the count's ink starts near y 88) so the two never touch. The cooldown readout
+   outside a hunt is the base rule, unchanged. On the desktop / pad strip the centred digit moves to the same lower band. */
+.cw-hex--hunt .cw-hex-cdnum {
+    top: auto; bottom: 20px; height: 46px;
+    font-size: 51px;
+}
+.cw-hex--hunt .cw-hex-icon {
+    position: absolute;
+    left: 49px; top: 32px;
+    width: 52px; height: 52px;
+}
+.cw-hud--desktop .cw-hex--hunt .cw-hex-cdnum,
+.cw-hud--pad .cw-hex--hunt .cw-hex-cdnum {
+    top: auto; bottom: 20px; height: 46px;
+    font-size: 51px;
+}
+/* POUNCE carries the tenths: the word (y 64..90) sits above them, so in the kill state they drop to the 36 px cooldown size in the
+   cooldown band (y 98..138). Arming and live-not-legal keep the 51 px count. */
+.cw-hex--kill.cw-hex--hunt .cw-hex-cdnum,
+.cw-hud--desktop .cw-hex--kill.cw-hex--hunt .cw-hex-cdnum,
+.cw-hud--pad .cw-hex--kill.cw-hex--hunt .cw-hex-cdnum {
+    visibility: visible;
+    top: auto; bottom: 12px; height: 40px;
+    font-size: 36px;
+}

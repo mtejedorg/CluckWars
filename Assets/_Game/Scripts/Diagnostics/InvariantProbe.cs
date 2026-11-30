@@ -23,7 +23,8 @@ namespace CluckWars.Diagnostics
     /// Round-start lines (ok and FAIL) end with <c> zn=.. au=.. dc=..</c>: live placed (World) zones, live auras
     /// (Caster-anchored zones, WP4) and Doppelganger decoys, all of which must be 0 (B10, <see cref="RoundInvariants.StartCounts"/>).
     /// While a Slow aura lives, every peer also samples each rival inside it (<see cref="AuraVictimSampler"/>): the
-    /// victim's replicated <c>ControlVfx.Snared</c> must be on (WP4, the CW-217 lesson - state on a REMOTE peer, not logs).
+    /// victim's replicated <c>ControlVfx.Snared</c> must be on (WP4, the CW-217 lesson - state on a REMOTE peer, not logs),
+    /// unless the game itself refused the slow on that frame (<see cref="RoundInvariants.ExcuseAuraSlow"/>, BL-145).
     /// Read-only; it never changes gameplay and never throws (an exception inside a check is logged as an Error).
     /// </remarks>
     public sealed class InvariantProbe : MonoBehaviour
@@ -61,12 +62,35 @@ namespace CluckWars.Diagnostics
         private readonly List<uint> _auraGone = new List<uint>(4);
         private readonly List<(uint zone, uint victim)> _victimKeys = new List<(uint, uint)>(16);
 
+        private AbilityRegistrySO _abilityRegistry;
+        private float _knownRoundStartCooldown = -1f;
+
         [Inject]
-        public void Construct(ILogService log) => _log = log;
+        public void Construct(ILogService log, AbilityRegistrySO abilityRegistry)
+        {
+            _log = log;
+            _abilityRegistry = abilityRegistry;
+        }
+
+        /// <summary>The largest opening cooldown of any registered ability (Death Mark's), for slots a proxy cannot see.</summary>
+        private float KnownRoundStartCooldown
+        {
+            get
+            {
+                if (_knownRoundStartCooldown >= 0f) return _knownRoundStartCooldown;
+                float max = 0f;
+                if (_abilityRegistry == null)
+                    _log?.Error(Source, "No AbilityRegistrySO bound: a remote chicken's opening cooldown cannot be checked, so the " +
+                        "cooldowns-zero invariant reports it as leftover.");
+                else
+                    foreach (var ab in _abilityRegistry.ActiveAbilities)
+                        if (ab != null) max = Mathf.Max(max, ab.RoundStartCooldown);
+                return _knownRoundStartCooldown = max;
+            }
+        }
 
         private void Start()
         {
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
             DiagnosticsObjects.KeepAcrossScenes(gameObject);
         }
 
@@ -89,11 +113,109 @@ namespace CluckWars.Diagnostics
                 Observe(gm);
                 World(gm);
                 Auras(gm.Runner);
+                BaseWalls(gm);
+                Contacts(gm);
             }
             catch (Exception e)
             {
                 // A probe must never take the game down; say what broke instead.
                 _log?.Error(Source, $"Invariant probe failed ({e.GetType().Name}: {e.Message}); continuing.");
+            }
+        }
+
+        private readonly Dictionary<uint, float> _intruding = new Dictionary<uint, float>(4);
+        private readonly HashSet<uint> _intrusionReported = new HashSet<uint>();
+        private int _intrusionRound = -1;
+
+        /// <summary>
+        /// No rival chicken ends inside a claimed base. Only chickens this peer holds authority over: that is where the clamp runs and
+        /// the pose has no network lag in it. <c>Invariant FAIL base-intrusion</c> (Error), once per chicken per round.
+        /// </summary>
+        private void BaseWalls(GameManager gm)
+        {
+            if (_intrusionRound != _round) { _intrusionRound = _round; _intruding.Clear(); _intrusionReported.Clear(); }
+            if (!gm.IsMatchRunning || gm.Config == null) { _intruding.Clear(); return; }
+
+            float radius = gm.Config.BaseKeepOutRadius, now = SimClock.Now(gm.Runner);
+            var bases = PlayerBase.ActiveBases;
+            var all = ChickenController.ActiveControllers;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var c = all[i];
+                if (c == null || c.Object == null || !c.Object.IsValid || !c.HasStateAuthority || c.IsDecoy) continue;
+                if (c.Combat != null && c.Combat.IsRemoved) continue;
+                if (c.Traversal != null && c.Traversal.IsUnsticking) continue;
+
+                uint id = c.Object.Id.Raw;
+                bool inside = false;
+                int corner = -1;
+                for (int b = 0; b < bases.Count && !inside; b++)
+                {
+                    var pb = bases[b];
+                    if (pb == null || pb.Object == null || !pb.Object.IsValid || !pb.IsClaimed || pb.CornerIndex == c.HomeCornerIndex) continue;
+                    Vector3 p = c.transform.position, at = pb.transform.position;
+                    inside = RoundInvariants.IsBaseIntrusion(new Vector2(p.x - at.x, p.z - at.z).magnitude, radius);
+                    corner = pb.CornerIndex;
+                }
+
+                if (!inside) { _intruding.Remove(id); continue; }
+                if (!_intruding.TryGetValue(id, out float since)) { _intruding[id] = now; continue; }
+                if (now - since < RoundInvariants.BaseIntrusionSeconds || !_intrusionReported.Add(id)) continue;
+                _log.Error(Source, $"Invariant FAIL base-intrusion expected=outside actual=inside-corner-{corner} who={c.name} home={c.HomeCornerIndex} round={_round}");
+            }
+        }
+
+        private readonly HashSet<uint> _contactSeen = new HashSet<uint>();
+        private int _contactRound = -1;
+        private float _contactMetres = -1f;
+
+        /// <summary>
+        /// The distance that counts as contact: the smallest offensive reach in the registry (Stun, Shove, Steal), the
+        /// definition of the match simulator (BL-208). 0 when no registry or no such ability is bound (then no line is written).
+        /// </summary>
+        private float ContactMetres
+        {
+            get
+            {
+                if (_contactMetres >= 0f) return _contactMetres;
+                if (_abilityRegistry == null) return 0f;
+                float min = float.MaxValue;
+                foreach (var ab in _abilityRegistry.ActiveAbilities)
+                    if (ab != null && (ab.Job == AbilityJob.Stun || ab.Job == AbilityJob.Shove || ab.Job == AbilityJob.Steal) && ab.IndicatorRange > 0f)
+                        min = Mathf.Min(min, ab.IndicatorRange);
+                return _contactMetres = min == float.MaxValue ? 0f : min;
+            }
+        }
+
+        /// <summary>
+        /// <c>Telemetry contact</c>: the first time, per round, a chicken this peer holds authority over is within
+        /// <see cref="ContactMetres"/> of another chicken (one line per seat across a session). Read-only.
+        /// </summary>
+        private void Contacts(GameManager gm)
+        {
+            if (_contactRound != _round) { _contactRound = _round; _contactSeen.Clear(); }
+            if (!gm.IsMatchRunning || _log == null) return;
+            float reach = ContactMetres;
+            if (reach <= 0f) return;
+            var all = ChickenController.ActiveControllers;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var c = all[i];
+                if (c == null || c.Object == null || !c.Object.IsValid || !c.HasStateAuthority || c.IsDecoy) continue;
+                if (c.Combat != null && c.Combat.IsRemoved) continue;
+                if (_contactSeen.Contains(c.Object.Id.Raw)) continue;
+                for (int j = 0; j < all.Count; j++)
+                {
+                    var o = all[j];
+                    if (o == null || o == c || o.Object == null || !o.Object.IsValid || o.IsDecoy) continue;
+                    if (o.Combat != null && o.Combat.IsRemoved) continue;
+                    float d = Planar.Distance(c.transform.position, o.transform.position);
+                    if (d > reach) continue;
+                    _contactSeen.Add(c.Object.Id.Raw);
+                    _log.Info(MatchTelemetry.Source, MatchTelemetry.Contact(MatchTelemetry.Tick(gm.Runner), MatchTelemetry.Seat(c), MatchTelemetry.Seat(o),
+                        _round, gm.MatchDurationSeconds - gm.TimeRemaining, d));
+                    break;
+                }
             }
         }
 
@@ -108,10 +230,11 @@ namespace CluckWars.Diagnostics
                 if (_haveState) _log?.Info(Source, $"Invariant state {_state}->{st} round={_round}");
                 _haveState = true;
                 _state = st;
-                if (st == MatchState.Active) _startCheckAt = Time.realtimeSinceStartup + StartCheckDelaySeconds;
+                // Simulation time, not wall time: under cw_timescale the sim runs seconds ahead of a real 0.5 s (BL-208).
+                if (st == MatchState.Active) _startCheckAt = SimClock.Now(gm.Runner) + StartCheckDelaySeconds;
                 if (st == MatchState.Ended) CheckEnd(gm);
             }
-            if (_startCheckAt >= 0f && Time.realtimeSinceStartup >= _startCheckAt)
+            if (_startCheckAt >= 0f && SimClock.Now(gm.Runner) >= _startCheckAt)
             {
                 _startCheckAt = -1f;
                 if (gm.State == MatchState.Active) CheckStart(gm);
@@ -120,6 +243,18 @@ namespace CluckWars.Diagnostics
 
         private void CheckStart(GameManager gm)
         {
+            // BL-146: every round-start invariant describes a match, and a live PlayerBase is what says one exists. The
+            // Ability Lab holds a GameManager Active with no base, no bots and a 3600 s clock, so all four failed there on
+            // every load and made each lab session read as broken. Skipped out loud, so a real match that somehow lost its
+            // bases still says something.
+            FillBases();
+            if (!RoundInvariants.RoundStartIsCheckable(_bases.Count))
+            {
+                _log?.Info(Source, $"Invariant round-start skipped round={_round}: no PlayerBase in this scene, so there is " +
+                    "no match to check (the Ability Lab spawns none).");
+                return;
+            }
+
             _chickens.Clear();
             var all = ChickenController.ActiveControllers;
             for (int i = 0; i < all.Count; i++)
@@ -129,10 +264,19 @@ namespace CluckWars.Diagnostics
                 float cd = 0f;
                 int active = 0;
                 var a = c.Abilities;
+                float intro = gm.IntroRemaining;
                 if (a != null)
                     for (int s = 0; s < AbilityController.SlotCount; s++)
                     {
-                        cd = Mathf.Max(cd, a.CooldownRemaining(s));
+                        // Loadouts are replicated (AbilityController.LoadoutCodes, audit A03), so GetSlot names the same
+                        // ability on every peer. Before that a proxy's slots held the prefab defaults (shared2
+                        // 2026-11-03: a proxy read Peck where the host held Death Mark). An empty slot still takes the
+                        // unknown-slot rule: the opening cooldown or nothing.
+                        var ability = a.GetSlot(s);
+                        float remaining = a.CooldownRemaining(s);
+                        cd = Mathf.Max(cd, ability != null
+                            ? RoundInvariants.CooldownLeftover(remaining, ability.RoundStartCooldown, intro)
+                            : RoundInvariants.CooldownLeftoverUnknownSlot(remaining, KnownRoundStartCooldown, intro));
                         if (a.IsSlotActive(s)) active++;
                     }
                 var p = c.transform.position;
@@ -148,8 +292,7 @@ namespace CluckWars.Diagnostics
                     IsBot = c.IsBot,
                 });
             }
-            FillBases();
-            _piles.Clear();
+            _piles.Clear();                 // the bases were filled at the top, by the checkable gate
             var piles = FoodPile.ActivePiles;
             for (int i = 0; i < piles.Count; i++)
             {
@@ -157,7 +300,7 @@ namespace CluckWars.Diagnostics
                 if (p == null || p.Object == null || !p.Object.IsValid) continue;
                 _piles.Add((p.Amount, p.MaxAmount));
             }
-            if (_map == null) _map = FindFirstObjectByType<MapGenerator>();
+            if (_map == null) _map = MapGenerator.Instance;
 
             // B10 leftovers: what the previous round placed must be gone (the check runs during the intro: nobody can cast).
             int zones = 0, auras = 0, decoys = 0;
@@ -288,7 +431,7 @@ namespace CluckWars.Diagnostics
         /// </summary>
         private void Auras(NetworkRunner runner)
         {
-            float now = Time.realtimeSinceStartup;
+            float now = SimClock.Now(runner);
             _auraSeen.Clear();
             var zones = AbilityZone.ActiveZones;
             for (int i = 0; i < zones.Count; i++)
@@ -326,8 +469,7 @@ namespace CluckWars.Diagnostics
                     if (c == null || c.Object == null || !c.Object.IsValid || c.IsDecoy || c.Id == z.OwnerChicken) continue;
                     if (c.Combat != null && c.Combat.IsRemoved) continue;
                     var p = c.transform.position;
-                    float dx = p.x - center.x, dz = p.z - center.z;
-                    bool deep = RoundInvariants.IsDeepInsideAura(Mathf.Sqrt(dx * dx + dz * dz), radius);
+                    bool deep = RoundInvariants.IsDeepInsideAura(Planar.Distance(p, center), radius);
                     var key = (id, c.Object.Id.Raw);
                     bool known = _auraVictims.TryGetValue(key, out var v);
                     if (!known && !deep) continue;   // never deep inside: no record
@@ -341,7 +483,15 @@ namespace CluckWars.Diagnostics
                     // evidence in a mixed situation; not-snared is strong (deep inside, no enemy slow at all). The merge
                     // rule therefore asks for a remote=1 ok from a session where a cw_autoaura peer cast into a rival on
                     // purpose, not from any aura line.
-                    v.Tally = RoundInvariants.SampleAuraVictim(v.Tally, deep, (c.ControlFlags & ControlVfx.Snared) != 0, now);
+                    //
+                    // BL-145: a frame the game itself refuses the slow on is no evidence. CheckAbilityZoneSlow refuses on
+                    // exactly two conditions this peer can also read - a slow-immunity window (Egg Shell, the Shield) and a
+                    // base wall across the line from the aura's centre - so they are excused rather than counted as
+                    // not-snared. Both still appear on the aura line; nothing is dropped silently.
+                    var excuse = deep
+                        ? RoundInvariants.ExcuseAuraSlow(c.IsSlowImmune, PlayerBase.WallBetween(center, p))
+                        : RoundInvariants.AuraExcuse.None;
+                    v.Tally = RoundInvariants.SampleAuraVictim(v.Tally, deep, (c.ControlFlags & ControlVfx.Snared) != 0, excuse, now);
                     _auraVictims[key] = v;
                 }
             }
@@ -367,7 +517,8 @@ namespace CluckWars.Diagnostics
                     _log?.Error(Source, new InvariantFailure("aura-victim-snared",
                         ">=" + Mathf.RoundToInt(RoundInvariants.AuraMinSnaredShare * 100f) + "%",
                         v.Tally.Snared + "/" + v.Tally.Deep, v.Victim).Line() +
-                        " owner=" + owner + " remote=" + (v.Remote ? 1 : 0) + " round=" + _round);
+                        " owner=" + owner + " remote=" + (v.Remote ? 1 : 0) + " round=" + _round +
+                        " excused=" + v.Tally.Excused + " immune=" + v.Tally.ImmuneSamples + " wall=" + v.Tally.WalledSamples);
             }
         }
     }

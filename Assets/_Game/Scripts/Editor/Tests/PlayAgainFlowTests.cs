@@ -86,7 +86,7 @@ namespace CluckWars.Tests
         }
 
         private static bool Resolve(LastSetupRecord rec, AbilityRegistrySO reg, out ResolvedLastSetup r, out string problem) =>
-            LastSetupResolver.TryResolve(rec, reg.All, out r, out problem);
+            LastSetupResolver.TryResolve(rec, reg.All, LoadoutMode.Free, out r, out problem);
 
         // ---- PlayerPreferences.LastSetup -----------------------------------------------------------
 
@@ -417,13 +417,13 @@ namespace CluckWars.Tests
         {
             // Not built through PreEquippedLoadout.Resolve, so a regression in that helper cannot
             // make the fixture and the resolver agree on a wrong answer. Warrior / Relentless per the
-            // shipped data: Peck.PeckSlotPreEquippedBy and Headbutt.SignaturePreEquippedBy name
-            // Relentless, plus one Warrior ability (CluckShock) and one shared one (EggShell).
+            // shipped data: Peck.PeckSlotPreEquippedBy and CluckShock.SignaturePreEquippedBy name
+            // Relentless (Headbutt's signature moved to the Shove, 2026-11-05), plus two more Warrior-legal abilities.
             var reg = Registry();
-            var names = new[] { "Peck", "Headbutt", "CluckShock", "EggShell" };
+            var names = new[] { "Peck", "CluckShock", "WingSlam", "SpeedBurst" };
             var rec = new LastSetupRecord
             {
-                Class = (int)ChickenClass.Warrior, Subclass = (int)ChickenSubclass.Warrior_Relentless,
+                Class = (int)ChickenClass.Warrior, Subclass = (int)ChickenSubclass.Warrior_Enforcer,
                 Abilities = names, Mode = (int)SessionMode.Solo,
             };
             Assert.IsTrue(Resolve(rec, reg, out var r, out var problem), problem);

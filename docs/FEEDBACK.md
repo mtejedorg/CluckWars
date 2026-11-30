@@ -71,7 +71,7 @@ arena into a solved puzzle.
 > **Phase 6 (2026-10) changes to this section.** The preview is now **instant and
 > local** (from the press frame, not after the hold threshold); "no target" is a
 > legal state drawn as a cream dashed ring, not a refusal; the cancel gesture is the
-> screen edge (touch), Esc / right mouse (keyboard) or B (pad); a target-gated move
+> screen edge (touch), Esc / right mouse (keyboard) or L3 (pad; B is slot 3 since 2026-11-20); a target-gated move
 > released with nobody in range fizzles. Items below are marked where they changed.
 
 While the ability button is held:
@@ -96,12 +96,12 @@ While the ability button is held:
      is marked only when the bird is both steal-proof and control-immune (Egg Shell); against a
      Turtle the shove still lands.
    - **Self** — never marked. Self-buffs mark the caster's own ring instead.
-3. **Aim rotation** — **once the hold passes `TapHoldThresholdSeconds`**, the
-   movement stick rotates the aim instead of translating the chicken, for
-   directional abilities (cone / forward-offset / capsule / jump). Caster-centred
-   shapes (self-circle, aura, single-target) are rotation-invariant and keep normal
-   movement even on a long hold. A sub-threshold tap never pays this cost at all —
-   that is the "speed" half of the v0.6.1 decision above. The predicate is
+3. **Aim rotation** — **a hold never stops the chicken** (Maestro, 2026-10-31; it used to
+   turn the stick into facing, which froze the bird). Once the hold passes
+   `TapHoldThresholdSeconds`, for directional abilities (cone / forward-offset / capsule /
+   jump), **no device sends an explicit aim any more** (mouse and right-stick aim were removed
+   2026-11-20), so the stick steers both and moving is how you aim. Caster-centred shapes (self-circle, aura, single-target) are
+   rotation-invariant and need neither. The predicate is
    `AbilityBaseSO.IsDirectionalAim`, written as an *exclusion* list so a newly added
    shape is directional by default (a harmless wrong answer) rather than silently
    losing aim-rotate (a broken one).
@@ -114,7 +114,7 @@ While the ability button is held:
    dashed cream, and releasing is a fizzle (§3.3).
 6. **Cancel gesture** — **Phase 6:** drag the thumb to the screen edge (arms within 36 dp
    of a physical edge, disarms past 44 dp; **Phase 7:** the zone is drawn as soon as the hold
-   passes the tap threshold, see §11.7), Esc or right mouse on keyboard, B on pad.
+   passes the tap threshold, see §11.7), Esc or right mouse on keyboard, L3 on pad.
    System edge gestures and a lost finger cancel and never fire. Feedback while armed:
    see §11.
 
@@ -158,8 +158,9 @@ Fired the instant the ability resolves. All peers.
   direction, so the victim reads *where it came from*.
 - **Floating combat text** at the victim, rising and fading over 0.9 s:
   - Steal: `-5 🌽` at victim (warm red), `+5 🌽` at thief (green).
-  - Control: `STUN 1.5s`, `STUCK! 2.0s`, `SLOW 45%` (one kid word, STUCK, for root / pin; all pop words live in UiText `hud.pop.*`: STUN, STUCK!, SLOW, IMMUNE, FULL!, SAFE).
-  - Blocked: `BLOCKED` / `IMMUNE` in grey.
+  - Control: pops are words only, `STUN`, `STUCK`, `SLOW` (spec section 12 E2, 2026-11-08: the badge row owns the countdown, `STUN 1.5s` / `STUCK 1.2s`; one kid word, STUCK, for root / pin; the `STUCK!` bang was dropped 2026-11-10 so every control pop reads alike).
+  - Refused: `IMMUNE` (control-immune victim) and `SAFE` (steal-proof victim), kept as shipped (spec section 12 D8b). There is no BLOCKED pop.
+  - **Shipped words (UiText.csv, 2026-11-10).** Pops `hud.pop.*`: STUN, STUCK, SLOW, PUSH, IMMUNE, SAFE, FULL! and the self-only pops WADDLE, EGG!, HATCH!, POOF!, FAST!, HOP!, HUNT!, MISSED (2026-11-17: a hunt that ended without a kill; SAFE when the target was behind its wall or shelled), ROB -n, +n (spec section 12 D7b: self-pops are never drawn for rivals). Rows `hud.status.*` / `hud.badge.*`: STUN, STUCK, SLOW, WADDLE, EGG, HIDDEN, FAST; the timed rows carry the countdown (STUN 1.5s, STUCK 1.2s, WADDLE / EGG n.ns), the others are the word alone. The Streak particle family (wind lines) belongs to Speed alone; no other move emits it.
 - **Directional damage indicator** for the local player — an arc at the screen
   edge pointing at the attacker, fading over 1.2 s. This is the only reliable way
   to learn who hit you from off-screen.
@@ -252,7 +253,7 @@ Per-ability mapping (**v0.6.1** — changed values marked ⚠ are live balance c
 | Wing Slam | Cone | 2.5 | 120° | directional, aimable |
 | Peck | Cone | ⚠ 2.4 | ⚠ 140° | ⚠ was SelfCircle r2.0; area 12.57 → 7.04 m² (−44%) |
 | Sneaky Steal | SingleTarget | 3.0 | — | requires cargo; ⚠ now marks only the one it robs |
-| Mark Kill | SingleTarget | 8.0 | — | ⚠ preview now applies isolation + rival rules |
+| Mark Kill | SingleTarget | 8.0 | — | ⚠ preview applies the rival rules (isolation removed by spec v2, 2026-10-31: the mark ignores crowds) |
 | Roll Push | ⚠ Capsule | ⚠ 1.05 | ⚠ 4.0 | ⚠ was ForwardCircle r1.8 @1.2; area 10.18 → 11.86 m² (+17%) |
 | Dive Bomb (`RollTrampleAbilitySO`) | Capsule | 2.05 | 3.25 | shipped values, see the reach note below |
 | Feather Trap | ForwardCircle | 3.6 | 4.5 | placed zone, persists 5 s; shipped values |
@@ -283,7 +284,7 @@ Today a ring colour shows *which* state, but nothing shows **how long** or
 - **Depleting arc** — the existing status ring gains a radial wipe that drains
   over the remaining duration. Time-left becomes readable without a number.
 - **Status badge stack** above the nameplate — one small icon per active status
-  with a numeric countdown (`⚡1.4s`). Stacks vertically, most severe on top.
+  with the countdown on the timed states (`STUN 1.5s`, `STUCK 1.2s`, `WADDLE 0.8s`, `EGG 1.6s`) and the word alone on the rest (`SLOW`, `FAST`, `HIDDEN`); the row owns the number and the pops are words only (spec section 12 E2a). Stacks vertically, most severe on top.
 - **Shape coding per §1.3** — stun keeps orbiting stars, root gets a static
   ground shackle glyph, slow gets trailing streaks. Distinguishable in greyscale.
 
@@ -297,7 +298,7 @@ Today a ring colour shows *which* state, but nothing shows **how long** or
 |---|---|---|---|
 | **Stunned** | all red-crossed, `CanCast` false | greyed | blocked |
 | **Rooted** | normal (casting still allowed) | greyed + shackle glyph | blocked |
-| **Slowed** | normal | cyan tint + `×0.45` label | allowed |
+| **Slowed** | normal | cyan tint (no label; the SLOW row names the state, E6a) | allowed |
 | **Free** | normal | normal | allowed |
 
 This directly encodes `ControlRules.CanMove / CanCast / CanCollect` in the UI, so
@@ -390,6 +391,7 @@ as of v0.6 Stages 1–5. Status is marked against shipped code, not against inte
 | 28 | Slot unavailable for my class | Refusal | §6 | ✅ | Hex is `display: none` — ART §6.6's slot-3 visibility rule already removes it from the layout, so there is nothing left to mark. |
 | 29 | My press was ignored | Refusal | §6 | 🟡 | Visual half shipped — `AbilityController.TryConsumeDeniedPress` drives a decaying bump, `DeniedPressBumpAmplitudePx` over `DeniedPressBumpDurationSeconds` at `DeniedPressBumpOscillations` cycles. **Outstanding: the short muted click SFX.** Phase 6 added the fizzle and cancel sounds (`AbilityFizzle`, `AbilityCancel`) but not a denied-press click. |
 | 30 | My buff is active and expiring | Aftermath | caster self-ring drains | ✅ | `ControlStateVFX` buff ring at `SelfBuffRingRadius` (0.80), deliberately outside the 0.62 status ring so "my buff is running out" and "I am slowed" read as two concentric rings rather than one flickering one. |
+| 31 | Peck is a cast: casting, landed, cut (BL-206, 2026-11-21) | Aftermath | caster self-ring, mound beat | ✅ | **Casting:** the Peck clip's speed is scaled so one play lasts exactly the cast, and the self ring drains over the cast, on every peer (same ring family as case 30). **Landed:** the mound bite beat plays on `PeckLandedEventId`. **Hex sweep (BL-212):** on the local player's Peck hex a cream layer rises from the bottom over exactly the cast (elapsed over the effective cast, read from the same replicated timer as the ring, so a balance delta on the cast moves it too), then disappears and the cooldown sweep carries on alone; touch arc and desktop / pad strip share it. **Cut** (a stun, a shove, an execution or an emptied pile): instant drop to idle, the ring vanishes, and (BL-213) a small straw-cream puff at the bird's beak on every peer plus a 0.3 s red flash on the local player's own Peck hex (`PeckCutEventId`, observed through `ChickenLocalEvents.PeckCut`; the puff is the Peck contact puff, 2 fading in place under Reduced Motion, none on a hidden or faded bird). **No cut cue** when the cast completes, and when the chicken ends it with its own next move (a handoff the player chose; the spec is silent, so none). No text. |
 
 **Rollup (v0.6.1):** 25 implemented, 5 partial, 1 deferred. Phase 6 reworked cases 2, 5,
 7, 8, 25, 27 and answered the fizzle half of case 10; the counts above were not
@@ -424,7 +426,7 @@ Drag/Snare split.)
 
 Since the Drag/Snare split, a pile drag is conveyed *only* by persistent state: the
 `ChickenStateOverlays` streak blob (held still for a Drag, breathing for a Snare) and the
-`TouchControlsController` joystick tint with its `×0.45` label. The floating `SLOW nn%`
+`TouchControlsController` joystick tint (no label since E2a / E6a). The floating `SLOW nn%`
 text that used to mark the *moment* it began is deliberately gone — a Drag is
 `SlowSource.Pile` or `SlowSource.Collision`, ambient friction with nobody to blame and no
 deadline, and a one-shot popup for a continuous cause is a lie about its shape.
@@ -438,7 +440,7 @@ finding.
 
 **Ruled out upstream — do not "fix" it by re-adding the Drag text.** Suppressing the
 popup for Drag is precisely what makes the Snare popup mean something: a floating
-`SLOW 45%` now reliably says *an enemy did this to you*. Restoring it for Drag would
+`SLOW` (a word only since E2, 2026-11-08) now reliably says *an enemy did this to you*. Restoring it for Drag would
 restore the ambiguity the split was built to remove. If the playtest confirms the
 problem, the fix has to come from a different channel (a stronger onset transition on the
 existing streaks, an audio tell, a one-shot on the stick tint) — not from the text.
@@ -502,12 +504,12 @@ Feather Aura, food piles, collisions. It is a `Mathf.Min` over live sources with
 time anywhere in it. Two overlapping slow sources have no single deadline, and a source
 you are still standing in has no deadline at all.
 
-So a draining bar on a slow row would be **inventing a fact**. Instead the slow row
-shows its **magnitude** — `×0.45` — which is the honest number for that state, and the
-one that actually changes the player's decision ("how much slower am I" beats "for how
-long", when the answer to the latter is "until you move"). The same choice is made
+So a draining bar on a slow row would be **inventing a fact**. The slow row therefore
+carries no number at all: it reads the word **SLOW** (spec section 12 E2a and E6a; the
+earlier `×0.45` magnitude label was dropped on 2026-11-08 because pops are words only and
+a row shows a countdown only where a deadline exists). The same choice is made
 identically in three places: `ChickenStatusBadges` (world badge), the HUD status strip,
-and the move stick's tint label. `HudFeedbackStyle.HasDrainBar` is the single predicate.
+and the move stick's tint. `HudFeedbackStyle.HasDrainBar` is the single predicate.
 
 This is a deliberate divergence from §5.1's "one small icon per active status **with a
 numeric countdown**" and is recorded here rather than silently dropped.
@@ -525,7 +527,7 @@ Two new components, three extended, one new service. No RPCs added.
 - `TargetHighlight` (MonoBehaviour on every chicken) — the threat overlay
   requested by the brief; additive sprite + tint, never touches the body material
   so it cannot fight the hit-flash (same discipline as `ChickenStateOverlays`).
-- `FloatingTextService` — pooled world-space text popups (`-5 🌽`, `STUN 1.5s`).
+- `FloatingTextService` — pooled world-space text popups (`-5 🌽`, `STUN`).
 - `HitFeedback` — hit flash, impact lines, hit-confirm SFX, screen-edge
   direction arc.
 
@@ -578,7 +580,7 @@ HUD stylesheets; the player rules are in `docs/GDD.md` §10.1.
   is inside that slot's shape and the slot is not on cooldown (same 10 Hz verdict that makes
   the ground guide "hot"). 0.2 s scale pop, none under Reduced Motion.
 - **Desktop and pad.** The hexes become a non-clickable information strip with key badges
-  (Q / E / R / F, RB / RT / LB / LT), a cooldown number and the pip; see ART.md §6.8.
+  (a drawn arrow or Q W R E on keyboard by scheme, A / Y / B / X on pad), a cooldown number and the pip; an AUTO tag on the Peck hex while Auto-Peck is on; see ART.md §6.8.
 
 ### 11.2 Range guides
 Always-on ground outline per equipped slot (`AbilitySlotOverlay`): line width 0.06 with an ink
@@ -626,8 +628,8 @@ on the grass mean.
 
 ### 12.2 Honest preview forward
 The ground shape, the dashed / solid state, the target brackets and the hex's in-range pip use
-one direction (`AbilityAimForward`): the resolved explicit aim (mouse / right stick), else the
-touch soft-lock pick, else the bird's facing; it is also what the cast uses on release. A
+one direction (`AbilityAimForward`): the soft-lock pick, else the bird's facing (no explicit
+aim since 2026-11-20); it is also what the cast uses on release. A
 fizzle does not rotate the bird. The pip also hides on any real refusal and while the slot is
 re-arming, and a slot that is already running is not offered a preview.
 
@@ -661,4 +663,26 @@ Countdown digit 250 px in the top third; the slam-in peaks at 1.4x (`MenuJuicePo
 was 1.7x) so it never reaches the YOU pill. Touch hold hint: one phrase per line, right margin
 130 px clear of the cancel strip ("Hold to see the reach", "Let go to use it", "Slide to the edge
 to cancel"); pad and keys keep the one-line mid-dot copy above the info strip. Pop words (STUN,
-STUCK!, SLOW, IMMUNE, FULL!, SAFE) all come from UiText.
+STUCK, SLOW, IMMUNE, FULL!, SAFE) all come from UiText.
+
+## 13. Thief loot mark (2026-11-24, BL-219)
+
+The Thief's loot mark has one rule of sight: **only the Thief and the marked rival see it and its reward** (owner, 2026-11-24: "Sólo thief y víctima. No debería ser una corona, lo que es confuso si no le cae al líder. Debería ser como una bolsa de monedas."). A bystander's screen is unchanged. The identity is a **coin bag**, never a crown. The end-of-clock prize has **no feedback of its own** ("se queda, pero sin feedback propio por ahora"). Everything is local presentation read from replicated state (`ThiefLoot.State`, `MarkedTarget`) and `ChickenLocalEvents.LootTaken`; nothing is sent. The design is `docs/superpowers/specs/2026-11-23-thief-loot-mark-design.md` sections 11 and 22.
+
+**The gate.** `LootPresentationRules.Resolve` (pure) says whether the local player is the Thief (a live mark on a living rival) or the marked rival; `LootFeedback` (`Visuals/`, one scene-level object, created by the first `RivalIndicator` like `MarkFeedback`) publishes `LootFeedback.Current`; every presenter draws only from it. `LootFeedbackTests` pins the three roles and a source guard keeps the presenters from reading a chicken's loot state themselves.
+
+| Who | What | Drawn by | Reuses |
+|---|---|---|---|
+| Thief | Coin-bag marker over the marked rival, on its floor arrow outside the circle round his bird, pinned to the edge with no arrow; hops (0.2 s, not under Reduced Motion) when the mark moves to another bird | `MarkHudController.Loot.cs`, `MarkHud.uxml` (`LootMarker`) | the Hunt marker's anchor, placement and on-arrow scale (`ResolveAnchor`, `MarkerPlacement`, `HuntRules.MarkerScale`) |
+| Thief | The marked rival's floor arrow forced on, emphasised, in the bag's gold (grey while blocked) | `RivalIndicator`, `MarkFeedback.IsMarkedByLocal` / `MarkArrowTint` | the Hunt's emphasised target arrow |
+| Thief | Gold ground brackets while the rival is inside Steal's reach (`IndicatorRange` of the Steal ability); grey when blocked | `LootFeedback` over a second `HuntBrackets` | the Hunt's brackets mesh (`ApplyColour`; it never touches the Hunt's statics) |
+| Thief | Blocked state: the lock badge (a wall of its base) or the egg badge (a shell) on the marker | `MarkHudController.Loot.cs` | the Hunt's two corner badges |
+| Thief | Steal button dot: empty, growing with the cooldown while the mark is coming; solid gold from `LootLeadSeconds` before Steal is ready (the passive's number); pulses while the marked rival is in reach | `TouchControlsController.Hud.cs` `ApplyLootHex`, `LootHexRules` | the Hunt hex's dot (`HuntDot`, class `cw-hex--loot`) |
+| Thief | `LOOT +n` pop and a strong buzz when a marked steal pays; n is the event's bounty. The ordinary `+n` grab pop shows only the take | `LootFeedback.OnLootTaken`, `HitFeedback.OnCargoChanged` | self-pop path; `HapticKind.HuntPounce` |
+| Thief | `SAFE` over the victim when the victim's authority refuses the marked steal (a wall or a shell; a shell the Thief's own authority already knew is the existing SAFE) | `LootFeedback.OnMarkedStealRefused` | the Hunt's SAFE word |
+| Marked rival | Coin-bag badge with the word LOOT over its own nameplate; fades out in 0.3 s with no word when the mark leaves | `MarkHudController.Loot.cs` (`LootBadge`) | one screen-space badge; not a status-badge row (those wear prefab sprites) |
+| Marked rival | `MARKED!` pop and a short buzz when the mark lands | `LootFeedback.WarnLanded` | self-pop; `HapticKind.HuntLive` |
+| Marked rival | A bag on the Thief's arrow (where the arrow is drawn) | `MarkHudController.Loot.cs` (`LootArrowBag`) | the Hunt's hunter-skull badge placement |
+| Everyone else | Nothing | | |
+
+Hidden rival: Hide hides the bag from the Thief as it hides the bird (no marker, no brackets, no forced arrow). Words (`UiText.csv`, working words for the narrative designer): `hud.pop.marked` MARKED!, `hud.pop.lootTake` LOOT +{n}, `hud.badge.loot` LOOT; SAFE is the existing `hud.pop.safe`. Colours: `FeedbackPaletteSO.LootGoldColor`, `LootEmptyColor` (`FeedbackTuning`). **The bag is a placeholder**: `CoinBagGlyph` paints a sack, a tie and a coin with `Painter2D` in the palette's gold, ink and cream; the 2D artist replaces it with an icon. The hit-confirm sound the design lists already plays on any Steal that hits somebody (`HitFeedback`), so the marked steal has it.

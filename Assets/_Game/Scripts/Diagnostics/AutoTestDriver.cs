@@ -60,13 +60,13 @@ namespace CluckWars.Diagnostics
 
         private void Start()
         {
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
             DiagnosticsObjects.KeepAcrossScenes(gameObject);
             _cfg = AutoTestArgs.Read(_log);
             if (!_cfg.AnyKey) { enabled = false; return; }
 
             foreach (var p in _cfg.Problems) _log.Warn(Source, "AutoTest config: " + p);
             _log.Info(Source, _cfg.Describe());
+            _log.Info(Source, $"AutoTest kits perk={_cfg.Perk} botperks={(_cfg.BotPerks.Length > 0 ? string.Join(",", _cfg.BotPerks) : "-")}");
             if (_cfg.AutoDisconnect > 0)
                 _log.Info(Source, $"AutoTest autodisconnect={_cfg.AutoDisconnect}s: this peer freezes {AutoTestRules.AutoDisconnectStallSeconds} s " +
                     "into its first multiplayer round, then presses REJOIN (CW-218).");
@@ -160,12 +160,17 @@ namespace CluckWars.Diagnostics
 
         // ---- menu: HOST / JOIN -> class -> loadout -> READY -> START / JOIN MATCH ---------------------------------
 
+        /// <summary>The main menu is built, nothing is loading, and no <c>-cw_menushots</c> walk is holding it: the
+        /// auto-test may start pressing. The hold is a diagnostics matter, so it is combined here and not in the menu.</summary>
+        private static bool MenuIsIdle(MenuUiController menu) =>
+            menu != null && menu.AutoTestPagesReady && !MenuShotsDriver.Holding;
+
         private IEnumerator MenuFlow()
         {
             var role = _cfg.AutoHost ? "host" : _cfg.AutoJoin != null ? "join" : "solo";
             float t0 = Time.realtimeSinceStartup;
             MenuUiController menu = null;
-            while (menu == null || !menu.AutoTestIdle)
+            while (!MenuIsIdle(menu))
             {
                 if (Time.realtimeSinceStartup - t0 > MenuWaitSeconds)
                 {
@@ -177,9 +182,18 @@ namespace CluckWars.Diagnostics
             }
             yield return new WaitForSecondsRealtime(1f);   // the first page's slide-in
 
+            // A fresh profile starts on the onboarding ramp, which locks classes and abilities; the auto-test
+            // must see the full roster. Honoured by the menu only in dev-tools builds.
+            menu.AutoTestBypassRamp = true;
+
             var mode = _cfg.AutoHost ? SessionMode.Host : _cfg.AutoJoin != null ? SessionMode.Join : SessionMode.Solo;
             _log.Info(Source, $"AutoTest {role}: {mode} button, class {_cfg.Class}.");
             if (!menu.AutoTestChooseMode(mode)) yield break;
+            if (_cfg.BotPerks.Length > 0)
+            {
+                menu.AutoTestForceBots(_cfg.BotPerks);
+                _log.Info(Source, $"AutoTest {role}: bots pinned to {string.Join(",", _cfg.BotPerks)} (None rolls).");
+            }
             yield return new WaitForSecondsRealtime(StepSeconds);
 
             if (!menu.AutoTestPickClass(_cfg.Class))
@@ -188,6 +202,12 @@ namespace CluckWars.Diagnostics
                 yield break;
             }
             yield return new WaitForSecondsRealtime(StepSeconds);
+
+            if (_cfg.Perk != CluckWars.Abilities.ChickenSubclass.None && !menu.AutoTestPickPerk(_cfg.Perk))
+            {
+                _log.Error(Source, $"AutoTest {role}: could not pick perk {_cfg.Perk} for {_cfg.Class}; stopping.");
+                yield break;
+            }
 
             menu.AutoTestOpenLoadout();
             yield return new WaitForSecondsRealtime(StepSeconds);
@@ -292,7 +312,7 @@ namespace CluckWars.Diagnostics
             var path = Path.Combine(Application.persistentDataPath, ResultFileName);
             try
             {
-                BuildInfo.TryLoad(out var sha, out _, out _);
+                BuildInfo.TryLoad(out var sha, out _, out _, out _);
                 var json = JsonUtility.ToJson(new Result
                 {
                     code = code,
@@ -319,6 +339,8 @@ namespace CluckWars.Diagnostics
 
             TickAutoZone(valid ? gm : null);   // before autoplay: the reservation must hold before its first cast
             TickAutoAura(valid ? gm : null);   // same, and its steer must be set before the fake player decides (AutoTestDriver.Aura.cs)
+            TickMarkShots(valid ? gm : null);  // same: its steer and presses go through the fake player (AutoTestDriver.Mark.cs)
+            TickWarriorShots(valid ? gm : null);   // photographs only (AutoTestDriver.Warrior.cs)
             TickAutoPlay(valid ? gm : null);
             TickShots(valid ? gm : null);
             if (!valid) return;
@@ -543,7 +565,7 @@ namespace CluckWars.Diagnostics
                 {
                     _zonePhase = AutoZonePhase.Unavailable;
                     _log.Warn(Source, "AutoTest autozone: nothing in this loadout outlives a round (no zone ability, no Doppelganger); " +
-                        "nothing is placed this run. Use cw_class Fatty (Root Egg) or Speedy (Feather Trap).");
+                        "nothing is placed this run. Use cw_perk Fatty_Hoarder (Root Egg) or Assassin_Spoiler (Smoke Roost).");
                     return;
                 }
                 _zoneAbility = _zoneSlots[_zoneSlot].name;
@@ -591,6 +613,7 @@ namespace CluckWars.Diagnostics
         private void TickAutoPlay(GameManager gm)
         {
             if (_autoPlay == null || !_cfg.AutoPlay) return;
+            if (gm != null && gm.Runner != null) SimClock.Bind(gm.Runner);   // auto-play and the probes run on simulation time (BL-208)
             bool run = gm != null && gm.IsMatchRunning;
             var self = run ? LocalChicken() : null;
             if (run != _autoPlayOn)
@@ -600,7 +623,7 @@ namespace CluckWars.Diagnostics
                 {
                     // One personality per client, from its PlayerId, so the clients of a session play differently.
                     int playerId = self != null ? self.Object.InputAuthority.PlayerId : 0;
-                    _autoPlay.Configure(playerId);
+                    _autoPlay.Configure(playerId, AutoPlayPersonality.TryParse(_cfg.Personality, out var forced) ? forced : (AutoPlayPersonality?)null);
                     _lastAutoPlayState = _autoPlay.State;
                     _lastAutoPlayGoal = _autoPlay.Goal;
                     _nextAutoPlayBeatAt = 0f;
@@ -613,9 +636,9 @@ namespace CluckWars.Diagnostics
             }
             if (!run) return;
 
-            _autoPlay.Tick(self, Time.unscaledTime);
-            // Every state or goal change, and a heartbeat every 5 s: the next run's log explains itself.
-            float now = Time.realtimeSinceStartup;
+            _autoPlay.Tick(self, SimClock.Now());
+            // Every state or goal change, and a heartbeat every 5 simulated s: the next run's log explains itself.
+            float now = SimClock.Now();
             if (_autoPlay.State != _lastAutoPlayState || _autoPlay.Goal != _lastAutoPlayGoal)
             {
                 _log.Info(AutoPlaySource, AutoPlayLog.Line(
@@ -724,15 +747,6 @@ namespace CluckWars.Diagnostics
             }
         }
 
-        private static ChickenController LocalChicken()
-        {
-            var all = ChickenController.ActiveControllers;
-            for (int i = 0; i < all.Count; i++)
-            {
-                var c = all[i];
-                if (c != null && c.Object != null && c.Object.IsValid && c.HasInputAuthority && !c.IsBot && !c.IsDecoy) return c;
-            }
-            return null;
-        }
+        private static ChickenController LocalChicken() => ChickenController.LocalDriven;
     }
 }

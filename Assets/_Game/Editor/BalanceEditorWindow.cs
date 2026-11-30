@@ -96,6 +96,8 @@ namespace CluckWars.Editor
             GUILayout.Space(16);
             DrawRosterIntegrity();
             GUILayout.Space(16);
+            DrawFixedKits();
+            EditorGUILayout.Space(8);
             DrawPreEquippedLoadouts();
             GUILayout.Space(16);
             DrawPreEquippedCompleteness();
@@ -125,6 +127,7 @@ namespace CluckWars.Editor
             ColHeader("Cap",     wI);
             ColHeader("Peck", wF);
             ColHeader("PkCD", wF);
+            ColHeader("PkCast", wF);
             ColHeader("Rate",    wF);
             ColHeader("Scale",   wF);
             EditorGUILayout.EndHorizontal();
@@ -143,6 +146,7 @@ namespace CluckWars.Editor
                 s.CargoCapacity  = IntField(s.CargoCapacity,    wI, minVal: 1);
                 s.PeckAmount     = FloatField(s.PeckAmount,     wF, minVal: 0.1f);
                 s.PeckCooldown   = FloatField(s.PeckCooldown,   wF, minVal: 0.05f);
+                s.PeckCastSeconds = Mathf.Clamp(FloatField(s.PeckCastSeconds, wF, minVal: 0f), PeckCastRange.min, PeckCastRange.max);
                 s.Scale          = FloatField(s.Scale,          wF, minVal: 0.1f);
 
                 EditorGUILayout.EndHorizontal();
@@ -291,6 +295,51 @@ namespace CluckWars.Editor
             }
         }
 
+        /// <summary>
+        /// The eight <see cref="LoadoutMode.Fixed"/> kits, editable per slot, plus every <see cref="FixedKit.ValidateRoster"/>
+        /// violation: the same validator the data-integrity test runs, so a kit breaking a rule shows here as it is edited.
+        /// </summary>
+        private void DrawFixedKits()
+        {
+            EditorGUILayout.LabelField("Fixed kits (LoadoutMode.Fixed; authored on each passive, slot order)", EditorStyles.boldLabel);
+            DrawRule();
+
+            const float wSub = 150, wSlot = 150;
+            EditorGUILayout.BeginHorizontal();
+            ColHeader("Subclass", wSub);
+            for (int i = 0; i < AbilityController.SlotCount; i++) ColHeader("Slot " + (i + 1), wSlot);
+            EditorGUILayout.EndHorizontal();
+            DrawRule();
+
+            foreach (var p in _passives)
+            {
+                if (p == null) continue;
+                EditorGUILayout.BeginHorizontal();
+                EditorGUILayout.LabelField(p.Subclass.ToString(), GUILayout.Width(wSub));
+                EditorGUI.BeginChangeCheck();
+                var edited = new AbilityBaseSO[AbilityController.SlotCount];
+                for (int i = 0; i < edited.Length; i++)
+                {
+                    var current = p.Kit != null && i < p.Kit.Length ? p.Kit[i] : null;
+                    edited[i] = (AbilityBaseSO)EditorGUILayout.ObjectField(current, typeof(AbilityBaseSO), false, GUILayout.Width(wSlot));
+                }
+                if (EditorGUI.EndChangeCheck())
+                {
+                    Undo.RecordObject(p, "Edit fixed kit");
+                    p.Kit = edited;
+                    EditorUtility.SetDirty(p);
+                }
+                EditorGUILayout.EndHorizontal();
+            }
+
+            var problems = FixedKit.ValidateRoster(_passives, _abilities);
+            if (problems.Count == 0)
+                EditorGUILayout.HelpBox("All kits are legal.", MessageType.Info);
+            else
+                EditorGUILayout.HelpBox("Kit violations (a malformed kit falls back to the Free rules at spawn):\n- " +
+                    string.Join("\n- ", problems), MessageType.Error);
+        }
+
         private static string ClaimantText(List<AbilityBaseSO> claims)
         {
             if (claims.Count == 0) return "—";
@@ -436,10 +485,15 @@ namespace CluckWars.Editor
 
                 a.Duration   = FloatField(a.Duration,  wF, minVal: 0.05f);
                 a.Cooldown   = FloatField(a.Cooldown,  wF, minVal: 0f);
-                a.AccentColor = EditorGUILayout.ColorField(
-                    GUIContent.none, a.AccentColor,
-                    showEyedropper: false, showAlpha: false, hdr: false,
-                    GUILayout.Width(wColor));
+                // A palette-keyed accent is edited in FeedbackPalette.asset, so only a Custom literal is editable here.
+                using (new EditorGUI.DisabledScope(a.AccentKey != AccentKey.Custom))
+                {
+                    var accent = EditorGUILayout.ColorField(
+                        GUIContent.none, CluckWars.Visuals.AbilityAccent.AccentColor(a),
+                        showEyedropper: false, showAlpha: false, hdr: false,
+                        GUILayout.Width(wColor));
+                    if (a.AccentKey == AccentKey.Custom) a.CustomAccentColor = accent;
+                }
 
                 EditorGUILayout.EndHorizontal();
 
@@ -495,12 +549,14 @@ namespace CluckWars.Editor
                 case "DisplayName":
                 case "ShortLabel":
                 case "Description":
-                case "AccentColor":
+                case "AccentKey":
+                case "CustomAccentColor":
                 case "Duration":
                 case "Cooldown":
                 case "AllowedClasses":
                 case "AbilityAnimationClip":
                 // Edited in the "Peck slot" / "Signature slot" columns, so not editable in two places.
+                case "Kit":
                 case "PeckSlotPreEquippedBy":
                 case "SignaturePreEquippedBy":
                     return true;
@@ -619,6 +675,16 @@ namespace CluckWars.Editor
         {
             var r = EditorGUILayout.GetControlRect(false, 1f);
             EditorGUI.DrawRect(r, new Color(0.3f, 0.3f, 0.3f, 0.5f));
+        }
+
+        // The field's own [Range], read by reflection so the window never restates the bounds.
+        private static readonly (float min, float max) PeckCastRange = ReadRange(nameof(ChickenStatsSO.PeckCastSeconds));
+
+        private static (float min, float max) ReadRange(string fieldName)
+        {
+            var field = typeof(ChickenStatsSO).GetField(fieldName);
+            var range = field != null ? (RangeAttribute)System.Attribute.GetCustomAttribute(field, typeof(RangeAttribute)) : null;
+            return range != null ? (range.min, range.max) : (0f, float.MaxValue);
         }
 
         private static float FloatField(float value, float width, float minVal)

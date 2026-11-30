@@ -5,37 +5,52 @@ using CluckWars.Localization;
 namespace CluckWars.Abilities
 {
     /// <summary>
-    /// Assassin Utility ability: short Blink dash phasing over walls along facing direction.
+    /// <b>Jump</b> (Maestro 2026-11-05): short Blink dash phasing over walls along the movement direction. Never on a
+    /// Speedy (standing ruling: the SCT trip is measured without terrain traversal), hence its AllowedClasses.
     /// </summary>
     [CreateAssetMenu(fileName = "Shadowstep", menuName = "Cluck Wars/Ability/Utility/Shadowstep", order = 11)]
     public sealed class ShadowstepAbilitySO : AbilityBaseSO
     {
+        public override AbilityJob Job => AbilityJob.Jump;
+
         public override string DescriptionKey => UiKeys.AbilityShadowstepDesc;
         public override (string name, object value)[] DescriptionArgs() =>
-            new (string, object)[] { ("mult", Num(SpeedMultiplier)), ("secs", Num(Duration)) };
+            System.Array.Empty<(string, object)>();   // I13: the Jump line carries no numbers (a quick dash, straight over walls)
 
         public ShadowstepAbilitySO()
         {
-            DisplayName = "Shadowstep";
-            ShortLabel = "STEP";
-            Description = "Dashes forward at 3x speed for 0.4s, straight over walls.";
+            DisplayName = "Jump";
+            ShortLabel = "JUMP";
+            Description = "Dash forward, right over walls.";
             Category = AbilityCategory.Utility;
             TerrainTraversal = TerrainTraversal.Blink;
-            AllowedClasses = ChickenClassFlags.Assassin;
-            Duration = 0.4f;
-            Cooldown = 6f;
+            AllowedClasses = ChickenClassFlags.Warrior | ChickenClassFlags.Fatty | ChickenClassFlags.Assassin;
+            Duration = 0.18f;
+            Cooldown = 2f;
         }
 
         [Tooltip("Speed multiplier applied during the blink dash.")]
         [Range(1.5f, 4f)] public float SpeedMultiplier = 3.0f;
 
-        public override AbilityAimShape AimShape => AbilityAimShape.Jump;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.Jump;
 
         /// <summary>A movement ability: its direction follows where the player moves, never the aim
         /// (Phase 6 chunk 5, A7).</summary>
         public override bool FollowsMovementNotAim => true;
         public override float AimRadius => JumpLandingRadius;
-        public override float AimForwardOffset => JumpResolver.GetNominalDistance(JumpTier);
+        public override float AuthoredAimForwardOffset => JumpResolver.GetNominalDistance(JumpTier);
+
+        /// <remarks>
+        /// <c>BlinkMetres</c> is the authored aim offset, which is 0 while <see cref="AbilityBaseSO.JumpTier"/> is None (the shipped asset). The dash
+        /// the ability really performs is a speed multiplier for <see cref="AbilityBaseSO.Duration"/> seconds, declared here like Speed Burst's,
+        /// so the reach is <c>MoveSpeed x SpeedMultiplier x SpeedSeconds</c>.
+        /// </remarks>
+        public override AbilityOracleFacts OracleFacts => new AbilityOracleFacts
+        {
+            BlinkMetres = AuthoredAimForwardOffset,
+            SpeedMultiplier = SpeedMultiplier,
+            SpeedSeconds = Duration,
+        };
 
         /// <summary>
         /// Shadowstep touches nobody — it is a pure mobility cast. It inherited

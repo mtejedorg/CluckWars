@@ -1,3 +1,4 @@
+using CluckWars.Gameplay;
 using UnityEngine;
 
 namespace CluckWars.Visuals
@@ -22,52 +23,9 @@ namespace CluckWars.Visuals
         // Telegraph / hold — FEEDBACK.md §2
         // ================================================================
 
-        /// <summary>
-        /// The cost/feedback ramp boundary, in seconds: how long an ability button must
-        /// stay down before the cast stops being free and starts being <i>aimed</i>.
-        /// Consumed by <c>AbilityHoldStateMachine.Decide</c> via
-        /// <c>AbilityController.FixedUpdateNetwork</c>.
-        ///
-        /// <b>This is not a tap window, and nothing waits it out.</b> Maestro's casting
-        /// model (v0.6.1): "no window, fire on release — if the user holds, there is
-        /// feedback; if not, there is speed." A release always fires immediately, from
-        /// either side of this line. What crossing it buys is the aim package —
-        /// ground telegraph, target marks, opponent-visible wind-up glow — and what it
-        /// costs is the aim-rotate movement lock. Under the threshold you get none of
-        /// the four: no draw, no tell, and full movement speed.
-        ///
-        /// 120 ms sits at the low end of standard press-vs-hold thresholds (100–200 ms
-        /// across mobile game UIs). Below ~100 ms an ordinary confident press would trip
-        /// the aim package by accident and the movement stutter would feel like a bug;
-        /// above ~150 ms a player deliberately reaching for the aim has to consciously
-        /// wait for it, which reads as unresponsive telegraphing rather than a fluid
-        /// gesture. Neither failure mode is about the cast's latency any more — that is
-        /// now constant.
-        ///
-        /// <b>Measured on the simulation tick, and that is correct here.</b> The previous
-        /// revision of this comment warned at length that the threshold had to be clocked
-        /// off local raw input and never off the replicated <c>PlayerNetworkInput</c> hold
-        /// bit, because Shared Mode's ~50 ms input latency would inflate the felt
-        /// threshold to ~170 ms. That reasoning was sound <i>for the model it was written
-        /// against</i>, where a tap had to wait out the window before the game would
-        /// commit to firing — there, input latency stacked on top of the wait and the
-        /// player ate both. It does not survive the new model. Release fires on the tick
-        /// the release arrives, with exactly the same latency it always had; the threshold
-        /// only measures a <i>duration</i>, and a duration is preserved under a constant
-        /// input delay (both the press and the release are shifted by the same amount).
-        /// Accumulating <c>Runner.DeltaTime</c> on the state authority is therefore the
-        /// right clock, and has the added property that every peer agrees on when the
-        /// wind-up tell should have appeared. Jitter still perturbs the measurement by up
-        /// to a tick either way, which at 32 Hz is ±31 ms on a 120 ms boundary — and a tick
-        /// of slop on "did the glow appear" is invisible, where a tick of slop on "did my
-        /// ability fire" would not have been.
-        ///
-        /// Quantisation note: the accumulator advances in whole 32 Hz ticks, so the real
-        /// boundary is the first multiple of 0.03125 that clears this value — 0.125 s
-        /// (4 ticks). See the tick arithmetic comment on
-        /// <c>AbilityController._pendingHoldSlot</c>.
-        /// </summary>
-        public const float TapHoldThresholdSeconds = 0.12f;
+        /// <summary>The tap / hold boundary, in seconds. A simulation constant: the value and its reasoning live on
+        /// <see cref="AbilityHoldStateMachine.TapHoldThresholdSeconds"/>; this is the same compile-time value for presentation.</summary>
+        public const float TapHoldThresholdSeconds = AbilityHoldStateMachine.TapHoldThresholdSeconds;
 
         /// <summary>
         /// Poll rate for the target-scan during hold (marking valid/immune targets
@@ -167,15 +125,22 @@ namespace CluckWars.Visuals
         public const float CasterMicroShakeDurationSeconds = 0.12f;
 
         /// <summary>
-        /// Caster's own micro-shake on a landed Steal cast — bigger than a plain
-        /// hit because cargo visibly changes hands. Matches the existing
-        /// <c>ChickenVFX</c> call site (0.18 mag / 0.22 s); reproduced for the same
-        /// reason as <see cref="CasterMicroShakeMagnitude"/>.
+        /// Caster's own shake on a landed Steal cast — a touch above a plain hit
+        /// (<see cref="CasterMicroShakeMagnitude"/>, 0.06) because cargo changes
+        /// hands, but kept BELOW the victim's shake (<see cref="VictimHitShakeMagnitude"/>,
+        /// 0.12, which the victim gets on cargo loss). Cut from 0.18 / 0.22 s to
+        /// 0.08 / 0.15 s by spec 2026-11-06 §4.1: at 0.18 the thief shook harder than
+        /// the bird being robbed, so the camera told the wrong player something
+        /// happened to them. Read by both <c>ChickenVFX</c> and <c>HitFeedback</c>.
         /// </summary>
-        public const float CasterStealShakeMagnitude = 0.18f;
+        public const float CasterStealShakeMagnitude = 0.08f;
 
-        /// <summary>Duration pair for <see cref="CasterStealShakeMagnitude"/>.</summary>
-        public const float CasterStealShakeDurationSeconds = 0.22f;
+        /// <summary>
+        /// Duration pair for <see cref="CasterStealShakeMagnitude"/>. 0.15 s (was 0.22 s),
+        /// shorter than the victim's <see cref="VictimHitShakeDurationSeconds"/> (0.25 s)
+        /// for the same §4.1 reason.
+        /// </summary>
+        public const float CasterStealShakeDurationSeconds = 0.15f;
 
         /// <summary>
         /// NEW tier: the victim's own shake on being hit by any landing ability that
@@ -343,26 +308,39 @@ namespace CluckWars.Visuals
         /// ADDED for Stage 4. Deliberately above <c>ChickenNameplate</c>'s 1.70 offset and
         /// well above <c>ChickenWorldBars</c>'s 1.16 cargo bar, so a number never spawns on
         /// top of the name or the cargo readout it is describing. Combined with
-        /// <see cref="FloatingTextRiseDistance"/> (1.1) the text travels 2.05 → 3.15, which
-        /// clears the whole on-character stack and the §5.1 status-badge row planned above
-        /// the nameplate.
+        /// <see cref="FloatingTextRiseDistance"/> (1.1) the text travels 2.50 → 3.60, which
+        /// starts above the status-badge stack (see <see cref="StatusBadgeStackPillGap"/>)
+        /// that sits over the nameplate pill. This is only the <b>floor</b>: a bird with badge rows showing spawns its
+        /// pops at <c>max(this, stack top + <see cref="FloatingTextStackClearance"/>)</c>
+        /// (<c>FloatingCombatText.PopSpawnHeight</c>), so the 0.30 m rows of batch D0c never sit under a pop.
+        /// Back at 2.50 in D0c (it was raised to 2.75 in D0b to clear the rows; now the rows push it up themselves).
         /// </summary>
-        public const float FloatingTextSpawnHeight = 2.05f;
+        public const float FloatingTextSpawnHeight = 2.50f;
 
         /// <summary>
-        /// Smallest cargo change, in food units, that earns a floating <c>±N 🌽</c> popup.
-        /// ADDED for Stage 4. Cargo is a <c>float</c> that ticks up continuously while
-        /// collecting and down continuously while depositing, so a naive "any change"
-        /// trigger would fire a popup on literally every frame a chicken stands on a pile.
-        /// The fastest continuous rate in the game is the deposit drain
-        /// (<c>MatchConfigSO.DepositRatePerSecond</c>, 6/s) which is only ~0.2 per frame at
-        /// 30 fps and ~1.2 even at a badly degraded 5 fps; the discrete events this popup
-        /// exists for — a Sneaky Steal (~4–5), a Spine Coat steal-back (4), an execute
-        /// transfer or a death drop (a whole load) — all clear 1.5 comfortably. That gap is
-        /// what makes a single threshold separate "an event happened to my cargo" from
-        /// "cargo is doing its normal continuous thing" without needing any new state.
+        /// Clearance, pivot-local vertical metres, between the screen-level top of the shown badge rows
+        /// (<c>ChickenStatusBadges.PopClearHeight</c>) and a pop's spawn point. 0.20 (batch H1, was 0.10): a word pop's glyphs
+        /// reach ~0.15 m below its MiddleCenter anchor along the billboard, and a world-vertical offset draws only
+        /// <c>up.y</c> = cos(camera pitch) = 0.866 per metre on screen, so 0.20 * 0.866 = 0.17 clears the glyph with ~2 cm to spare.
+        /// The old 0.10 was paired with a world-Y stack top that ignored that projection and let a two-row entry pop overprint
+        /// the top row (guarded by <c>StatusBadgeLayoutTests</c>).
         /// </summary>
-        public const float FloatingTextCargoDeltaThreshold = 1.5f;
+        public const float FloatingTextStackClearance = 0.20f;
+
+        /// <summary>BL-232: a new pop starts <b>this much</b> higher (world metres) than each live pop already within <see cref="FloatingTextStackRadius"/> of it, so pops
+        /// at one bird stack instead of overprinting. 0.36: one word pop's glyph height (~0.3 m along the billboard) plus a gap, drawn at 0.866 on screen.</summary>
+        public const float FloatingTextStackStep = 0.36f;
+
+        /// <summary>BL-232: most steps a pop is lifted (the stack of one bird is at most this tall); the extra pops of a scrum overprint rather than leave the screen.</summary>
+        public const int FloatingTextStackMax = 2;
+
+        /// <summary>BL-232: horizontal reach (world metres) in which a live pop counts as "at the same bird": about a bird's footprint plus the follow drift of a shove.</summary>
+        public const float FloatingTextStackRadius = 0.9f;
+
+        /// <summary>Smallest cargo change, in food units, that earns a floating popup. A simulation constant (it decides
+        /// when <c>ChickenCargo</c> raises <c>CargoChanged</c>): the value and its reasoning live on
+        /// <see cref="ChickenCargo.CargoChangeEventThreshold"/>; this is the same compile-time value for presentation.</summary>
+        public const float FloatingTextCargoDeltaThreshold = ChickenCargo.CargoChangeEventThreshold;
 
         /// <summary>
         /// Colour for a cargo *loss* popup (<c>-5 🌽</c> at the victim). ADDED for Stage 4 —
@@ -515,21 +493,25 @@ namespace CluckWars.Visuals
         public const float SelfBuffRingRadius = 0.80f;
 
         /// <summary>
-        /// World-space height of the *bottom* row of the §5.1 status badge stack, above
-        /// the chicken's pivot. ADDED for Stage 5a. The on-character stack is, bottom to
-        /// top: cargo bar 1.16 (<c>ChickenWorldBars</c>) → nameplate 1.70
-        /// (<c>ChickenNameplate</c>) → badges → floating combat text 2.05
-        /// (<see cref="FloatingTextSpawnHeight"/>, rising to 3.15). That leaves a 0.35
-        /// gap for the badges; this constant plus <see cref="StatusBadgeRowSpacing"/> and
-        /// <see cref="StatusBadgeMaxRows"/> is the invariant that keeps the stack inside
-        /// it (1.78 + 0.11 × 2 = 2.00, clearing the floating-text floor). The badges are
-        /// authored deliberately smaller than the nameplate so three rows fit the gap.
+        /// Fallback world-space height of the *bottom* row of the §5.1 status badge stack, above the chicken's
+        /// pivot, used only when the bird has no nameplate. With one, the stack is anchored to the pill
+        /// (<c>ChickenNameplate.TryGetPillTopAnchor</c> + <see cref="StatusBadgeStackPillGap"/>), so the local "You"
+        /// pill, which is taller than a rival's, is cleared as well. The on-character ladder, bottom to top: cargo bar
+        /// 1.16 (<c>ChickenWorldBars</c>) → nameplate 1.70 (<c>ChickenNameplate</c>, a pill centred there) → badge
+        /// rows (bottom row centre = pill top + <see cref="StatusBadgeStackPillGap"/>, three rows
+        /// <see cref="StatusBadgeRowSpacing"/> apart) → floating combat text, at least <see cref="FloatingTextSpawnHeight"/>
+        /// and always above the rows currently shown (<c>ChickenStatusBadges.PopClearHeight</c>; guarded by
+        /// <c>StatusBadgeLayoutTests</c>).
         /// </summary>
-        public const float StatusBadgeStackBaseHeight = 1.78f;
+        public const float StatusBadgeStackBaseHeight = 2.12f;
 
-        /// <summary>Vertical spacing between status badge rows. See
-        /// <see cref="StatusBadgeStackBaseHeight"/> for the budget this has to fit.</summary>
-        public const float StatusBadgeRowSpacing = 0.11f;
+        /// <summary>Gap between the nameplate pill's top and the centre of the bottom badge row (batch D0b 0.08; D0c 0.16 = half the
+        /// 0.36 glyph plus a hair, so the bottom row's glyph sits on or above the pill).</summary>
+        public const float StatusBadgeStackPillGap = 0.19f;
+
+        /// <summary>Vertical spacing between status badge rows (batch D0c: 0.15 → 0.26; H7: 0.26 → 0.38, so a row pitch is at
+        /// least the 0.36 glyph height and the rows no longer overprint). See <see cref="StatusBadgeStackBaseHeight"/> for the budget this has to fit.</summary>
+        public const float StatusBadgeRowSpacing = 0.38f;
 
         /// <summary>
         /// Maximum simultaneous status badges. Three, because stun / root / slow are
@@ -540,6 +522,14 @@ namespace CluckWars.Visuals
         /// hard ceiling the layout can afford.
         /// </summary>
         public const int StatusBadgeMaxRows = 3;
+
+        /// <summary>Height (world metres) of the state glyph sprite on a status badge row (feedback batch C3).
+        /// Batch D0b: 0.13 → 0.17 (measured only 10-13 px at 2400x1080); batch D0c: 0.17 → 0.30 (24-28 px); H7: 0.30 → 0.36.
+        /// The row text scales with it (<c>ChickenStatusBadges.CharacterSize</c>), row pitch is <see cref="StatusBadgeRowSpacing"/>.</summary>
+        public const float StatusBadgeGlyphSize = 0.36f;
+
+        /// <summary>Gap between a badge row's glyph sprite and its text.</summary>
+        public const float StatusBadgeGlyphGap = 0.02f;
 
         /// <summary>
         /// Peak alpha for the screen-edge vignette pulse on entering a control
@@ -753,6 +743,285 @@ namespace CluckWars.Visuals
             1f - RivalChevronViewportMargin,
             1f - RivalChevronTopHudInset);
 
+        // ---- Death Mark feedback (MarkPresentationModel, MarkFeedback, MarkHudController, the top bar, the hexes) ---------
+        // Maestro's 2026-11 redesign. Every timing below is the model's; the UI controllers only draw its outputs.
+
+        // ---- Thief loot mark feedback (LootFeedback, MarkHudController.Loot, the Steal hex; design 2026-11-23 sections 11 and 22) ----
+
+        /// <summary>The loot bag's gold: marker, brackets, hex dot and the victim's badge (palette: <c>LootGoldColor</c>).</summary>
+        public static Color LootGoldColor => FeedbackPalette.Current.LootGoldColor;
+        /// <summary>The Steal-hex dot while the next mark is still coming (palette: <c>LootEmptyColor</c>).</summary>
+        public static Color LootEmptyColor => FeedbackPalette.Current.LootEmptyColor;
+        /// <summary>The bag hops onto a new bird: it pops in from <see cref="MarkMarkerPopFrom"/> over this long (a mark that moved).</summary>
+        public const float LootHopSeconds = 0.2f;
+        /// <summary>The bag's size when it lands on a new bird, growing to 1 over <see cref="LootHopSeconds"/>.</summary>
+        public const float LootHopFrom = 0.5f;
+        /// <summary>The old victim's badge fades out over this long, with no word.</summary>
+        public const float LootBadgeFadeSeconds = 0.3f;
+        /// <summary>The Steal-hex dot pulses up to 1 + this while the marked bird is inside Steal's reach (not under Reduced Motion).</summary>
+        public const float LootDotPulse = 0.25f;
+        /// <summary>The marked rival's own badge floats this many panel px above its nameplate.</summary>
+        public const float LootBadgeGapPx = 12f;
+        public const float LootDotPulseHz = 3f;
+
+        // ---- Warrior kit feedback (WarriorFeedback, MarkHudController.Warrior, the Steal hex; design 2026-11-25 section 16, slice G9, BL-227) ----
+
+        /// <summary>The Enforcer's fresh marker (palette: <c>WarriorFreshColor</c>).</summary>
+        public static Color WarriorFreshColor => FeedbackPalette.Current.WarriorFreshColor;
+        /// <summary>The Enforcer's debts: pips, decay bar and pops (palette: <c>WarriorDebtColor</c>).</summary>
+        public static Color WarriorDebtColor => FeedbackPalette.Current.WarriorDebtColor;
+        /// <summary>The Bully's lock on a victim it just took from (palette: <c>WarriorLockColor</c>).</summary>
+        public static Color WarriorLockColor => FeedbackPalette.Current.WarriorLockColor;
+        /// <summary>Debt pips the HUD can draw on one rival: the cap is drawn, so a cap above this shows this many.</summary>
+        public const int WarriorPipSlotsMax = 6;
+        /// <summary>A rival's tag (fresh pill, pips, lock) sits this many panel px beside its nameplate (the stack above it is the status badges' and the pops').</summary>
+        public const float WarriorTagGapPx = 10f;
+        /// <summary>The Bully's / Enforcer's own food pop and the cargo change it names land in the same Render or the next one (as the loot bounty's).</summary>
+        public const int WarriorPendingFoodFrames = 2;
+        /// <summary>The fresh pill's opacity when the window is nearly out (below this fill), so a child sees it going.</summary>
+        public const float WarriorFreshLowFill = 0.3f;
+        public const float WarriorFreshLowOpacity = 0.55f;
+
+        /// <summary>Kill-ready: the hunt marker and the Death Mark hex turn this colour (#FFEB1A).</summary>
+        public static Color MarkKillColor => FeedbackPalette.Current.MarkPounceColor;
+        /// <summary>The marker's disc and the skull's ink (#140A1A).</summary>
+        public static readonly Color MarkInk = new Color(0.08f, 0.04f, 0.1f, 1f);
+        /// <summary>The victim's toast and clock plates (#B80D1A).</summary>
+        public static readonly Color MarkVictimPlateColor = new Color(0.72f, 0.05f, 0.1f, 0.92f);
+        /// <summary>The marker while a base wall stands between Assassin and target (#8D8D8D).</summary>
+        public static readonly Color MarkWalledColor = new Color(0.553f, 0.553f, 0.553f, 1f);
+        /// <summary>HUD cream (#FEF5E0) and HUD ink (#2A1A0C), the lit / KILL hex rim and icon.</summary>
+        public static Color MarkCream => FeedbackPalette.Current.CreamColor;
+        public static readonly Color MarkHexIconInk = new Color(0.086f, 0.063f, 0.11f, 1f);
+
+        /// <summary>The draw: a highlight steps down the standings for this long (never longer than the mark's arm), one row
+        /// per step; under reduced motion the target's row fades in over the shorter time instead.</summary>
+        public const float MarkDrawSeconds = 0.6f;
+        public const float MarkDrawStepSeconds = 0.1f;
+        public const float MarkDrawReducedFadeSeconds = 0.3f;
+        /// <summary>At the lock the highlight pops (1 to this and back) over the pop time, then fades out.</summary>
+        public const float MarkDrawLockPopSeconds = 0.15f;
+        public const float MarkDrawLockPopScale = 1.06f;
+        public const float MarkDrawFadeSeconds = 0.25f;
+
+        /// <summary>The hunt marker appears at the lock with a pop from this scale over this long.</summary>
+        public const float MarkMarkerPopFrom = 0.85f;
+        public const float MarkMarkerPopSeconds = 0.15f;
+        /// <summary>KILL: the marker pulses 1 to 1 + this, at this rate (static under reduced motion).</summary>
+        public const float MarkMarkerKillPulse = 0.08f;
+        public const float MarkMarkerKillPulseHz = 6f;
+
+        /// <summary>An executed chicken's body while it is out (0 = gone; it reappears at its base). Its nameplate keeps the skull.</summary>
+        public const float ExecutedOutAlpha = 0f;
+
+        /// <summary>
+        /// Floor on the LOCAL player's own faded bird (Hide / Invisibility, Smoke Roost): it renders at
+        /// <c>max(VisualOpacity, this)</c> so you never lose your own chicken, and its world tells (rings,
+        /// bars, nameplate, badges, particles) draw at the same alpha. Remote peers see the real
+        /// <c>VisualOpacity</c> body and no tells at all (spec 2026-11-06 section 3.2 / 4.8, D9). Must stay
+        /// above the Hide opacity on the shipped assets (0.2) and below 1, or "hidden" stops reading on your
+        /// own screen; <c>HiddenBirdTests</c> pins both.
+        /// </summary>
+        public const float LocalHiddenOpacityFloor = 0.45f;
+
+        /// <summary>Any ending: every output fades to 0 over this long, then the presentation is clean.</summary>
+        public const float MarkEndFadeSeconds = 0.3f;
+        /// <summary>A hunter whose mark ended Missed or Safe keeps the marker at its last alpha this long before the usual
+        /// <see cref="MarkEndFadeSeconds"/> fade (the reason glyph and word need time to read). Hunter only.</summary>
+        public const float MarkEndHoldSeconds = 0.6f;
+        /// <summary>A mark that ended with this much window left (or less) counts as expired, not lost early: two frames and a
+        /// tick at 30 fps.</summary>
+        public const float MarkEndExpiryToleranceSeconds = 0.15f;
+        /// <summary>The standings skull fades in over this long.</summary>
+        public const float MarkSkullFadeInSeconds = 0.15f;
+
+        /// <summary>The victim's MARKED! toast: in (scale from + opacity), hold, out.</summary>
+        public const float MarkToastInSeconds = 0.15f;
+        public const float MarkToastHoldSeconds = 1.2f;
+        public const float MarkToastOutSeconds = 0.15f;
+        public const float MarkToastScaleFrom = 0.85f;
+
+        /// <summary>The victim's darkness (dim) fades in over this long and stays the mark's whole life.</summary>
+        public const float MarkDimFadeInSeconds = 0.4f;
+        /// <summary>Cold (and red) enter at the inner circle's radius R; they leave only after the hunter has been beyond
+        /// this many R for the delay, continuously, so the edge never flickers. Fades in / out.</summary>
+        public const float MarkColdExitFactor = 1.3f;
+        public const float MarkColdExitDelaySeconds = 1.0f;
+        public const float MarkColdFadeInSeconds = 0.4f;
+        public const float MarkColdFadeOutSeconds = 1.0f;
+
+        /// <summary>Death Mark stings (IAudioService.PlaySFX volume / pitch). DrawTick rises a step per row, capped.</summary>
+        public const float MarkDrawTickVolume = 0.8f;
+        public const float MarkDrawTickPitch = 1.0f;
+        public const float MarkDrawTickPitchStep = 0.05f;
+        public const float MarkDrawTickPitchMax = 1.35f;
+        public const float MarkLockVolume = 0.9f;
+        public const float MarkLockPitch = 1.0f;
+        public const float MarkVictimVolume = 0.9f;
+        public const float MarkVictimPitch = 0.75f;
+        public const float MarkKillReadyVolume = 0.8f;
+        public const float MarkKillReadyPitch = 1.30f;
+        /// <summary>No KillReady sting within this long of the last one.</summary>
+        public const float MarkKillReadyMinInterval = 0.4f;
+
+        /// <summary>
+        /// The kill-live beat (the 3 s arm ending, Maestro 2026-11-04: "feedback is critical here"). Stings reuse existing clips:
+        /// the victim hears its MARKED! sting again, higher and louder (the danger it already knows, now live); the Assassin and
+        /// observers hear the draw's lock sting, higher (the observers' quieter: not their fight).
+        /// </summary>
+        public const float MarkKillLiveVictimVolume = 1.0f;
+        public const float MarkKillLiveVictimPitch = 1.15f;
+        public const float MarkKillLiveAssassinVolume = 0.9f;
+        public const float MarkKillLiveAssassinPitch = 1.35f;
+        public const float MarkKillLiveObserverVolume = 0.45f;
+        public const float MarkKillLiveObserverPitch = 1.35f;
+        /// <summary>At the arm the victim's clock and the Assassin's marker pop from this scale back to 1 over
+        /// <see cref="MarkLivePopSeconds"/>.</summary>
+        public const float MarkLivePopFrom = 1.3f;
+        public const float MarkLivePopSeconds = 0.2f;
+        /// <summary>While armed the victim's clock and the standings skull pulse up to 1 + this, at this rate.</summary>
+        public const float MarkLivePulse = 0.12f;
+        public const float MarkLivePulseHz = 4f;
+        /// <summary>The standings skull's tint once the kill is live (the screen mood's red), and its ink tint before.</summary>
+        public static Color MarkSkullLiveColor => FeedbackPalette.Current.MarkLiveColor;
+        /// <summary>The hunt's "not legal yet" red (live second, pounce blocked): the skull's live red, one home.</summary>
+        public static Color MarkHuntBlockedColor => MarkSkullLiveColor;
+        public static readonly Color MarkSkullInkColor = new Color(22f / 255f, 16f / 255f, 28f / 255f, 1f);
+
+        /// <summary>Hunt marker geometry, panel px (MarkHud.uss holds the element boxes): ring radius, ink track and colour
+        /// arc widths, track alpha, pointer base and how far its tip reaches beyond the ring.</summary>
+        public const float MarkRingRadiusPx = 57f;
+        public const float MarkRingTrackWidthPx = 18f;
+        public const float MarkRingArcWidthPx = 12f;
+        public const float MarkRingTrackAlpha = 0.55f;
+        public const float MarkPointerBasePx = 45f;
+        public const float MarkPointerTipBeyondRingPx = 27f;
+        public const float MarkPointerInkPx = 4.5f;
+        /// <summary>Marker box (144 wide like the MarkHud.uss box; 156 tall = half-box + ring radius + pointer tip, centre to tip 84; 1.5x since K3) and placement: half-box, the clearance from the clear-viewport edge,
+        /// the gap above the anchor, the most the marker rises to clear the local "You" plate (inflated by the margin).</summary>
+        public const float MarkMarkerHalfPx = 72f;
+        public const float MarkMarkerBoxWidthPx = 144f;
+        public const float MarkMarkerBoxHeightPx = 156f;
+        public const float MarkMarkerEdgeClearancePx = 96f;
+        /// <summary>Extra vertical clearance at the clear-viewport edge: a full four-row landscape board hangs ~34 px below the
+        /// top information zone (accepted, HudControlZones), and the marker's pointer (84 px from its centre; the overhang is 1.5x the board's 34 since K3) must not tuck
+        /// under it when it points up at a hidden target.</summary>
+        public const float MarkMarkerTopBandOverhangPx = 51f;
+        public const float MarkMarkerAnchorGapPx = 15f;
+        public const float MarkMarkerYouPlateMarginPx = 12f;
+        public const float MarkMarkerYouPlateMaxRisePx = 144f;
+        /// <summary>Floor, in world metres above the target's pivot, the on-screen marker must clear, plus the class model's head
+        /// lift. A target with badge rows showing raises it to the stack top (<c>MarkerPlacement</c> reads
+        /// <c>ChickenStatusBadges.CurrentStackTopLocalY</c>).</summary>
+        public const float MarkMarkerClearHeight = 2.75f;
+        /// <summary>The victim's hunter-skull badge on the edge chevron fallback: this many chevron sizes inward from its centre.</summary>
+        public const float MarkHunterBadgeChevronInset = 0.9f;
+
+        /// <summary>K5r (owner 2026-11-17): the mark rides the target's floor arrow while the target is outside the floor circle.
+        /// The circle's hysteresis (metres: once inside, the target stays inside until it is this far beyond the ring), the
+        /// emphasised arrow's scale on length and width (the pooled arrow mesh is uniformly scaled), the marker's scale as a badge
+        /// on the arrow (0.67 of the K3 size, about the old 96 px box).</summary>
+        public const float MarkCircleHysteresisMetres = 0.4f;
+        public const float MarkArrowScale = 1.5f;
+        public const float MarkMarkerOnArrowScale = 0.67f;
+
+        // The hunter's ground brackets (K4): four arcs round the marked target, seen from the high match camera on a phone.
+        /// <summary>Bracket centre-line radius as a multiple of the target's rival ring radius: the stroke's inner edge clears the
+        /// rival ring (and the cargo sparkle ring inside it) by a visible gap.</summary>
+        public const float HuntBracketRadiusFactor = 1.35f;
+        /// <summary>Angular span of each of the four arcs (they sit on the diagonals, so the target reads as framed).</summary>
+        public const float HuntBracketArcDegrees = 50f;
+        /// <summary>Cream/colour stroke width and the ink outline each side of it and at the arc ends, world metres. The rival ring
+        /// is 0.085 m: the brackets are about twice as thick so they hold on grass, dirt and the yellow piles.</summary>
+        public const float HuntBracketWidth = 0.16f;
+        public const float HuntBracketOutlineWidth = 0.045f;
+        /// <summary>Height above the floor, over the floor arrows (<c>GroundY + 0.012</c>).</summary>
+        public const float HuntBracketHeightOffset = 0.019f;
+        /// <summary>Above the rival ring (1) and the floor-arrow ring and arrows (2, 3); below the body FX (5).</summary>
+        public const int HuntBracketSortingOrder = 4;
+        /// <summary>The ink of the outline's alpha share (the stroke itself is fully opaque).</summary>
+        public const float HuntBracketInkAlpha = 0.9f;
+        /// <summary>The on-arrow badge sits on the arrow's body; at least this much of the arrow's length (panel px) shows beyond the
+        /// badge's edge on the tip side, so the head still reads as an arrow.</summary>
+        public const float MarkOnArrowHeadVisiblePx = 22f;
+        /// <summary>The metres chip's centre, panel px from the badge centre, on the vertical side away from the hunter's bird: the
+        /// badge's visible radius (ring centre line + half its ink track, scaled) + a 6 px gap + half the 42 px chip.</summary>
+        public const float MarkOnArrowChipOffsetPx = 71f;
+
+        /// <summary>The Death Mark hex while KILL shows: size (multiplied into the controller's per-frame scale; 1.15 is the
+        /// cap the hex gaps allow), enter pop from / over, idle pulse amplitude and rate (off under reduced motion).</summary>
+        public const float MarkHexKillScale = 1.15f;
+        public const float MarkHexKillPopFrom = 1.22f;
+        public const float MarkHexKillPopSeconds = 0.15f;
+        public const float MarkHexKillPulse = 0.03f;
+        public const float MarkHexKillPulseHz = 3f;
+
+        // ---- Death Mark screen mood (MarkScreenEffect / MarkScreenFeature / CWMarkMood.shader) ------------------------
+        // The victim's whole-screen mood, drawn by one full-screen pass on the base game camera before post-processing,
+        // so the HUD (UI overlay camera, Screen Space Overlay canvases, UI Toolkit panels) stays on top and undimmed.
+        // Every alpha below is the value at weight 1; the caller's faded weights (dim01 / cold01 / red01) scale them.
+        // Colours are colour-buffer values: the project is in Gamma space, so they are plain sRGB.
+
+        /// <summary>DIM: darkness alpha at the screen centre (kept low: nothing opaque covers the centre).</summary>
+        public const float MarkMoodDimCentre = 0.18f;
+        /// <summary>DIM: darkness alpha at the screen corners.</summary>
+        public const float MarkMoodDimEdge = 0.66f;
+        /// <summary>Vignette ramp, as a fraction of the centre-to-corner distance: flat centre alpha inside Inner,
+        /// smoothstep to the edge alpha at Outer.</summary>
+        public const float MarkMoodVignetteInner = 0.22f;
+        public const float MarkMoodVignetteOuter = 1.0f;
+        /// <summary>DIM: the darkness colour with the Assassin far away (near-black, a hint of violet).</summary>
+        public static Color MarkMoodDimColour => FeedbackPalette.Current.MarkVictimDimColor;
+        /// <summary>The hunter's screen edge: the dark colour of the hunt mood (tuned apart from the victim's dim).</summary>
+        public static Color MarkHunterEdgeColour => FeedbackPalette.Current.MarkHunterEdgeColor;
+        /// <summary>The MISSED word's colour (cream by default, K11).</summary>
+        public static Color MarkMissedColor => FeedbackPalette.Current.MarkMissedColor;
+        /// <summary>COLD: the darkness turns this deep violet as cold01 rises. Kept dark (luma ~0.1) so the edge stays
+        /// darkness, not a violet fog: a lighter violet (0.22, 0.09, 0.46) read brighter than plain DIM in the 960x540 proof.</summary>
+        public static Color MarkMoodColdColour => FeedbackPalette.Current.MarkVictimColdColor;
+        /// <summary>COLD: extra darkness alpha added at the edge at cold01 = 1 (the walls close in a little).</summary>
+        public const float MarkMoodColdEdgeBoost = 0.08f;
+        /// <summary>COLD: share of the scene's colour removed at cold01 = 1 (0 = untouched, 1 = greyscale).</summary>
+        public const float MarkMoodColdDesaturation = 0.6f;
+        /// <summary>RED: the tint colour, and its alpha at the edge at red01 = 1 (~7%: felt more than seen).</summary>
+        public static Color MarkMoodRedColour => FeedbackPalette.Current.MarkVictimRedColor;
+        public const float MarkMoodRedAmount = 0.07f;
+        /// <summary>RED: centre alpha as a share of the edge alpha (it lives inside the darkness, fainter in the middle).</summary>
+        public const float MarkMoodRedCentreShare = 0.4f;
+        /// <summary>Below this a weight counts as zero: all three under it and no pass is enqueued (zero GPU cost);
+        /// cold under it and the cheap blend-only pass is used instead of the colour-reading one.</summary>
+        public const float MarkMoodOffEpsilon = 1f / 255f;
+
+        // ---- Hunt tint exemption (K13) -------------------------------------------------------------------------------
+        // While a Death Mark tints the local screen, the two birds of that hunt keep their true colours. Their body renderers
+        // get this rendering-layer bit (ChickenVisuals.SetTintExempt); MarkScreenFeature draws exactly those renderers into the
+        // stencil bit below, and both mood passes skip pixels carrying it.
+        /// <summary>Rendering-layer bit added to an exempt bird's body renderers (bit 0 stays: the default layer). Bits in use
+        /// elsewhere in the project: bit 0 only (every prefab and scene renderer; light layers and decal layers are off).</summary>
+        public const uint MarkExemptRenderingLayer = 1u << 8;
+        /// <summary>Stencil bit (value) the exempt birds write and the mood skips. Taken by nobody: FenceFadeLit uses bit 0, the
+        /// food-pile mound mark bit 3, URP's cross-fade LOD bits 2 and 3 and its deferred lighting bits 4 to 6 (neither tier
+        /// is Deferred); a nested UI mask would reach bit 7 only at its eighth level.</summary>
+        public const int MarkExemptStencilValue = 1 << 7;
+
+        // ---- Hunt screen edge (the hunter's side of the Death Mark screen mood) ---------------------------------------
+        // The local Assassin's edge-only tint, drawn by the same pass as the victim's mood: the centre of the screen is
+        // untouched and nothing is desaturated. Dark while the mark arms, then the brackets' red or yellow (HuntRules).
+
+        /// <summary>Dark edge: darkness alpha at the corners at full weight (the victim's DIM edge is 0.66; the hunter must still see).</summary>
+        public const float MarkHuntMoodEdge = 0.40f;
+        /// <summary>Dark edge and glow: the ramp starts this far out (fraction of the centre-to-corner distance), further than the
+        /// victim's <see cref="MarkMoodVignetteInner"/> so the play area stays clean; it ends at <see cref="MarkMoodVignetteOuter"/>.</summary>
+        public const float MarkHuntMoodVignetteInner = 0.45f;
+        /// <summary>Glow alpha at the corners while the pounce is blocked (red). 0.55: at 0.30 over the dark edge the red read as brown corners in the 1200x540 capture of 2026-11-17, where yellow at 0.40 read clearly.</summary>
+        public const float MarkHuntMoodGlowBlocked = 0.55f;
+        /// <summary>Glow alpha at the corners while the pounce is legal (yellow).</summary>
+        public const float MarkHuntMoodGlowPounce = 0.40f;
+        /// <summary>Seconds for the glow to fade in or out and for its colour to cross from red to yellow (the live window is one second).</summary>
+        public const float MarkHuntMoodGlowFadeSeconds = 0.1f;
+        /// <summary>Glow alpha at the screen centre as a share of its corner alpha: 0 keeps the centre untouched.</summary>
+        public const float MarkHuntMoodGlowCentreShare = 0f;
+
         /// <summary>
         /// Chevron size as a fraction of the viewport's height. A fraction rather than a
         /// world-space length on purpose: it makes the chevron a constant share of the
@@ -933,7 +1202,7 @@ namespace CluckWars.Visuals
 
         /// <summary>The ink colour shared by the ground guides' under-stroke and the HUD's hex rim
         /// (#2a1a0c, the menu's "Ink").</summary>
-        public static readonly Color InkColor = new Color(0.165f, 0.102f, 0.047f, 1f);
+        public static Color InkColor => FeedbackPalette.Current.InkColor;
 
         /// <summary>
         /// Alpha for a ready slot with nothing in its shape — the resting tier. Phase 6 (A2)
@@ -977,6 +1246,10 @@ namespace CluckWars.Visuals
         // Colours — canonical control-state set
         // ================================================================
         //
+        // Since B1 (spec D3a) the stun / slow / knock / no-effect / ink / cream values live in
+        // Assets/_Game/Data/FeedbackPalette.asset (FeedbackPaletteSO); the properties here read
+        // FeedbackPalette.Current so every existing reader keeps its name.
+        //
         // ControlStateVFX.cs and ChickenStateOverlays.cs currently define their own,
         // slightly different RGB values for the same two states (see the report for
         // the exact numbers). Both are correct on *hue* (root = green, slow = cyan,
@@ -1001,7 +1274,7 @@ namespace CluckWars.Visuals
         /// <summary>Canonical stun colour — matches <c>ControlStateVFX.StunColor</c>
         /// exactly (no change needed there); reproduced so every future consumer
         /// has one named source instead of a local literal.</summary>
-        public static readonly Color CanonicalStunColor = new Color(1.00f, 0.85f, 0.20f, 1f);
+        public static Color CanonicalStunColor => FeedbackPalette.Current.StunColor;
 
         /// <summary>Canonical root colour. Matches <c>ControlStateVFX.RootColor</c>;
         /// diverges from <c>ChickenStateOverlays.RootColor</c> (0.32, 0.72, 0.28) —
@@ -1011,11 +1284,55 @@ namespace CluckWars.Visuals
         /// <summary>Canonical slow colour. Matches <c>ControlStateVFX.SlowColor</c>;
         /// diverges from <c>ChickenStateOverlays.SlowColor</c> (0.35, 0.62, 1.0) —
         /// see the delete/replace instruction in the report.</summary>
-        public static readonly Color CanonicalSlowColor = new Color(0.30f, 0.75f, 1.00f, 1f);
+        public static Color CanonicalSlowColor => FeedbackPalette.Current.SlowColor;
+
+        /// <summary>Darker slow blue for text (the SLOW row word and the SLOW pop, E6a); rings and tints keep
+        /// <see cref="CanonicalSlowColor"/>.</summary>
+        public static Color CanonicalSlowTextColor => FeedbackPalette.Current.SlowTextColor;
+
+        /// <summary>Lighter Hide purple for text (the HIDDEN row word and the POOF! pop, H7); the Hide accent keeps
+        /// rings and tints.</summary>
+        public static Color CanonicalHideTextColor => FeedbackPalette.Current.HideTextColor;
 
         /// <summary>Canonical knockback shockwave colour — already consistent
         /// (white) wherever it appears; reproduced for completeness.</summary>
-        public static readonly Color CanonicalKnockColor = new Color(1f, 1f, 1f, 1f);
+        public static Color CanonicalKnockColor => FeedbackPalette.Current.KnockColor;
+
+        // ---- Carry and health ramp colours (A22, 2026-11-13) --------------
+        //
+        // The two world bars over a chicken's head (ChickenWorldBars) read "how
+        // full is my sack" and "how close am I to being taken out" at a glance.
+        // Both ramps were written as literals inside that one file, and the cargo
+        // ramp twice over (once for the fill, once for the number beside it), so a
+        // tweak could and did change one and not the other. The values are
+        // unchanged; they just have names now. They are code constants, not
+        // FeedbackPaletteSO entries, because adding a field to the shipped palette
+        // asset would read as black until somebody re-authored it.
+
+        /// <summary>Carry bar, under 70% full: the "plenty of room left" yellow.</summary>
+        public static readonly Color CargoLowColor = new Color(0.95f, 0.88f, 0.20f, 1f);
+
+        /// <summary>Carry bar, 70% or more: the "nearly full, think about banking" orange.</summary>
+        public static readonly Color CargoHighColor = new Color(1f, 0.55f, 0.05f, 1f);
+
+        /// <summary>Carry bar at capacity: the FULL red. The one state that also stops a pick-up.</summary>
+        public static readonly Color CargoFullColor = new Color(1f, 0.18f, 0.08f, 1f);
+
+        /// <summary>HP bar, full health end of the ramp.</summary>
+        public static readonly Color HealthHighColor = new Color(0.30f, 0.80f, 0.32f, 1f);
+
+        /// <summary>HP bar, the midpoint both halves of the ramp meet at.</summary>
+        public static readonly Color HealthMidColor = new Color(0.95f, 0.82f, 0.20f, 1f);
+
+        /// <summary>HP bar, empty end of the ramp.</summary>
+        public static readonly Color HealthLowColor = new Color(0.90f, 0.20f, 0.16f, 1f);
+
+        /// <summary>The skull a removed chicken's nameplate shows instead of its name.</summary>
+        public static readonly Color CanonicalRemovedNameColor = new Color(0.75f, 0.20f, 0.20f, 0.85f);
+
+        /// <summary>How long the ground shockwave of a landed knockback runs (ControlStateVFX). A juice
+        /// timing, so it lives here with the other forty rather than as a private const beside one ring.</summary>
+        public const float KnockRingSeconds = 0.3f;
 
         // ---- Threat-overlay colours (§2.2) --------------------------------
         //
@@ -1034,7 +1351,7 @@ namespace CluckWars.Visuals
         /// the dark arena background (<c>MatchCamera</c>'s solid clear colour is
         /// ≈(0.10, 0.12, 0.16)).
         /// </summary>
-        public static readonly Color NeutralNoEffectColor = new Color(0.58f, 0.58f, 0.62f, 0.85f);
+        public static Color NeutralNoEffectColor => FeedbackPalette.Current.NeutralNoEffectColor;
 
         /// <summary>
         /// Desaturated red-grey wash for a hold that is REALLY refused: the caster is stunned,
@@ -1070,12 +1387,12 @@ namespace CluckWars.Visuals
         /// <summary>Caster-to-centre stalk colour while the preview is in its no-target dashed state:
         /// the same cream the dashes carry, so the connector does not read as a solid accent line
         /// leading to a dashed shape.</summary>
-        public static readonly Color NoTargetPreviewStalkColor = new Color(0.996f, 0.961f, 0.878f, 0.9f);
+        public static Color NoTargetPreviewStalkColor => new Color(MarkCream.r, MarkCream.g, MarkCream.b, 0.9f);
 
         // ---- Held-move readability on grass (Phase 7 B1) -----------------------------
 
         /// <summary>Cream of the filled shape drawn under a held move's outline (the same cream as the dashed ring).</summary>
-        public static readonly Color HeldFillColor = new Color(0.996f, 0.961f, 0.878f, 1f);
+        public static Color HeldFillColor => FeedbackPalette.Current.CreamColor;
 
         /// <summary>Fill opacity of the held shape (~25%); eased to <see cref="HeldFillAlphaCancelArmed"/> while the
         /// cancel is armed, so "this will NOT fire" reads as a fainter shape as well as a grey dashed one.</summary>
@@ -1084,7 +1401,7 @@ namespace CluckWars.Visuals
 
         /// <summary>Ink under-stroke beneath the held shape's outline (solid, dashed no-target and grey cancel alike):
         /// near opaque, so the edge keeps &gt;= 3:1 against the lightest grass (see <c>Phase7ChunkBTests</c>).</summary>
-        public static readonly Color PreviewInkUnderStrokeColor = new Color(InkColor.r, InkColor.g, InkColor.b, 0.9f);
+        public static Color PreviewInkUnderStrokeColor => new Color(InkColor.r, InkColor.g, InkColor.b, 0.9f);
 
         /// <summary>Total extra width of the ink under-stroke over the stroke it backs: 0.06 world units, about 3 px a
         /// side at the arena camera (96 px per world unit at 1080p).</summary>
@@ -1110,6 +1427,16 @@ namespace CluckWars.Visuals
         /// translucent so the icon stays readable), fading to 0 over <see cref="FizzleFlashSeconds"/>.</summary>
         public const float FizzlePuffStartAlpha = 0.7f;
 
+        // ---- Peck cast cues (BL-212, BL-213) ----------------------------------------
+
+        /// <summary>Opacity of the cream fill that rises on the Peck hex over the cast (cream = the palette's <see cref="MarkCream"/>; the
+        /// cooldown clip is black and the drain is the category accent, so the three read apart).</summary>
+        public const float PeckCastFillAlpha = 0.80f;
+
+        /// <summary>The Peck hex's flash when a cast is cut: seconds it fades over, and its colour (the refusal cross red, the HUD's "no" colour).</summary>
+        public const float PeckCutFlashSeconds = 0.3f;
+        public static Color PeckCutFlashColor => RefusalStunnedCrossColor;
+
         /// <summary>Play volumes of the fizzle whiff and the cancel tick. The clips are mastered to the same loudness as
         /// the menu cues, so these keep two "nothing happened" sounds well under the real ability cue.</summary>
         public const float FizzleSfxVolume = 0.55f;
@@ -1129,6 +1456,13 @@ namespace CluckWars.Visuals
 
         /// <summary>Opacity of every hex that is NOT the one being held.</summary>
         public const float HexOthersWhileHeldAlpha = 0.6f;
+
+        /// <summary>
+        /// A4 caster-side stun countdown: how much later than the cast's own stun length a rival's stun may still be
+        /// counted as this caster's. Covers the hop from the caster's cast to the victim's state authority applying the
+        /// stun (the RPC), so a victim stunned a few ticks late still reads. Presentation only.
+        /// </summary>
+        public const float CasterStunCountdownSlackSeconds = 0.35f;
 
         /// <summary>Length of the single scale pop the in-range pip plays when it lights.</summary>
         public const float HexPipPopSeconds = 0.2f;
@@ -1246,5 +1580,583 @@ namespace CluckWars.Visuals
         /// collider and ease back over the next 0.18 s, which reads as the model detaching.
         /// </remarks>
         public const float JumpTravelMaxResidual = 14f;
+
+        // ---- Jump beats (batch D5, vfx.md 2.6) ----------------------------------------------------------
+
+        /// <summary>Launch dust ring at the pre-jump position.</summary>
+        public const int JumpLaunchDustCount = 6;
+        public const float JumpLaunchDustRadius = 0.3f;
+        public const float JumpLaunchDustSeconds = 0.3f;
+        /// <summary>Two feathers thrown up from the launch.</summary>
+        public const int JumpLaunchFeatherCount = 2;
+        public const float JumpLaunchFeatherSpeed = 1.5f;
+        public const float JumpLaunchFeatherSeconds = 0.4f;
+        /// <summary>Accent sparkles along the chord at the animator's half-sine height (t = 0.1..0.9).</summary>
+        public const int JumpArcDotCount = 5;
+        public const float JumpArcDotSeconds = 0.25f;
+        /// <summary>F4: 0.12 to 0.20 (the dots were sub-readable at the play camera).</summary>
+        public const float JumpArcDotSize = 0.20f;
+        /// <summary>Body-centre height the arc lift is added to (the dots ride the bird, not the ground).</summary>
+        public const float JumpArcDotBaseHeight = 0.4f;
+        /// <summary>A jump that moved the model less than this draws no arc dots (a proxy whose pivot already slid).</summary>
+        public const float JumpArcMinChord = 0.5f;
+        /// <summary>Landing dust at the pivot after <see cref="JumpTravelSettleSeconds"/>.</summary>
+        public const int JumpLandingDustCount = 8;
+        public const float JumpLandingDustSeconds = 0.3f;
+        /// <summary>Reduced Motion: launch and landing dust are this many puffs, fading in place (no travel, no arc, no feathers).</summary>
+        public const int JumpReducedDustCount = 3;
+        /// <summary>A teleport-jump event within this long of a Jump slot edge is the same jump (not a second beat set or HOP!).</summary>
+        public const float JumpPathDedupeSeconds = 0.6f;
+
+        // ---- Egg Shell body (batch D2, vfx.md 1.2-1.5) -----------------------------------------------
+
+        /// <summary>World height of the egg at class scale 1 (the authored mesh is 1 m, so it is scaled by this x the egg scale).</summary>
+        public const float ShellEggBaseHeight = 1.22f;
+        /// <summary>The egg scale is <c>min(ClassScale, this)</c>: the Fatty egg tops out at 1.22 x 1.27 = 1.55 m (just under ShellEggTopMaxHeight).</summary>
+        public const float ShellEggScaleCap = 1.27f;
+        /// <summary>No class's egg may reach this height (m): the nameplate pill starts at about 1.48-1.55.</summary>
+        public const float ShellEggTopMaxHeight = 1.55f;
+        /// <summary>Walk: how much of the seated cup is risen around the legs, and how long it takes (ease-out-back).</summary>
+        public const float ShellWalkCupRise = 0.35f;
+        public const float ShellWalkRiseSeconds = 0.25f;
+        public const float ShellWalkRiseOvershoot = 1.06f;
+        public const float ShellWalkRiseReducedSeconds = 0.15f;
+        /// <summary>Walk waddle: roll amplitude (deg) and frequency, composed into the animator's bank. Reduced Motion: the smaller one.</summary>
+        public const float ShellWaddleDegrees = 6f;
+        public const float ShellWaddleReducedDegrees = 2f;
+        public const float ShellWaddleHz = 2.2f;
+        public const float ShellWaddleBlendSeconds = 0.10f;
+        /// <summary>Heel dust while walking: puffs per metre walked (Reduced Motion halves it), puff colour alpha, and where it spawns behind the feet.</summary>
+        public const float ShellWalkDustPerMeter = 2f;
+        public const float ShellWalkDustAlpha = 0.6f;
+        public const float ShellWalkDustBehind = 0.30f;
+        /// <summary>Close: the cap drops from this multiple of its seated height over the drop time, then the egg squashes.</summary>
+        public const float ShellCloseSeconds = 0.30f;
+        public const float ShellCloseDropSeconds = 0.18f;
+        public const float ShellCloseReducedSeconds = 0.15f;
+        public const float ShellCapDropFromScale = 1.6f;
+        public const float ShellSquashXZ = 1.08f;
+        public const float ShellSquashY = 0.90f;
+        public const float ShellSquashSeconds = 0.12f;
+        public const int ShellClosePuffs = 6;
+        public const float ShellClosePuffRadius = 0.30f;
+        public const float ShellReducedGrowFrom = 0.85f;
+        /// <summary>The bird shrinks uniformly to this inside the egg (eased over the close, back over the open) so tail and wings fit.</summary>
+        public const float ShellBodyScale = 0.82f;
+        /// <summary>E1a (2026-11-08): the Warrior tucks deeper than the default so wings and tail stay inside the egg (comb tip may peek).</summary>
+        public const float ShellBodyTuckWarrior = 0.70f;
+        /// <summary>E1a: the Warrior also sinks this far (world m) into the egg, eased with the tuck. Every other class sinks 0.</summary>
+        public const float ShellBodySinkWarrior = 0.06f;
+
+        /// <summary>E1a follow-up: the Warrior is squeezed along its own front-back axis (model local z) inside the egg so the tail and
+        /// folded wing tips at the seam band stay in; the sides already fit, so x stays 1. Every other class 1.</summary>
+        public const float ShellBodySqueezeZWarrior = 0.76f;
+
+        /// <summary>The egg-phase front-back squeeze per class (model local z, eased with the tuck): Warrior <see cref="ShellBodySqueezeZWarrior"/>, others 1.</summary>
+        public static float ShellBodySqueezeZFor(CluckWars.Gameplay.ChickenClass cls) => cls switch
+        {
+            CluckWars.Gameplay.ChickenClass.Warrior => ShellBodySqueezeZWarrior,
+            _ => 1f,
+        };
+
+        /// <summary>
+        /// The egg-phase body tuck per class (E1a): Warrior <see cref="ShellBodyTuckWarrior"/>, every other class the default
+        /// <see cref="ShellBodyScale"/>. <c>ChickenShellVisuals.BodyScaleFor</c> still caps it for a capped egg (the Fatty).
+        /// </summary>
+        public static float ShellBodyTuckFor(CluckWars.Gameplay.ChickenClass cls) => cls switch
+        {
+            CluckWars.Gameplay.ChickenClass.Warrior => ShellBodyTuckWarrior,
+            _ => ShellBodyScale,
+        };
+
+        /// <summary>The egg-phase body sink per class in world metres (E1a): Warrior <see cref="ShellBodySinkWarrior"/>, others 0.</summary>
+        public static float ShellBodySinkFor(CluckWars.Gameplay.ChickenClass cls) => cls switch
+        {
+            CluckWars.Gameplay.ChickenClass.Warrior => ShellBodySinkWarrior,
+            _ => 0f,
+        };
+        /// <summary>Authored height of every class model (m at root scale 1: the 1.6 m capsule) and how far the comb may peek above the egg.</summary>
+        public const float ShellModelHeight = 1.6f;
+        public const float ShellBodyTopAllowance = 0.10f;
+
+        // ---- The bird vanishes inside the egg (Maestro 2026-11-13, third pass) --------------------------
+        // The egg is per-class off the size stat and capped, so the biggest classes do not fit it: their body
+        // clipped through the shell. Rather than resize anything, the bird disappears INTO the egg and comes
+        // back out of the hatch.
+        //
+        // Passes one and two both faded during the CLOSE and both failed on capture, for the same reason: the
+        // close phase OPENS with the cap already a large object right over the bird (ShellCapDropFromScale is
+        // only 1.6 x the seam, barely a third of an egg above its seat) and with the cup still low around its
+        // legs. A bird larger than its egg therefore cannot fade anywhere inside the close without being drawn
+        // over the shell's own art and haloing outside its silhouette. There is no good moment in there.
+        //
+        // So the vanish moved OUT of the close and into the tail of the WALK, where there is no cap at all and
+        // the bird stands on the grass in a low cup. It shrinks, ducks down into the cup and fades together over
+        // ShellBodyVanishSeconds, finishing ShellBodyVanishLeadSeconds before the cap appears. The close is then
+        // pure shell animation with nothing of the bird drawn in it - EnterClose also hides outright, so the
+        // invariant holds even if the walk was cut short or never ran.
+        //
+        // The walk's end is predictable and replicated: ShieldRules.EggStartsNow starts the egg on the first tick
+        // the run has EggSeconds or less left, so (remaining - eggSeconds) IS the time until the cap exists, the
+        // same on every peer.
+
+        /// <summary>How long the bird takes to shrink, sink and fade away into the cup, at the END of the walk.
+        /// The shipped walk is 1 s, so this is its last third and leaves the waddle plainly readable first.</summary>
+        public const float ShellBodyVanishSeconds = 0.30f;
+
+        /// <summary>The vanish finishes this long before the cap appears. Three frames at 60 fps: enough slack that a
+        /// dropped frame cannot leave the bird drawn into the close, short enough that the empty cup is never read.</summary>
+        public const float ShellBodyVanishLeadSeconds = 0.05f;
+
+        /// <summary>The uniform shrink the body wears at the end of the vanish, on top of its class tuck.</summary>
+        public const float ShellBodyVanishScale = 0.18f;
+
+        /// <summary>The world metres the body ALSO ducks down into the cup as it vanishes (scaled with the egg, so a big
+        /// bird ducks proportionally). Shrink alone left feet and tail outside the cup; ducking lets the cup and the ground
+        /// occlude the bird from below, which is both cleaner and a better read: it climbs into the egg.</summary>
+        /// <remarks>Solved, not picked: at full conceal the body is <c>ShellModelHeight x classScale x ShellBodyVanishScale</c>
+        /// tall and this sink is scaled by <c>EggScale</c>, and 0.35 is the smallest round value that puts EVERY shipped class
+        /// entirely under the feet plane (the Fatty, whose class scale outruns the egg cap, is the binding one).</remarks>
+        public const float ShellBodyVanishSink = 0.35f;
+
+        /// <summary>Shrink and sink run on <c>conceal^this</c>, so they LEAD the alpha: by the time the bird is translucent
+        /// enough to read as a dither it is already small and low. Below 1 = leading.</summary>
+        public const float ShellBodyVanishLead = 0.5f;
+
+        /// <summary>
+        /// How long the bird takes to come back once the shell is COMPLETELY gone. The return used to live inside the open
+        /// phase, which left it two things it could not have at once: runway, and a guarantee that the cap had cleared. It
+        /// reads better and is simpler to guarantee on the other side of <c>GoOff</c> - the cup has sunk, the cap has scaled
+        /// out, nothing of the shell is drawn - with the hatch debris (shards, yolk, feathers, all living 0.55 s or more from
+        /// a hatch that lasts 0.40 s) still in the air around the bird as it grows back out of the ground.
+        /// </summary>
+        public const float ShellBodyReturnSeconds = 0.18f;
+
+        /// <summary>Below this scale a shell half is no longer drawn at all. The cup sinks to a flat disc and the cap shrinks
+        /// to a speck, and both used to keep rendering: the returning bird stood on a white pancake.</summary>
+        public const float ShellHalfGoneScale = 0.02f;
+
+        /// <summary>At or above this conceal the bird counts as sealed in: <c>ChickenVisuals</c> disables the body renderers
+        /// outright rather than trusting a dithered ghost at alpha 0 to clip every pixel.</summary>
+        public const float ShellBodySealedConceal = 0.999f;
+        /// <summary>Identity ring at alpha 1.0 for this long on the close edge.</summary>
+        public const float ShellRingFlashSeconds = 0.20f;
+        /// <summary>Idle: wobble about the base, breathing, last-moments jitter.</summary>
+        public const float ShellWobbleDegrees = 3f;
+        public const float ShellWobbleHz = 1.8f;
+        public const float ShellBreathAmount = 0.015f;
+        public const float ShellBreathHz = 1f;
+        public const float ShellJitterDegrees = 1.5f;
+        public const float ShellJitterHz = 8f;
+        public const float ShellJitterSeconds = 0.30f;
+        /// <summary>Cracks: <c>_Crack = smoothstep(start, end, elapsed01)</c>, pushed at <see cref="StatusArcDrainUpdateHz"/>; an early end snaps it to the third value first.</summary>
+        public const float ShellCrackStart = 0.40f;
+        public const float ShellCrackEnd = 0.90f;
+        public const float ShellCrackOnEarlyEnd = 0.60f;
+        /// <summary>Open: the cap pops and tumbles, the cup sinks, then the burst.</summary>
+        public const float ShellOpenSeconds = 0.40f;
+        public const float ShellOpenReducedSeconds = 0.20f;
+        public const float ShellCapPopHeight = 0.6f;
+        public const float ShellCapPopSeconds = 0.35f;
+        public const float ShellCapTumbleDegrees = 20f;
+        public const float ShellCapDrift = 0.25f;
+        public const float ShellCapScaleOutSeconds = 0.10f;
+        public const float ShellCupSinkSeconds = 0.25f;
+        public const float ShellFoldSeconds = 0.15f;
+        public const int ShellShardCount = 3;
+        /// <summary>H12 (E8a): shard pieces thrown by the Shield cast burst (the Shard family max is 3, see ChickenVFX.CastShardCount).</summary>
+        public const int ShellCastShardCount = 2;
+        /// <summary>I7: root-local height (m) the Shield cast sparkle burst leaves from, 0.15 m under the 1.0 of every other cast.</summary>
+        public const float ShellCastBurstHeight = 0.85f;
+        /// <summary>I7: the Shield cast sparkles rise at most this far (m) above their emit point (start offset and end of life):
+        /// 0.85 + 0.25 = 1.10 tops out under the lowest cargo bar (1.16 centre, 1.12 bottom). Equal to the burst sphere radius,
+        /// so the start sphere is untouched and only the upward drift is capped.</summary>
+        public const float ShellCastBurstMaxRise = 0.25f;
+        public const int ShellFeatherCount = 10;
+        public const int ShellYolkPuffs = 6;
+        public const float ShellYolkAlpha = 0.7f;
+        public const float ShellFeatherAlpha = 0.9f;
+        /// <summary>F2: the hatch debris (shards, feathers, yolk puffs) leaves from a seam-height disc of this radius (metres at
+        /// egg scale 1, multiplied by <c>ChickenShellVisuals.EggScale</c> like the egg), so it starts at the shell outline, not inside it.</summary>
+        public const float ShellBurstRadius = 0.45f;
+        /// <summary>F2: the constant upward speed (m/s) every hatch particle gets on top of its outward speed, so it rises off the seam.</summary>
+        public const float ShellBurstLift = 0.8f;
+        /// <summary>F2: the hatch debris falls at this fraction of g (a slow, floaty drop), so it clears the shell before it lands.</summary>
+        public const float ShellBurstGravity = 0.3f;
+        /// <summary>H2: of the <see cref="ShellFeatherCount"/> hatch feathers this many leave from the cap top (seam + <see cref="ShellCapFeatherOffset"/>), the rest from the seam disc.</summary>
+        public const int ShellCapFeatherCount = ShellFeatherCount / 2;
+        /// <summary>H2: the cap-top feathers start this far above the seam (m), about the top of the open cap.</summary>
+        public const float ShellCapFeatherOffset = 0.4f;
+        /// <summary>
+        /// H2: how far above the head (m) the cap-top feathers peak. The launch lift is solved per class by
+        /// <c>ChickenShellVisuals.CapFeatherLift</c> (head = <see cref="ShellModelHeight"/> x class scale, the hatched bird at full height).
+        /// Measured in the lab (Warrior, scale 1, head 1.6 m, seam 0.73 m): the solved lift 11.9 peaked 0.54 m above the head
+        /// (cap-half max 2.14 m above the feet at about 0.5 s; level with the head at 0.07 s, +0.4 m at 0.25 s). The Feather family's
+        /// drag clamp (<c>ChickenVFX.FeatherSpeedLimit</c>) leaves a rise of about <c>0.6 * life + 0.07 * (vy - 0.6)</c>.
+        /// </summary>
+        public const float ShellCapFeatherClearance = 0.5f;
+        /// <summary>H2: the cap-top feathers' gravity (fraction of g), baked into the launch like every Feather-family burst.</summary>
+        public const float ShellCapBurstGravity = 0.6f;
+
+        // ---- Speed body cue (D4, vfx.md 2.5) --------------------------------------------------------
+
+        /// <summary>The cue runs while the Speed slot is active and the planar speed is above this fraction of the class MoveSpeed.</summary>
+        public const float SpeedCueRunFraction = 0.5f;
+        /// <summary>Wind streaks per metre travelled (none under Reduced Motion).</summary>
+        public const float SpeedStreakPerMetre = 6f;
+        public const float SpeedStreakLifeSeconds = 0.25f;
+        public const float SpeedStreakSize = 0.30f;
+        /// <summary>F4: 0.7 to 0.9 so the cream streak (with the Fx_SpeedLine ink edge) reads on the green floor.</summary>
+        public const float SpeedStreakAlpha = 0.9f;
+        /// <summary>Streaks spawn between these heights (hip height) in a 0.3 (across) x 0.1 (along) box at the tail.</summary>
+        public const float SpeedStreakMinHeight = 0.55f;
+        public const float SpeedStreakMaxHeight = 0.80f;
+        public const float SpeedStreakBoxAcross = 0.30f;
+        public const float SpeedStreakBoxAlong = 0.10f;
+        /// <summary>How far behind the bird root the streak box sits.</summary>
+        public const float SpeedStreakTailOffset = 0.45f;
+        /// <summary>Stretched Billboard: speed scale 0.12 (spec) and the length scale (spec 1.0; raised, see ChickenVFX).</summary>
+        public const float SpeedStreakSpeedScale = 0.12f;
+        public const float SpeedStreakLengthScale = 3f;
+        /// <summary>Tiny backward velocity that gives the Stretched Billboard a direction (the streak is left behind, not thrown).</summary>
+        public const float SpeedStreakBackSpeed = 2f;
+        public const float SpeedDustPerMetre = 2f;
+        public const float SpeedDustPerMetreReduced = 1f;
+        public const float SpeedDustSize = 0.22f;
+        public const float SpeedDustLifeSeconds = 0.30f;
+        public const float SpeedDustAlpha = 0.5f;
+        /// <summary>Active edge: accent sparkles at the feet ("go!").</summary>
+        public const int SpeedEdgeSparkleCount = 6;
+        /// <summary>Reduced Motion: half the active-edge sparkles, fading in place.</summary>
+        public const int SpeedEdgeSparkleCountReduced = 3;
+        public const float SpeedEdgeSparkleLifeSeconds = 0.20f;
+        /// <summary>Extra forward pitch while the cue runs (the animator lean saturates at the base MoveSpeed, so a 1.3x burst adds none).</summary>
+        public const float SpeedLeanExtraDegrees = 6f;
+        public const float SpeedLeanBlendPerSecond = 10f;
+        /// <summary>Per-frame distance clamp for the emitters (a respawn teleport must not dump a thousand particles).</summary>
+        public const float SpeedCueMaxStepMetres = 1.5f;
+
+        // ---- Shove beats (batch D6, vfx.md 2.3) ------------------------------------------------------
+
+        /// <summary>Victim skid dust runs this long after the KnockbackEventId edge (and only while planar speed is above the gate).</summary>
+        public const float ShoveSkidWindowSeconds = 0.3f;
+        /// <summary>The skid needs more than this planar speed (m/s): the knockback decays under it in about 0.17 s, and a bird merely walking does not skid.</summary>
+        public const float ShoveSkidMinSpeed = 4f;
+        public const float ShoveSkidPerMetre = 4f;
+        /// <summary>F4: x1.3 of the D6 0.18-0.24 so the fainter puff (alpha 0.45) keeps its footprint; I8: x1.5 again (0.234-0.312 to 0.35-0.47) because the puffs did not read in the impact frame.</summary>
+        public const float ShoveSkidSizeMin = 0.35f;
+        public const float ShoveSkidSizeMax = 0.47f;
+        /// <summary>I8: 0.25 to 0.45 s so the puffs linger long enough to read.</summary>
+        public const float ShoveSkidLifeSeconds = 0.45f;
+        /// <summary>Scatter radius of a puff around the feet path.</summary>
+        public const float ShoveSkidScatter = 0.12f;
+        /// <summary>Most skid puffs one knockback may emit. With the 0.45 s life every puff of one shove can be alive at once (10 live), and the Dust family maxParticles (12) hard-caps back-to-back shoves.</summary>
+        public const int ShoveSkidMaxLive = 10;
+        /// <summary>Brown-cream ground dust (vfx.md 2.3); F4 alpha 0.6 to 0.45 (the brown read as mud on the green floor).</summary>
+        public static readonly Color ShoveSkidColor = new Color(0.85f, 0.75f, 0.55f, 0.45f);
+
+        /// <summary>Caster shock ring: accent sparkles on a circle around the caster, flying outward.</summary>
+        public const int ShoveRingCount = 8;
+        /// <summary>Reduced Motion: fewer sparkles, fading in place (no travel).</summary>
+        public const int ShoveRingCountReduced = 4;
+        public const float ShoveRingRadius = 0.6f;
+        public const float ShoveRingSpeed = 3f;
+        public const float ShoveRingLifeSeconds = 0.2f;
+        public const float ShoveRingSizeMin = 0.24f;
+        public const float ShoveRingSizeMax = 0.32f;
+        /// <summary>Height of the ring above the caster's feet (the cast flash is on the ground, the ring is at body level).</summary>
+        public const float ShoveRingHeight = 0.35f;
+
+        /// <summary>Victim squash on the knockback edge, composed through ChickenAnimator.ExtraScale: this scale returns to 1 over the duration.</summary>
+        public static readonly Vector3 ShoveSquashScale = new Vector3(1.12f, 0.88f, 1.12f);
+        public const float ShoveSquashSeconds = 0.12f;
+
+        // ---- Steal beats (batch D7, vfx.md 2.1) -----------------------------------------------------
+
+        /// <summary>Caster beak: the grab lines start this far in front of the caster.</summary>
+        public const float StealGrabBeakDistance = 0.9f;
+        /// <summary>Height of the grab lines above the caster's feet (the impact motion lines' height).</summary>
+        public const float StealGrabLineHeight = 0.85f;
+        /// <summary>The lines reach this share of the way to the victim before they snap back.</summary>
+        public const float StealGrabReach = 0.8f;
+        public const float StealGrabExtendSeconds = 0.08f;
+        public const float StealGrabRetractSeconds = 0.10f;
+        /// <summary>Each further victim starts its line this much later (up to the 3 impact LineRenderers).</summary>
+        public const float StealGrabStaggerSeconds = 0.06f;
+        public const float StealGrabAlpha = 0.9f;
+        public const float StealGrabWidth = 0.06f;
+        /// <summary>Reduced Motion: the extended lines flash once and fade over this long (no travel).</summary>
+        public const float StealGrabFlashSeconds = 0.15f;
+
+        /// <summary>Whiff (zero-hit Steal): two Fx_Whiff arcs at the beak, grey (nothing orange), fading over this long.</summary>
+        public const int StealWhiffCount = 2;
+        public const float StealWhiffSeconds = 0.25f;
+        public const float StealWhiffScaleStart = 0.5f;
+        public const float StealWhiffScaleEnd = 1.1f;
+        /// <summary>World size (m) of a whiff arc at scale 1.</summary>
+        public const float StealWhiffSize = 0.55f;
+        public const float StealWhiffSpreadDegrees = 25f;
+        public const float StealWhiffAlpha = 0.7f;
+        public static readonly Color StealWhiffColor = new Color(0.78f, 0.78f, 0.76f, 1f);
+
+        /// <summary>Food chunks per robbed victim (kernel sprites), flying victim -> thief.</summary>
+        public const int StealChunksPerVictim = 3;
+        /// <summary>Pooled chunk movers per arena (3 victims x 3 kernels = 9 live at most, plus whiff arcs).</summary>
+        public const int StealChunkPoolSize = 12;
+        public const float StealChunkHeight = 1.0f;
+        public const float StealChunkArcHeight = 0.6f;
+        public const float StealChunkFlightSeconds = 0.35f;
+        public const float StealChunkSpinDegreesPerSecond = 540f;
+        /// <summary>Kernel world size. 0.24 m (spec 0.16): at 0.16 the kernel was about 10 px in the iso view and lost behind the bird.</summary>
+        public const float StealChunkSize = 0.24f;
+        public const int StealChunkSortingOrder = 5;
+        /// <summary>Each kernel of one robbery leaves this much later than the previous one (a stream, not a clump).</summary>
+        public const float StealChunkStaggerSeconds = 0.04f;
+        /// <summary>Sideways spread (m) of the three kernels' arcs, so they do not overlap.</summary>
+        public const float StealChunkSpread = 0.18f;
+        /// <summary>Thief hidden or faded: the kernels climb to the victim's own position plus this and vanish there.</summary>
+        public const float StealChunkHiddenRiseMetres = 1.2f;
+        /// <summary>Reduced Motion: the kernels fade in at the thief over this long (no travel).</summary>
+        public const float StealChunkReducedFadeSeconds = 0.2f;
+        /// <summary>A kernel fades out over the last share of its flight when it vanishes (hidden thief).</summary>
+        public const float StealChunkVanishFraction = 0.4f;
+
+        /// <summary>I5: the thief own +n waits for the last kernel; with no kernel flight in the air (hidden-thief reroute,
+        /// culled mover) it pops this long after the cargo write instead (one kernel flight).</summary>
+        public const float StealSelfPopFallbackSeconds = 0.35f;
+        /// <summary>I5: a held +n pops after this long even if a flight is still reported in the air, so it is never lost
+        /// (fallback + the last kernel of a robbery, 2 x stagger + flight, + a round trip).</summary>
+        public const float StealSelfPopMaxHoldSeconds = 1.2f;
+
+        /// <summary>Arrival sparkles at the thief: 4 gold (2 under Reduced Motion, fading in place), 0.25 s.</summary>
+        public const int StealArrivalSparkleCount = 4;
+        public const int StealArrivalSparkleCountReduced = 2;
+        public const float StealArrivalSparkleLifeSeconds = 0.25f;
+        public const float StealArrivalSparkleSizeMin = 0.2f;
+        public const float StealArrivalSparkleSizeMax = 0.3f;
+        public const float StealArrivalSparkleSpeed = 1.2f;
+        public const float StealArrivalSparkleHeight = 1.0f;
+
+        // ---- Stun beats (D10, vfx.md 2.2) ------------------------------------------------------------
+
+        /// <summary>Star pop-in on the Stunned rising edge: scale 0 to <see cref="StunStarPopOvershoot"/> (reached at
+        /// <see cref="StunStarPopPeakFraction"/> of the time) and back to 1 over <see cref="StunStarPopSeconds"/>. Reduced Motion:
+        /// full size, alpha fades in over <see cref="StunStarFadeInSecondsReduced"/>.</summary>
+        public const float StunStarPopSeconds = 0.15f;
+        public const float StunStarPopOvershoot = 1.25f;
+        public const float StunStarPopPeakFraction = 0.6f;
+        public const float StunStarFadeInSecondsReduced = 0.15f;
+
+        /// <summary>Star drop-off on the falling edge: the stars stop orbiting, fall <see cref="StunStarDropMetres"/> (gravity, so
+        /// quadratic in time) and fade over <see cref="StunStarDropSeconds"/>. Reduced Motion: fade in place over the shorter time.</summary>
+        public const float StunStarDropSeconds = 0.30f;
+        public const float StunStarDropMetres = 0.4f;
+        public const float StunStarDropSecondsReduced = 0.20f;
+
+        /// <summary>Caster wing-slam arcs (<c>Fx_Whiff</c> FoodChunkFlight movers): one each side at this distance and height, scale
+        /// start to end over the life (static under Reduced Motion), Stun accent at this alpha, tilted outward by the roll.</summary>
+        public const int StunArcCount = 2;
+        public const float StunArcSideMetres = 0.9f;
+        public const float StunArcHeight = 0.85f;
+        public const float StunArcSeconds = 0.18f;
+        public const float StunArcScaleStart = 0.5f;
+        public const float StunArcScaleEnd = 1.3f;
+        public const float StunArcSize = 0.7f;
+        public const float StunArcAlpha = 0.8f;
+        public const float StunArcRollDegrees = 55f;
+        public const int StunArcSortingOrder = 5;
+
+        /// <summary>Victim bonk puff: cream dust at the head (4, or 2 fading in place under Reduced Motion).</summary>
+        public const int StunBonkCount = 4;
+        public const int StunBonkCountReduced = 2;
+        public const float StunBonkHeight = 1.5f;
+        public const float StunBonkSeconds = 0.25f;
+        public const float StunBonkSpeed = 0.8f;
+        public const float StunBonkSizeMin = 0.28f;
+        public const float StunBonkSizeMax = 0.40f;
+        public const float StunBonkScatter = 0.18f;
+
+        /// <summary>Stun stars (F3): orbit at beak height, <see cref="StunStarBeakHeight"/> world metres above the pivot (plus the
+        /// class head lift), radius <see cref="StunStarOrbitRadius"/>, so they frame the head BELOW the nameplate pill (which
+        /// starts about 1.5 m up) instead of crossing it. Sorting order 8 is the head-overlay layer (vfx.md 0.1), under the
+        /// 10-12 label band.</summary>
+        public const float StunStarBeakHeight = 1.20f;
+
+        /// <summary>H5: the stars' resting height is <see cref="StunStarBeakHeight"/> times the model's class scale (a taller class has
+        /// its head higher), capped so the star TOP (half a star + the tilt's vertical extent) stays under the cargo bar's bottom edge.
+        /// The cap is the bar centre minus this clearance: 0.27 m = star half-size 0.13 + tilt extent 0.088 + the bar half-height 0.04
+        /// + a hair. (The first H5 brief said 0.20; that brushes the bar by 0.07 m once the star radius and the tilt are counted.)</summary>
+        public const float StunStarBarClearance = 0.27f;
+
+        /// <summary>H5: the star orbit plane leans toward the camera by this many degrees (about the camera's right axis), so the
+        /// ring reads as a ring from the high game camera and the near stars do not hide the head.</summary>
+        public const float StunStarTiltDegrees = 15f;
+        public const float StunStarOrbitRadius = 0.34f;
+        public const int StunStarSortingOrder = 8;
+
+        /// <summary>Label band (vfx.md 0.1, orders 10-12), bottom to top: rival pill, rival text (and dot ring), rival dot and slow
+        /// glyph (and the badges: glyph + row text). The local "You" pill and text sit above every rival part (13 to 15), and
+        /// everything stays under the cargo bars (100) and the floating popups (210). Stars (8) sit below the whole band.
+        /// E9c: the local bird's whole label band draws above every rival part: pill 13, text 14, badge rows and glyphs 15
+        /// (<see cref="LocalStatusBadgeSortingOrder"/>), and its own pops one above a rival pop (211 vs 210).</summary>
+        public const int RivalPillSortingOrder = 10;
+        public const int RivalTextSortingOrder = 11;
+        public const int RivalDotSortingOrder = 12;
+        public const int StatusBadgeSortingOrder = 12;
+        public const int LocalPillSortingOrder = 13;
+        public const int LocalTextSortingOrder = 14;
+        public const int LocalStatusBadgeSortingOrder = 15;
+
+        // ---- Slow aura (D8, vfx.md 2.4) --------------------------------------------------------------
+
+        /// <summary>Ground heights of the aura outline (the order-0 band, same floor as every ring) and the edge band (order 1).</summary>
+        public const float SlowAuraOutlineY = 0.05f;
+        public const float SlowAuraBandY = 0.06f;
+        public const int SlowAuraOutlineSortingOrder = 0;
+        public const int SlowAuraBandSortingOrder = 1;
+
+        /// <summary>The outline is the dashed ribbon (<see cref="NoTargetPreviewLineWidth"/> wide) in the Slow accent at this alpha,
+        /// turning at <see cref="SlowAuraOutlineLapsPerSecond"/> (0.1 lap/s = one lap per 10 s; the dashes travel along the ring).</summary>
+        public const float SlowAuraOutlineAlpha = 0.55f;
+        public const float SlowAuraOutlineLapsPerSecond = 0.1f;
+        public const int SlowAuraOutlineSegments = 72;
+
+        /// <summary>Edge band (<c>Fx_AuraEdge</c>, outer radius = aura radius, fading inward): alpha, and its Reduced Motion alpha.
+        /// Never a fill: a filled 13 m disc would wash the arena and hide the identity rings.</summary>
+        public const float SlowAuraBandAlpha = 0.20f;
+        public const float SlowAuraBandAlphaReduced = 0.14f;
+
+        /// <summary>The feather-fall PS (<c>VFX_AuraFeather</c>): spawn disc radius is the aura radius minus this margin, rate per
+        /// second (and Reduced Motion), spawn height, lifetime, gravity modifier, size range, alpha, Noise sway.</summary>
+        public const float SlowAuraFeatherInsetMetres = 0.28f;
+        public const float SlowAuraFeatherRate = 10f;
+        public const float SlowAuraFeatherRateReduced = 6f;
+        public const float SlowAuraFeatherSpawnHeight = 1.6f;
+        public const float SlowAuraFeatherLifeSeconds = 1.6f;
+        public const float SlowAuraFeatherGravity = 0.03f;
+        /// <summary>F4: feather-fall 0.18-0.26 to 0.30-0.40 and alpha 0.8 to 0.95 (rate and max unchanged). The caster foot puffs keep the
+        /// old size through <see cref="SlowAuraPuffSizeMin"/>.</summary>
+        public const float SlowAuraFeatherSizeMin = 0.30f;
+        public const float SlowAuraFeatherSizeMax = 0.40f;
+        public const float SlowAuraFeatherAlpha = 0.95f;
+        public const float SlowAuraFeatherNoiseStrength = 0.3f;
+        public const float SlowAuraFeatherNoiseFrequency = 0.4f;
+        /// <summary>The aura system's own maxParticles (counted outside the five ChickenVFX families; see ChickenParticleBudgetTests).</summary>
+        public const int SlowAuraFeatherMaxParticles = 24;
+
+        /// <summary>Lavender-tinted cream of the falling feathers: the palette cream pulled toward the Slow accent.</summary>
+        public static Color SlowAuraFeatherColor
+        {
+            get
+            {
+                var p = FeedbackPalette.Current;
+                Color c = Color.Lerp(p.CreamColor, p.SlowAccent, 0.35f);
+                c.a = SlowAuraFeatherAlpha;
+                return c;
+            }
+        }
+
+        /// <summary>The caster's foot puffs: this many feathers (halved under Reduced Motion) every this many seconds while the aura runs.</summary>
+        public const int SlowAuraPuffCount = 4;
+        public const float SlowAuraPuffIntervalSeconds = 0.4f;
+        public const float SlowAuraPuffLifeSeconds = 0.5f;
+        public const float SlowAuraPuffHeight = 0.12f;
+        /// <summary>Caster foot-puff feather size (the pre-F4 feather-fall size; F4 enlarged only the falling feathers).</summary>
+        public const float SlowAuraPuffSizeMin = 0.18f;
+        public const float SlowAuraPuffSizeMax = 0.26f;
+
+        // ---- Hide beats (D9, vfx.md 2.8) ------------------------------------------------------------
+
+        /// <summary>The two Hide poofs (enter = cream, break = Hide accent): 8 dust puffs at 0.6 m flying radially at 1.2 m/s for
+        /// 0.35 s, sized 0.3 to 0.6 (the family has no size curve, so each puff takes one size from the range), plus 3 feathers
+        /// drifting up on the enter edge. Reduced Motion: half the puffs, no travel (they fade in place).</summary>
+        public const int HidePoofDustCount = 8;
+        public const int HidePoofDustCountReduced = 4;
+        public const int HidePoofFeatherCount = 3;
+        public const int HidePoofFeatherCountReduced = 1;
+        public const float HidePoofHeight = 0.6f;
+        public const float HidePoofSpeed = 1.2f;
+        public const float HidePoofLifeSeconds = 0.35f;
+        public const float HidePoofSizeMin = 0.3f;
+        public const float HidePoofSizeMax = 0.6f;
+        public const float HidePoofScatterRadius = 0.2f;
+        public const float HidePoofFeatherSpeed = 0.7f;
+        public const float HidePoofFeatherLifeSeconds = 0.8f;
+        public const float HidePoofFeatherSizeMin = 0.28f;
+        public const float HidePoofFeatherSizeMax = 0.38f;
+
+        /// <summary>The local bird's dashed cream ring under it for the whole Hide: radius is <see cref="SelfRingRadius"/> (0.62),
+        /// order 0, turning 0.25 lap/s (static under Reduced Motion), at this ground height and alpha.</summary>
+        public const float HideRingLapsPerSecond = 0.25f;
+        public const float HideRingAlpha = 0.8f;
+        public const float HideRingY = 0.05f;
+        public const float HideRingWidth = 0.12f;
+        public const int HideRingSortingOrder = 0;
+        public const int HideRingSegments = 48;
+
+        /// <summary>The ring blinks twice in the last <see cref="HideBlinkLeadSeconds"/> of the Hide (each blink one
+        /// <see cref="HideBlinkPeriodSeconds"/>: dim for the first half, lit for the second). Reduced Motion replaces the blink with
+        /// a steady dip to <see cref="HideBlinkSteadyAlpha"/> over the same last 0.25 s (no flicker).</summary>
+        public const float HideBlinkLeadSeconds = 0.25f;
+        public const float HideBlinkPeriodSeconds = 0.125f;
+        public const float HideBlinkDimAlpha = 0.15f;
+        public const float HideBlinkSteadyAlpha = 0.5f;
+
+        // ---- Peck chip (D11, vfx.md 2.7) -------------------------------------------------------------
+
+        /// <summary>Pile chip: gold <c>Fx_Corn</c> kernels (5; 3, fading at the beak with no travel, under Reduced Motion) from the
+        /// mound top toward the pecker's beak. Pile-owned system <c>VFX_PileKernel</c>, at most
+        /// <see cref="PeckKernelMaxPerPile"/> live per pile (4 piles = 32 of the arena budget).</summary>
+        public const int PeckKernelCount = 5;
+        public const int PeckKernelCountReduced = 3;
+        public const float PeckKernelSeconds = 0.25f;
+        public const float PeckKernelSpeed = 3f;
+        public const float PeckKernelGravity = 0.5f;
+        public const float PeckKernelSize = 0.12f;
+        public const float PeckKernelScatter = 0.12f;
+        public const int PeckKernelSortingOrder = 5;
+        public const int PeckKernelMaxPerPile = 8;
+
+        /// <summary>The beak: this far ahead of the pecker, and this high above the grass (metres).</summary>
+        public const float PeckBeakDistance = 0.9f;
+        public const float PeckBeakHeight = 0.45f;
+
+        /// <summary>Contact puff: straw-cream dust at the contact point (3, or 2 fading in place), ground band (order 2).</summary>
+        public const int PeckPuffCount = 3;
+        public const int PeckPuffCountReduced = 2;
+        public const float PeckPuffSeconds = 0.25f;
+        public const float PeckPuffSpeed = 0.5f;
+        public const float PeckPuffSizeMin = 0.25f;
+        public const float PeckPuffSizeMax = 0.35f;
+        public const float PeckPuffScatter = 0.12f;
+        public const float PeckPuffHeight = 0.08f;
+        public static readonly Color PeckPuffColor = new Color(0.90f, 0.85f, 0.65f, 1f);
+
+        /// <summary>Mound squash: pile Y scale x this, back to 1 over <see cref="PeckSquashSeconds"/> (none under Reduced Motion).</summary>
+        public const float PeckSquashScaleY = 0.94f;
+        public const float PeckSquashSeconds = 0.12f;
+
+        /// <summary>How long after a Peck lands (BL-206, ux spec 2) the pile-side beat still belongs to that pecker: covers the gap between the
+        /// pile's replicated <c>Amount</c> drop and the pecker's own landed counter reaching this peer.</summary>
+        public const float PeckLandedWindowSeconds = 0.25f;
+
+        // ---- Particle budget (batch D, vfx.md 0.2) --------------------------------------------------
+
+        /// <summary>Hard cap on ParticleSystems per chicken (one draw call each on the shared Fx material).</summary>
+        public const int ParticleSystemsPerChickenCap = 7;
+
+        /// <summary>Hard cap on live particles per chicken at the worst coincidence.</summary>
+        public const int ParticlesPerChickenCap = 64;
+
+        /// <summary>
+        /// Headroom the per-chicken emission guard (<c>ChickenVFX.EmitRoom</c>) keeps under <see cref="ParticlesPerChickenCap"/> for the one
+        /// emitter it cannot throttle, the rate-driven Slow aura feather system (10/s, so at most a particle or two lands between guard
+        /// checks). D12: the cast-storm census peaked at 75 live on one bird (Speed + Slow aura + Shove + Jump, every family saturated)
+        /// because the five families already sum to 64 before the aura adds its steady 16; the guard clips late emissions instead.
+        /// </summary>
+        public const int ParticleBudgetMargin = 2;
+
+        /// <summary>Hard cap on live particles across the arena (4 birds, piles, the Slow aura, egg opens).</summary>
+        public const int ParticlesPerArenaCap = 400;
     }
 }

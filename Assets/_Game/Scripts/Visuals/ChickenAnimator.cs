@@ -70,6 +70,9 @@ namespace CluckWars.Visuals
         private static readonly int AbilityCastHash = Animator.StringToHash("AbilityCast");
         private static readonly int CastArchetypeHash = Animator.StringToHash("CastArchetype");
         private static readonly int PeckHash        = Animator.StringToHash("Peck");
+        private static readonly int PeckStateHash   = Animator.StringToHash("Peck"); // the state, same name as the trigger
+        private static readonly int PeckSpeedHash   = Animator.StringToHash("PeckSpeed");
+        private static readonly int PeckingHash     = Animator.StringToHash("Pecking");
         private static readonly int HitHash         = Animator.StringToHash("Hit");
         private static readonly int StunnedHash     = Animator.StringToHash("Stunned");
 
@@ -213,8 +216,10 @@ namespace CluckWars.Visuals
         private float   _travelElapsed = -1f;  // < 0 = no travel in flight
         private float   _travelArcScale;       // 0..1, squared distance ratio; 0 = no visible arc
 
-        private byte _lastJumpEventId;
-        private bool _jumpEventSeeded;
+        // The jump one-shot comes from ChickenLocalEvents; latched here and consumed in LateUpdate.
+        private ChickenLocalEvents _events;
+        private ChickenCombat _combat;   // while subscribed to its removal events
+        private bool _jumpPending;
 
         /// <summary>
         /// True when the Animator is genuinely able to accept parameter writes. Unity logs a
@@ -263,12 +268,12 @@ namespace CluckWars.Visuals
 
             // Drop any travel in flight and re-seed the trackers against the new model. A
             // carried-over anchor would be measured from a model that no longer exists, and a
-            // carried-over event id would swallow the first real jump of the new life.
+            // jump latched for the previous model is not this one's to play.
             _travelAnchor             = Vector3.zero;
             _travelElapsed            = -1f;
             _travelArcScale           = 0f;
             _modelWorldPositionSeeded = false;
-            _jumpEventSeeded          = false;
+            _jumpPending              = false;
         }
 
         /// <summary>
@@ -281,6 +286,147 @@ namespace CluckWars.Visuals
         /// fully-procedural path so a broken import still produces a moving chicken.
         /// </param>
         public void SetSkeletalActive(bool active) => _skeletalActive = active;
+
+        /// <summary>
+        /// Extra roll (degrees) composed into this animator's bank accumulator by another component (the Egg Shell waddle).
+        /// A plain value the owner rewrites each frame: the animator stays the only writer of the model transform.
+        /// </summary>
+        public float ExtraRollDegrees { get; set; }
+
+        /// <summary>
+        /// Extra forward pitch (degrees, + = nose down) composed into the lean by another component (the Speed body cue adds
+        /// 6 degrees while the burst runs). A plain value its owner rewrites; the animator stays the only writer of the model transform.
+        /// </summary>
+        public float ExtraPitchDegrees { get; set; }
+
+        /// <summary>Counts every observed jump edge (even under Reduced Motion, which only skips the lead-in). The jump
+        /// beats in <c>ChickenVFX</c> poll this instead of re-deriving the pre-jump position.</summary>
+        public int JumpBeatSerial { get; private set; }
+
+        /// <summary>Where the model stood on the ground (pivot height) the frame before the latest jump edge.</summary>
+        public Vector3 JumpLaunchWorld { get; private set; }
+
+        /// <summary>The arc's strength for a travel of <paramref name="distance"/> metres: the squared ratio to a full
+        /// short jump (dead zone for the centimetre residual of an interpolated proxy).</summary>
+        public static float JumpArcScale(float distance)
+        {
+            float ratio = Mathf.Clamp01(distance / FeedbackTuning.JumpTravelFullArcDistance);
+            return ratio * ratio;
+        }
+
+        /// <summary>The model's half-sine lift at travel fraction <paramref name="t01"/> (0 = launch, 1 = landing).</summary>
+        public static float JumpArcLift(float t01, float arcScale) =>
+            FeedbackTuning.JumpTravelArcHeight * arcScale * Mathf.Sin(Mathf.Clamp01(t01) * Mathf.PI);
+
+        /// <summary>
+        /// Uniform scale multiplier composed into the model's scale by another component (the Egg Shell shrinks the bird to fit
+        /// inside the egg). 1 = rest. The animator stays the only writer of the model transform.
+        /// </summary>
+        public float ExtraUniformScale { get; set; } = 1f;
+
+        /// <summary>
+        /// Vertical offset in WORLD metres (negative = down) composed into the model's position by another component (the Egg
+        /// Shell sinks the Warrior 0.06 m into the egg, E1a). 0 = rest. Converted to the model's parent space and added inside the
+        /// single position write, so it composes additively with the rest pose, the legacy rise and the jump travel, and returns
+        /// exactly to rest when its owner writes 0. The one deliberate exception to "nothing here lowers a chicken": it only runs
+        /// while the egg hides the feet.
+        /// </summary>
+        public float ExtraYOffset { get; set; }
+
+        /// <summary><see cref="ExtraYOffset"/> in the model's parent space (the root carries the class scale).</summary>
+        private Vector3 ExtraYOffsetLocal()
+        {
+            if (ExtraYOffset == 0f) return Vector3.zero;
+            var parent = _modelRoot.parent;
+            float s = parent != null ? Mathf.Max(0.01f, Mathf.Abs(parent.lossyScale.y)) : 1f;
+            return Vector3.up * (ExtraYOffset / s);
+        }
+
+        /// <summary>
+        /// Per-axis scale multiplier composed into the model's scale by another component (the Shove victim squash, D6). 1 = rest.
+        /// Multiplies on top of <see cref="ExtraUniformScale"/>; a plain value its owner rewrites, so the animator stays the only writer
+        /// of the model transform.
+        /// </summary>
+        public Vector3 ExtraScale { get; set; } = Vector3.one;
+
+        /// <summary>
+        /// Front-back (model local z) scale multiplier composed into the model's scale by another component (the Egg Shell squeezes
+        /// the Warrior's tail and wing tips into the egg, E1a). 1 = rest. Multiplies on top of <see cref="ExtraUniformScale"/> and
+        /// <see cref="ExtraScale"/>; a plain value its owner rewrites, so the animator stays the only writer of the model transform.
+        /// </summary>
+        public float ExtraZScale { get; set; } = 1f;
+
+        /// <summary>True once the skeletal rig is driving the model (the legacy procedural fallback squashes on its own hit timer).</summary>
+        public bool IsSkeletal => _skeletalActive;
+
+        private void OnEnable()
+        {
+            if (_controller == null || _events != null) return;
+            _events = _controller.LocalEvents;
+            _events.Jump += OnJump;
+            _events.Cast += OnCast;
+
+            _combat = GetComponent<ChickenCombat>();
+            if (_combat != null)
+            {
+                _combat.OnDeath   += OnRemoved;
+                _combat.OnRespawn += OnRespawned;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_events != null)
+            {
+                _events.Jump -= OnJump;
+                _events.Cast -= OnCast;
+                _events = null;
+            }
+            if (_combat != null)
+            {
+                _combat.OnDeath   -= OnRemoved;
+                _combat.OnRespawn -= OnRespawned;
+                _combat = null;
+            }
+            _jumpPending = false;
+        }
+
+        private void OnJump() => _jumpPending = true;
+
+        // The removed (executed) pose follows ChickenCombat's every-peer removal events.
+        private void OnRemoved()   => SetStunned(true);
+        private void OnRespawned() => SetStunned(false);
+
+        /// <summary>
+        /// Cast and peck beats this peer has played for this chicken. Local, never networked: a diagnostic that
+        /// should agree across peers for the same chicken (a rival that never animates reads 0 here).
+        /// </summary>
+        public int CastBeatsPlayed { get; private set; }
+
+        /// <summary>
+        /// A04: the cast / peck animation, played on EVERY peer from the replicated cast event
+        /// (<see cref="ChickenLocalEvents.Cast"/>). It used to be triggered from
+        /// <c>AbilityController.TryActivate</c>, which runs on the state authority alone, so a rival's cast and
+        /// peck never animated on anyone else's screen.
+        /// </summary>
+        /// <remarks>
+        /// Peck keeps its own beat; everything else plays the archetype its asset declares. A cast this peer cannot
+        /// resolve to an ability (the caster's loadout has not replicated yet) and an ability that declares
+        /// <see cref="Abilities.CastArchetype.None"/> play nothing; the second is a wiring fault that
+        /// <c>AbilityController</c> reports on its own authority.
+        /// </remarks>
+        private void OnCast(CastEvent e)
+        {
+            if (e.IsPeck)
+            {
+                CastBeatsPlayed++;
+                TriggerPeck();
+                return;
+            }
+            if (e.Archetype == Abilities.CastArchetype.None) return;
+            CastBeatsPlayed++;
+            TriggerAbilityCast(e.Archetype);
+        }
 
         private void LateUpdate()
         {
@@ -348,18 +494,18 @@ namespace CluckWars.Visuals
             var obj = _controller.Object;
             if (obj == null || !obj.IsValid) return;
 
-            byte id = _controller.JumpEventId;
-            if (!_jumpEventSeeded)
-            {
-                _jumpEventSeeded = true;
-                _lastJumpEventId = id;
-                return;
-            }
-            if (id == _lastJumpEventId) return;
-            _lastJumpEventId = id;
+            _events?.Observe();   // this frame's edge, before the latch is read
+            if (!_jumpPending) return;
+            _jumpPending = false;
 
             // Nothing to measure against on the very first frame after a (re)bind.
             if (!_modelWorldPositionSeeded) return;
+
+            // Published for the jump beats before the Reduced Motion return: those beats have their own variant.
+            var launch = _previousModelWorldPosition;
+            launch.y = transform.position.y;
+            JumpLaunchWorld = launch;
+            JumpBeatSerial++;
 
             // Honoured here rather than at the write, so a player with this on gets the shipped
             // teleport untouched — no lead-in, no lift, not even a one-frame partial. The
@@ -372,7 +518,7 @@ namespace CluckWars.Visuals
             // any vertical difference measured here is this component's own idle bob or hop from
             // last frame — folding that in would double-count it against the arc, which owns
             // vertical outright. See CurrentTravelOffset.
-            residual.y = 0f;
+            residual = Planar.Flat(residual);
 
             float distance = residual.magnitude;
             if (distance <= Mathf.Epsilon) return;
@@ -389,8 +535,7 @@ namespace CluckWars.Visuals
 
             // Squared so the ramp has a dead zone: a proxy peer whose pivot was interpolated
             // measures a residual of centimetres, and that must buy no arc at all.
-            float ratio = Mathf.Clamp01(distance / FeedbackTuning.JumpTravelFullArcDistance);
-            _travelArcScale = ratio * ratio;
+            _travelArcScale = JumpArcScale(distance);
         }
 
         /// <summary>
@@ -435,7 +580,7 @@ namespace CluckWars.Visuals
             float ease = 1f - t;
             ease = ease * ease * ease;
 
-            float lift = FeedbackTuning.JumpTravelArcHeight * _travelArcScale * Mathf.Sin(t * Mathf.PI);
+            float lift = JumpArcLift(t, _travelArcScale);
             return _travelAnchor * ease + Vector3.up * lift;
         }
 
@@ -450,6 +595,32 @@ namespace CluckWars.Visuals
 
             _animator.SetFloat(SpeedHash, _smoothedSpeed01);
             _animator.SetBool(StunnedHash, _stunned);
+            PushPeckParameters();
+        }
+
+        private RuntimeAnimatorController _peckClipController;
+        private float _peckClipSeconds;
+
+        /// <summary>
+        /// The Peck clip plays at clip length / effective cast, so one play spans the cast on every peer; the exit is the replicated slot
+        /// bit (natural end or a cut clears it, <c>Pecking</c> goes false, the controller cuts to Idle with no blend). BL-206.
+        /// </summary>
+        private void PushPeckParameters()
+        {
+            var rac = _animator.runtimeAnimatorController;
+            if (!ReferenceEquals(rac, _peckClipController))
+            {
+                _peckClipController = rac;
+                var clip = (rac as AnimatorOverrideController)?[ChickenController.ClipKeyPeck];
+                _peckClipSeconds = clip != null ? clip.length : 0f;
+            }
+
+            var abilities = _controller != null ? _controller.Abilities : null;
+            int peck = abilities != null ? abilities.FindPeckSlot() : AbilityController.InvalidSlot;
+            bool pecking = peck != AbilityController.InvalidSlot && abilities.IsSlotActive(peck);
+            float cast = peck != AbilityController.InvalidSlot ? abilities.GetSlot(peck).ResolveActiveDuration(_controller) : 0f;
+            _animator.SetFloat(PeckSpeedHash, PeckBeatRules.ClipSpeed(_peckClipSeconds, cast));
+            _animator.SetBool(PeckingHash, pecking);
         }
 
         /// <summary>
@@ -476,13 +647,13 @@ namespace CluckWars.Visuals
             // (Quaternion.LookRotation on the root transform), so a plain local pitch is always
             // "forward" — no parent-space direction conversion needed. Banking rolls into the
             // turn the root is making.
-            float pitch = _leanMaxDegrees * _smoothedSpeed01;
-            float roll  = -_bankMaxDegrees * _smoothedYawRate01;
+            float pitch = _leanMaxDegrees * _smoothedSpeed01 + ExtraPitchDegrees;
+            float roll  = -_bankMaxDegrees * _smoothedYawRate01 + ExtraRollDegrees;
 
             // ---- The single write ----
-            _modelRoot.localPosition = _restPosition + CurrentTravelOffset();
+            _modelRoot.localPosition = _restPosition + ExtraYOffsetLocal() + CurrentTravelOffset();
             _modelRoot.localRotation = _restRotation * Quaternion.Euler(pitch, 0f, roll);
-            _modelRoot.localScale    = _restScale;
+            _modelRoot.localScale    = Vector3.Scale(_restScale * ExtraUniformScale, new Vector3(ExtraScale.x, ExtraScale.y, ExtraScale.z * ExtraZScale));
         }
 
         /// <summary>
@@ -516,8 +687,9 @@ namespace CluckWars.Visuals
             scaleY *= 1f + _hopSquashStretch * (arc - 0.5f) * 2f * hopWeight;
 
             // Lean into movement, and bank into the turn.
-            pitch += _leanMaxDegrees * moving * notStunned;
+            pitch += (_leanMaxDegrees * moving + ExtraPitchDegrees) * notStunned;
             roll  += -_bankMaxDegrees * _smoothedYawRate01 * notStunned;
+            roll  += ExtraRollDegrees * notStunned;
 
             // Hit: instant-on squash impulse with a quick recoil, decaying to nothing.
             if (_hitTimer > 0f)
@@ -563,18 +735,18 @@ namespace CluckWars.Visuals
             // The travel offset is shared with the skeletal path rather than re-derived: it is a
             // correction for a networking artefact, not a piece of the procedural fallback, and
             // the degraded mode should travel the same way the real one does.
-            _modelRoot.localPosition = _restPosition + Vector3.up * riseY + CurrentTravelOffset();
+            _modelRoot.localPosition = _restPosition + Vector3.up * riseY + ExtraYOffsetLocal() + CurrentTravelOffset();
             _modelRoot.localRotation = _restRotation * Quaternion.Euler(pitch, 0f, roll);
             _modelRoot.localScale    = new Vector3(
-                _restScale.x * scaleXZ,
-                _restScale.y * scaleY,
-                _restScale.z * scaleXZ);
+                _restScale.x * scaleXZ * ExtraUniformScale * ExtraScale.x,
+                _restScale.y * scaleY * ExtraUniformScale * ExtraScale.y,
+                _restScale.z * scaleXZ * ExtraUniformScale * ExtraScale.z * ExtraZScale);
         }
 
         private void UpdateSpeed(float dt)
         {
             var delta = transform.position - _previousPosition;
-            delta.y = 0f;
+            delta = Planar.Flat(delta);
             _previousPosition = transform.position;
 
             float instantSpeed = delta.magnitude / dt;
@@ -620,13 +792,15 @@ namespace CluckWars.Visuals
         /// <see cref="AbilityController"/> when the ability that fired is Peck.
         /// </summary>
         /// <remarks>
-        /// The clip is 0.4s, matching <c>PeckAbilitySO.Duration</c>, so the animation and the
-        /// movement lock start and end together. If they ever diverge the chicken either
-        /// snaps out of a half-played peck or stands frozen after the animation finished.
+        /// Speed = clip length / effective cast (<see cref="PushPeckParameters"/>), so one play spans the
+        /// cast on every peer; the exit is the replicated slot bit, so a cut stops the clip at once.
+        /// The state is entered with <c>Play</c> from frame 0, not through the Any State trigger: a trigger waits for a running
+        /// Idle/Walk blend (not interruptible) to finish, which started the clip up to a quarter second late and left it short
+        /// of the cast's end (BL-206 Play-mode probe, 2026-11-21).
         /// </remarks>
         public void TriggerPeck()
         {
-            if (AnimatorReady) _animator.SetTrigger(PeckHash);
+            if (AnimatorReady) _animator.Play(PeckStateHash, 0, 0f);
         }
 
         /// <param name="archetype">

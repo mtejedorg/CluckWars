@@ -45,14 +45,14 @@ namespace CluckWars.Tests
 
         /// <summary>
         /// The canonical 4-step shape <see cref="RampController"/>'s hard-coded thresholds (bank 10,
-        /// bank 20 or headbutt x2, steal 5, sequential Fatty→Speedy→Assassin) actually advance through —
+        /// bank 20, steal 5, sequential Fatty→Speedy→Assassin) actually advance through —
         /// RampController is not generic over an arbitrary step count, so every fold test needs this
         /// exact shape, not an arbitrary one.
         /// </summary>
         public static RampStepSO[] CanonicalSteps() => new[]
         {
             Step("Step1", "Bank 10", abilityKeys: new[] { "ability.a" }),
-            Step("Step2", "Bank 20 or Headbutt x2", abilityKeys: new[] { "ability.b" }),
+            Step("Step2", "Bank 20", abilityKeys: new[] { "ability.b" }),
             Step("Step3", "Steal 5", abilityKeys: new[] { "ability.c" }),
             Step("Step4", "One round as each", roleKeys: new[]
             {
@@ -125,7 +125,7 @@ namespace CluckWars.Tests
         public void ShippedRampSteps_AbilityKeys_ResolveAgainstTheLiveAbilityRegistry()
         {
             var registry = TestAssets.Load<AbilityRegistrySO>(TestAssets.AbilityRegistryPath);
-            var liveKeys = new HashSet<string>(registry.All.Where(a => a != null).Select(a => a.UnlockKey));
+            var liveKeys = new HashSet<string>(registry.All.Where(a => a != null && !a.Retired).Select(a => a.UnlockKey));
 
             foreach (var step in Config().RampSteps)
             {
@@ -133,7 +133,7 @@ namespace CluckWars.Tests
                 foreach (string key in step.AbilityKeysGranted)
                 {
                     CollectionAssert.Contains(liveKeys, key,
-                        $"{step.name} grants '{key}', which no live ability's UnlockKey matches. Ramp grants must " +
+                        $"{step.name} grants '{key}', which no live, non-retired ability's UnlockKey matches. Ramp grants must " +
                         "be resolved against the live registry, never against stale prose.");
                 }
             }
@@ -230,21 +230,24 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void Fold_HeadbuttTwiceInARound_ClearsStep2_WithoutNeedingBank20()
+        public void Fold_AbilityTalliesNeverClearStep2_OnlyBank20Does()
         {
+            // Step 2 used to also clear on two connected Headbutts. Headbutt is retired and fixed kits make
+            // ability use meaningless as a gate, so no tally, however large, may advance the ramp.
             var rounds = new[]
             {
                 RampGoalFixtures.RoundFor(ChickenClass.Warrior, banked: 10f),
                 RampGoalFixtures.RoundFor(ChickenClass.Warrior,
-                    abilities: new[] { RampGoalFixtures.Tally("ability.headbutt", 3, 2) }),
+                    abilities: new[] { RampGoalFixtures.Tally("ability.headbutt", 30, 20) }),
             };
             var state = RampController.Fold(rounds, FourSteps());
-            Assert.AreEqual(3, state.StepNumber);
-            CollectionAssert.Contains(state.UnlockedAbilityKeys, "ability.b");
+            Assert.AreEqual(2, state.StepNumber, "Ability tallies are not a ramp route; only banking 20 clears step 2.");
+            // Step 2 is active (its own grant, ability.b, is held); step 3's grant must not open.
+            CollectionAssert.DoesNotContain(state.UnlockedAbilityKeys, "ability.c");
         }
 
         [Test]
-        public void Fold_Bank20Cumulative_AlsoClearsStep2_WithoutHeadbutt()
+        public void Fold_Bank20Cumulative_ClearsStep2()
         {
             var rounds = new[]
             {
@@ -256,16 +259,15 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void Fold_OneConnectIsNotEnough_ForHeadbuttStep2Objective()
+        public void Fold_Bank19_IsNotEnoughForStep2()
         {
             var rounds = new[]
             {
                 RampGoalFixtures.RoundFor(ChickenClass.Warrior, banked: 10f),
-                RampGoalFixtures.RoundFor(ChickenClass.Warrior,
-                    abilities: new[] { RampGoalFixtures.Tally("ability.headbutt", 3, 1) }),
+                RampGoalFixtures.RoundFor(ChickenClass.Warrior, banked: 9f),
             };
             var state = RampController.Fold(rounds, FourSteps());
-            Assert.AreEqual(2, state.StepNumber, "One connect must not satisfy 'connects twice'.");
+            Assert.AreEqual(2, state.StepNumber, "19 banked in total must not satisfy 'bank 20'.");
         }
 
         [Test]
@@ -321,8 +323,7 @@ namespace CluckWars.Tests
             // sequence — the ramp must still cap at exactly StepCount and never throw.
             var rounds = new List<RoundOutcome>
             {
-                RampGoalFixtures.RoundFor(ChickenClass.Warrior, banked: 1000f, stolen: 1000f,
-                    abilities: new[] { RampGoalFixtures.Tally("ability.headbutt", 10, 10) }),
+                RampGoalFixtures.RoundFor(ChickenClass.Warrior, banked: 1000f, stolen: 1000f),
                 RampGoalFixtures.RoundFor(ChickenClass.Fatty, banked: 1000f),
                 RampGoalFixtures.RoundFor(ChickenClass.Speedy, banked: 1000f),
                 RampGoalFixtures.RoundFor(ChickenClass.Assassin, banked: 1000f),
@@ -358,32 +359,40 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void EveryAbilityCategory_IsHeldAfterRampStep3_OnRealData()
+        public void ShippedRamp_GrantsNoRetiredAbility_AndEveryGrantedKeyIsLive_OnRealData()
         {
+            // Replaces "every AbilityCategory is held after step 3": fixed kits (LoadoutMode 0) make ability
+            // locks meaningless, so the ramp gates CLASSES only and no category can be expected from it.
+            // The rule now: nothing retired is granted and every granted key resolves to a live ability.
             var registry = TestAssets.Load<AbilityRegistrySO>(TestAssets.AbilityRegistryPath);
             var config = Config();
 
             var rounds = new List<RoundOutcome>
             {
                 RampGoalFixtures.RoundFor(ChickenClass.Warrior, banked: 10f),
-                RampGoalFixtures.RoundFor(ChickenClass.Warrior,
-                    abilities: new[] { RampGoalFixtures.Tally("ability.headbutt", 2, 2) }),
+                RampGoalFixtures.RoundFor(ChickenClass.Warrior, banked: 10f),
                 RampGoalFixtures.RoundFor(ChickenClass.Warrior, stolen: 5f),
             };
 
             var state = RampController.Fold(rounds, config.RampSteps);
             Assert.AreEqual(4, state.StepNumber, "3 clean rounds should reach ramp step 4 on the shipped config.");
 
-            var heldCategories = new HashSet<string>();
+            foreach (var step in config.RampSteps)
+            {
+                foreach (string key in step.AbilityKeysGranted)
+                {
+                    var ability = registry.All.FirstOrDefault(a => a != null && a.UnlockKey == key);
+                    Assert.IsNotNull(ability, $"{step.name} grants '{key}', which no live ability has.");
+                    Assert.IsFalse(ability.Retired, $"{step.name} grants '{key}', a retired ability.");
+                }
+            }
+
             foreach (string abilityKey in state.UnlockedAbilityKeys)
             {
                 var ability = registry.All.FirstOrDefault(a => a != null && a.UnlockKey == abilityKey);
                 Assert.IsNotNull(ability, $"Ramp grants '{abilityKey}', which no live ability has.");
-                heldCategories.Add(UnlockKeyTable.AbilityCategoryKey(ability.Category));
+                Assert.IsFalse(ability.Retired, $"Ramp grants '{abilityKey}', a retired ability.");
             }
-
-            CollectionAssert.AreEquivalent(UnlockKeyTable.CategoryKeys, heldCategories,
-                "Every AbilityCategory should be represented in the unlocked pool once ramp step 3 is cleared.");
         }
 
         [Test]
@@ -393,7 +402,7 @@ namespace CluckWars.Tests
             var rounds = new List<RoundOutcome>
             {
                 RampGoalFixtures.RoundFor(ChickenClass.Warrior, banked: 10f),                                        // -> step2
-                RampGoalFixtures.RoundFor(ChickenClass.Warrior, abilities: new[] { RampGoalFixtures.Tally("ability.headbutt", 2, 2) }), // -> step3
+                RampGoalFixtures.RoundFor(ChickenClass.Warrior, banked: 10f),                                        // -> step3
                 RampGoalFixtures.RoundFor(ChickenClass.Warrior, stolen: 5f),                                          // -> step4 (Fatty)
                 RampGoalFixtures.RoundFor(ChickenClass.Fatty),                                                        // -> Speedy
                 RampGoalFixtures.RoundFor(ChickenClass.Speedy),                                                       // -> Assassin

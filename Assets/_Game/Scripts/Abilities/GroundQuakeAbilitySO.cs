@@ -44,7 +44,7 @@ namespace CluckWars.Abilities
         public override float IndicatorRange => QuakeRadius;
         public override bool RequiresEnemyInRange => true;
 
-        public override AbilityAimShape AimShape => AbilityAimShape.SelfCircle;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.SelfCircle;
         public override float AimRadius => QuakeRadius;
 
         // FEEDBACK.md §2.2 / §3.2 case 15. The root is the whole of the target effect, and it funnels through ApplyPassiveControlDuration.
@@ -60,9 +60,7 @@ namespace CluckWars.Abilities
 
             GatherTargets(caster, _scratch);
             for (int i = 0; i < _scratch.Count; i++)
-                _scratch[i].RPC_ApplyRoot(RootSeconds, caster.Id);
+                SendControl(caster, _scratch[i]);   // a root: as authored, no passive lengthens it
         }
-
-        public override void OnDeactivate(AbilityContext ctx) { }
     }
 }

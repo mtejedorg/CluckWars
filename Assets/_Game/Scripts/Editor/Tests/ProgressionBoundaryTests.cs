@@ -212,12 +212,16 @@ namespace CluckWars.Tests
             }
         }
 
-        // ---- 2. Steal credits go through ReceiveStolen -----------------------------
+        // ---- 2. Steal credits are ChickenCargo's, and are announced at settlement ---------
 
         private static readonly Regex DirectCargoWrite = new Regex(@"\.Cargo\s*\+=");
 
-        /// <summary>Files allowed to credit cargo directly. Foraging is not a steal.</summary>
-        private static readonly string[] DirectCargoWriteAllowlist = { "PeckAbilitySO.cs" };
+        /// <summary>
+        /// Files outside <c>ChickenCargo</c> allowed to credit a cargo field directly. <c>MatchSim</c> is the offline
+        /// balance simulator: its <c>Cargo</c> belongs to simulated chickens, there is no sink and no network, so
+        /// nothing it does can reach progression.
+        /// </summary>
+        private static readonly string[] DirectCargoWriteAllowlist = { "MatchSim.cs" };
 
         [Test]
         public void NoStealPath_WritesCargoDirectly()
@@ -225,8 +229,8 @@ namespace CluckWars.Tests
             var violations = new List<string>();
             foreach (var path in SourceScan.AllRuntimeScripts())
             {
-                // ChickenCargo owns Cargo and declares ReceiveStolen; its own writes (deposit drains,
-                // resets, the drain side of a steal) are not steal credits.
+                // ChickenCargo owns Cargo: every food transfer settles inside it (RPC_SettleSteal, RPC_SettleMarkedSteal,
+                // RPC_CreditExecuteLoot announce the steal; peck, deposit bounce and bounty are not steals).
                 if (path.EndsWith("/ChickenCargo.cs")) continue;
                 if (DirectCargoWriteAllowlist.Contains(Path.GetFileName(path))) continue;
 
@@ -237,10 +241,10 @@ namespace CluckWars.Tests
             }
 
             Assert.IsEmpty(violations,
-                "A steal must credit the thief through ChickenCargo.ReceiveStolen(amount, victim), the one " +
-                "chokepoint that announces ResourceStolen. A raw '.Cargo +=' credits silently and " +
-                "progression never hears about the steal. If this is not a steal (like Peck's foraging), " +
-                "add the file to the allowlist here with a reason. Violations:\n" + string.Join("\n", violations));
+                "Food may only change hands inside ChickenCargo, where a steal is credited and announced " +
+                "(ResourceStolen) at its thief-side settlement. A raw '.Cargo +=' elsewhere credits silently and " +
+                "progression never hears about the steal. If this is not a steal, add the file to the allowlist here " +
+                "with a reason. Violations:\n" + string.Join("\n", violations));
         }
 
         [Test]
@@ -256,61 +260,28 @@ namespace CluckWars.Tests
             }
         }
 
-        private static readonly Regex DirectBountyWrite = new Regex(@"\bBountyBag\s*\+=");
-
         /// <summary>
-        /// Files allowed to pay into the bounty bag directly, each with the <b>one</b> write it may make.
-        /// <c>AssassinExecute</c> pays the flat <c>ExecuteBounty</c> — income, not a steal, so it is
-        /// deliberately never announced. Pinned to that exact statement so the exemption cannot cover a
-        /// second write (say, a victim's cargo) added to the same file later.
+        /// The Assassin execute used to pay its loot into a bounty bag; the confirmed loot flow credits it as ordinary cargo
+        /// (<c>RPC_CreditExecuteLoot</c>, announced as a steal) and pays the flat <c>ExecuteBounty</c> separately
+        /// (<c>CreditExecuteBounty</c>, income, never announced). A bounty bag coming back would be a credit path progression
+        /// does not hear about, so it must be a deliberate change that updates these tests.
         /// </summary>
-        private static readonly (string File, Regex OnlyWrite)[] DirectBountyWriteAllowlist =
-        {
-            ("AssassinExecute.cs", new Regex(@"^_cargo\.BountyBag\s*\+=\s*bounty\s*;$")),
-        };
-
         [Test]
-        public void NoStealPath_WritesTheBountyBagDirectly()
+        public void NoBountyBag_ExistsInRuntimeCode()
         {
             var violations = new List<string>();
             foreach (var path in SourceScan.AllRuntimeScripts())
             {
-                // ChickenCargo owns BountyBag; its write is the execute's cargo transfer
-                // (RPC_TransferAllToBountyBag), which ChickenCargo.AnnounceExecuteSteal announces.
-                if (path.EndsWith("/ChickenCargo.cs")) continue;
-                var allowed = DirectBountyWriteAllowlist.FirstOrDefault(a => a.File == Path.GetFileName(path));
-
                 foreach (var (number, code) in SourceScan.CodeLines(path))
                 {
-                    if (!DirectBountyWrite.IsMatch(code)) continue;
-                    if (allowed.OnlyWrite != null && allowed.OnlyWrite.IsMatch(code)) continue;
-                    violations.Add($"{path}:{number}: {code}");
+                    if (Regex.IsMatch(code, @"\bBountyBag\b")) violations.Add($"{path}:{number}: {code}");
                 }
             }
 
             Assert.IsEmpty(violations,
-                "Cargo taken from a rival must not reach a bounty bag by a new path: the execute's transfer lives in " +
-                "ChickenCargo.RPC_TransferAllToBountyBag and is announced by ChickenCargo.AnnounceExecuteSteal. A raw " +
-                "'BountyBag +=' elsewhere credits silently. If it is income rather than a steal (like the execute " +
-                "bounty), add the file and its one statement to the allowlist here with a reason. Violations:\n" +
+                "A bounty bag credits food outside ChickenCargo's announced settlements. Route it through " +
+                "ChickenCargo (a steal is announced at RPC_CreditExecuteLoot, income is not) or pin the new path here. Violations:\n" +
                 string.Join("\n", violations));
-        }
-
-        [Test]
-        public void DirectBountyWriteAllowlist_HasNotRotted_AndCoversExactlyOneWrite()
-        {
-            foreach (var (file, onlyWrite) in DirectBountyWriteAllowlist)
-            {
-                var path = SourceScan.AllRuntimeScripts().SingleOrDefault(p => Path.GetFileName(p) == file);
-                Assert.IsNotNull(path, $"Allowlisted {file} no longer exists. Remove it from the allowlist.");
-
-                var writes = SourceScan.CodeLines(path).Where(l => DirectBountyWrite.IsMatch(l.Code)).ToList();
-                Assert.AreEqual(1, writes.Count,
-                    $"Allowlisted {file} must write 'BountyBag +=' exactly once (found {writes.Count}): " +
-                    string.Join(" | ", writes.Select(w => w.Code)));
-                StringAssert.IsMatch(onlyWrite.ToString(), writes[0].Code,
-                    $"{file}'s one bounty-bag write must be the allowlisted statement (the execute bounty), not another credit.");
-            }
         }
 
         // ---- 3. Progression vocabulary ---------------------------------------------

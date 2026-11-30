@@ -3,6 +3,7 @@ main.title,CLUCK WARS
 main.subtitle,4-PLAYER FARMYARD FREE-FOR-ALL
 main.soloHint,Solo: you vs 3 CPU chickens.
 main.build,v{version}
+dev.buildStamp,{version}+{build}
 btn.playSolo,PLAY SOLO
 btn.host,HOST GAME
 btn.join,JOIN GAME
@@ -31,7 +32,7 @@ label.you,You
 class.warrior.short,WARRIOR
 class.speedy.short,SPEEDY
 class.fatty.short,FATTY
-class.assassin.short,ASSASSIN
+class.assassin.short,SNEAKY
 role.warrior,Brawler
 role.speedy,Hit & Run
 role.fatty,Hauler
@@ -48,51 +49,65 @@ callout.assassin.weak,"Light load, slow beak."
 glyph.plus,+
 glyph.minus,−
 ability.ambush.desc,Stuns rivals within {r}m for {secs}s.
-ability.wingslam.desc,"Slams the ground ahead, stunning rivals within {r}m for {secs}s."
+ability.wingslam.desc,Stun every rival within {r}m for {secs}s.
 ability.bellyflop.desc,"Launch your whole weight forward and land hard, stunning rivals within {r}m for {secs}s."
-ability.cluckshock.desc,A shockwave that shoves every rival within {r}m away.
+ability.cluckshock.desc,Push every rival within {r}m away.
 ability.divebomb.desc,"Dive forward in a lunge and rob {n} food from every rival you touch."
 ability.doppelganger.desc,Spawns a decoy copy beside you for {secs}s to soak up rival attacks.
 ability.dustkick.desc,Kicks dust backwards: chasers within {r}m slow to {pct}% speed for {secs}s.
 ability.eggshell.desc,"Hide in an egg for {secs} seconds. You can't move, but nobody can push you, stop you or steal your food."
-ability.featheraura.desc,Slows every chicken within {r}m to {pct}% speed for {secs}s.
+ability.featheraura.desc,"For {secs}s, rivals within {r}m of you move at {pct}% speed."
+ability.featheraura.zone.desc,Leave a slow patch ({r}m) for {secs}s. Rivals inside move at {pct}% speed.
+ability.slow.desc,Slow every rival within {r}m to {pct}% speed for {secs}s.
 ability.feathertrap.desc,Throws a feather cloud ahead that lasts {secs}s - chickens in it slow to {pct}% speed.
 ability.feint.desc,A hard sidestep. Walls still stop you.
 ability.groundquake.desc,A stomp that leaves everyone within {r}m stuck in place for {secs}s.
 ability.headbutt.desc,Shoves rivals up to {r}m ahead and staggers them for {secs}s.
 ability.immovable.desc,"Plant yourself for {secs}s. You can't be stunned, slowed, stuck or shoved."
-ability.invisibility.desc,Fades you to a ghostly outline for {secs}s. Using a move breaks it.
-ability.markkill.desc,"Marks a lone rival within {r}m. Stun them, then press again to take everything they carry."
+ability.invisibility.desc,Turn almost invisible for {secs}s. Using a move ends it.
+ability.markkill.desc,"Picks a rival to hunt for {window}s. In the last {live}s, if they are stunned and within {r}m, press again to pounce and take all their food."
 ability.peck.desc,Take a beakful of food from the pile you are standing at.
 ability.quickdrop.desc,Banks food {mult}x faster for {secs}s - cash in at your base.
 ability.rollpush.desc,"Rolls forward at {mult}x speed for {secs}s, shoving chickens out of the path."
 ability.rootegg.desc,Drops a sticky egg. The first chicken to step on it is stuck for {secs}s.
 ability.ruffle.desc,A burst of pace: {mult}x speed for {secs}s. Enough to close a gap or leave one.
 ability.scrap.desc,Grabs {n} food off the nearest rival within {r}m.
-ability.shadowstep.desc,"Dashes forward at {mult}x speed for {secs}s, straight over walls."
+ability.shadowstep.desc,"Dash forward, right over walls."
 ability.smokeroost.desc,"Drops a choking cloud ({r}m, {secs}s): you fade, rivals inside slow to {pct}% speed. Using a move breaks it."
-ability.snatch.desc,Robs {n} food from every rival within {r}m ahead and shoves them back.
-ability.sneakysteal.desc,Yanks {n} food from the nearest rival within {r}m.
-ability.speedburst.desc,A {secs}s sprint at {mult}x movement speed.
+ability.snatch.desc,Take {n} food from every rival within {r}m.
+ability.sneakysteal.desc,Yanks {n} food from the nearest rival within {r}m. Same bird: every {secs}s.
+ability.speedburst.desc,Run {mult}x faster for {secs}s.
 ability.spinecoat.desc,"For {secs}s, any rival who bumps into you loses {n} food to you and gets knocked away."
-ability.turtlemode.desc,"Pull into your shell for {secs} seconds. You walk slowly, but nobody can steal your food."
-perk.relentless.line,Moves recharge {pct}% faster.
-perk.relentless.detail,Applies to every move except Peck.
-perk.bully.line,"Steal {steal}% more, carry {cap} more."
-perk.thief.line,Every steal grabs {steal}% more.
-perk.slippery.line,"Stuns, getting stuck and timed slows end {pct}% sooner."
-perk.slippery.detail,"Zone, aura, pile and bump slows still apply in full."
+ability.turtlemode.desc,"Walk slowly for {walk}s (slows can't stop you), then turn into an egg for {egg}s: nothing can touch you. Press again to come out early."
+perk.relentless.line,Your stuns and slows last {out}% longer.
+perk.relentless.detail,"Your stuns and slows last {out}% longer. Stuns, getting stuck and timed slows on you end {in}% sooner."
+perk.bully.line,"Moves recharge {pct}% faster, except Peck, which is {peck}% slower. A stun takes {stun} food, a shove {shove}."
+perk.bully.detail,"Moves recharge {pct}% faster, except Peck, which is {peck}% slower. A stun that lands takes {stun} food from that rival, a shove that moves it takes {shove}. The same rival can only be hit for food every {lock} seconds."
+perk.enforcer.line,Hit a bird and it owes you. Each debt makes your Steal take {steal} more food.
+perk.enforcer.detail,"Every stun or shove that lands makes that bird owe you one debt. Hit a bird that is pecking, or pecked food up in the last {fresh} seconds, and it owes one more. Each debt makes your Steal take {steal} more food, up to {cap} debts. Debts go away after {secs} seconds with no new one. Your Peck is {peck}% slower."
+perk.thief.line,Rob the bird with your loot bag for {bounty} extra food. {prize} extra food if time runs out. Carry {cap} food.
+perk.thief.detail,"One rival carries your loot bag, and only you and that bird can see it. Rob that bird: you grab the food it holds, and {bounty} new food drops into your beak, as far as it fits. A new bag shows up just before your Steal is ready again. If time runs out before anyone reaches {goal}, you get {prize} extra food at home. You carry up to {cap} food."
+perk.slippery.line,Ability slows on you are {pct}% weaker and end {pct}% sooner.
+perk.slippery.detail,Stuns still land in full. Pile and bump slows still apply.
 perk.bulwark.line,Barely budges when shoved.
 perk.bulwark.detail,"Knockback cut by {kb}%. Stuns, getting stuck and timed slows end {cc}% sooner."
 perk.hoarder.line,Carry {cap} food in one trip.
 perk.hoarder.detail,Carries at least {cap} food.
-perk.featherfoot.line,Piles and bumps never slow you.
-perk.featherfoot.detail,Food piles and bumping into rivals never slow you down.
-perk.spoiler.line,+{food} food if time runs out.
-perk.spoiler.detail,"If nobody reaches {goal} before time's up, you bank {food} bonus food first."
+perk.featherfoot.line,Bank {pct}% faster. Piles and bumps never slow you.
+perk.featherfoot.detail,"You bank food {pct}% faster, and food piles and bumping into rivals never slow you down."
+perk.spoiler.line,Your Hunt goes after the bird with the most food {x} times more often. Carry {cap} food.
+perk.spoiler.detail,"The bird with the most food at home is {x} times as likely to be hunted. A kill fills your beak with food: you carry up to {cap} food."
 loadout.row.shared,ANY BIRD
 loadout.row.class,{cls} ONLY
 loadout.detail.empty,Tap a move for the details.
+loadout.kit.title,{perk} KIT
+mark.hex.kill,POUNCE
+hud.backin,BACK IN!
+hud.autoPeck.tag,AUTO
+mark.toast,MARKED!
+mark.clock,LIVE {secs}s
+mark.clock.arming,LIVE IN {secs}s
+mark.distance,{m} m
 loadout.next,NEXT
 loadout.registryMissing,"No abilities in registry.
 Assign AbilityRegistrySO in ProjectInstaller."
@@ -118,6 +133,10 @@ settings.autoPeck,Auto-Peck
 settings.autoPeck.desc,Peck by yourself when you stand by a pile.
 settings.quickMoves,Quick Moves
 settings.quickMoves.desc,Moves fire the moment you tap.
+settings.keyboard,Keyboard
+settings.keyboard.desc,Which keys walk you and which keys fire your moves.
+settings.keyboard.wasd,WASD + arrows
+settings.keyboard.qwer,Arrows + QWER
 settings.buzzWhenHit,Buzz When Hit
 settings.buzzWhenHit.desc,Your phone buzzes when a move hits you.
 settings.musicVolume,Music
@@ -157,6 +176,7 @@ countdown.go,GO!
 lobby.bot.1,DashFox
 lobby.bot.2,BrunoB
 lobby.bot.3,PeckNoir
+lobby.bot.4,IronComb
 postmatch.standings,FINAL STANDINGS
 postmatch.wins,{name} WINS!
 postmatch.ended,MATCH ENDED
@@ -182,7 +202,6 @@ session.returning,Back to the barn in {n}s…
 countdown.getReady,GET READY
 hud.goal,★ FIRST TO {n}
 hud.goal.unknown,★ FIRST TO —
-nameplate.bounty,★ {name} ★
 loadout.swap,TAP TO SWAP
 lobby.status.codeReady,Ready to join
 hud.timer.none,--:--
@@ -195,19 +214,43 @@ hud.rank.4,4th
 hud.event.header,FINAL {n}!
 hud.event.goldenPile,GOLDEN PILE!
 hud.event.underdogSurge,UNDERDOG SURGE!
-hud.event.leaderBounty,BOUNTY ON THE LEADER!
 hud.event.restock,PILES RESTOCKED!
 hud.pop.safe,SAFE
+hud.pop.missed,MISSED
 hud.pop.stun,STUN
-hud.pop.stuck,STUCK!
+hud.pop.stuck,STUCK
 hud.pop.slow,SLOW
 hud.pop.immune,IMMUNE
 hud.pop.full,FULL!
+hud.pop.hunt,HUNT!
+hud.pop.waddle,WADDLE
+hud.pop.egg,EGG!
+hud.pop.hatch,HATCH!
+hud.pop.poof,POOF!
+hud.pop.fast,FAST!
+hud.pop.hop,HOP!
+hud.pop.robbed,ROB -{n}
+hud.pop.grabbed,+{n}
+hud.pop.push,PUSH
+hud.pop.marked,MARKED!
+hud.pop.lootTake,LOOT +{n}
+hud.pop.hitTake,TAKE +{n}
+hud.pop.debt,OWES x{n}
+hud.pop.fresh,FRESH!
+hud.pop.debtCash,PAY UP +{n}
 hud.status.stun,STUN
 hud.status.stuck,STUCK
 hud.status.slow,SLOW
+hud.badge.waddle,WADDLE
+hud.badge.egg,EGG
+hud.badge.hidden,HIDDEN
+hud.badge.fast,FAST
+hud.badge.loot,LOOT
+hud.badge.fresh,FRESH
+hud.badge.owe,YOU OWE x{n}
+hud.hex.stealAmount,+{n}
 hud.hint.hold.touch,Hold to see the reach · Let go to use it · Slide to the edge to cancel
-hud.hint.hold.pad,Hold to see the reach · Let go to use it · B to cancel
+hud.hint.hold.pad,Hold to see the reach · Let go to use it · Click the left stick to cancel
 hud.hint.hold.keys,Hold to see the reach · Let go to use it · Esc to cancel
 countdown.waitingFor,Waiting for {name}…
 countdown.waitingSomeone,Waiting for a slow bird…
@@ -238,3 +281,51 @@ ramp.locked,LOCKED
 ramp.step.fallback,ramp step {n}
 ramp.class.locked,{cls} unlocks later on the ramp ({step}: {objective}).
 ramp.ability.locked,{ability} unlocks at {step} ({objective}).
+btn.balanceEditor,BALANCE EDITOR
+dev.balance.title,BALANCE EDITOR: this device only
+dev.balance.close,CLOSE
+dev.balance.filter,Filter by asset or field
+dev.balance.state,bal={hash} ({origin}). {window}
+dev.balance.window.open,The apply window is open: APPLY works now.
+dev.balance.window.closed,A lobby or match started: a change applies next launch.
+dev.balance.colField,FIELD
+dev.balance.colShipped,SHIPPED
+dev.balance.colNow,NOW
+dev.balance.colNew,NEW
+dev.balance.group,{asset} ({group})
+dev.balance.group.class,class
+dev.balance.group.specialization,specialization
+dev.balance.group.ability,ability
+dev.balance.group.match,match
+dev.balance.check,CHECK
+dev.balance.apply,APPLY HERE
+dev.balance.applyLater,STORE FOR NEXT LAUNCH
+dev.balance.reset,RESET TO REMOTE
+dev.balance.copy,COPY DELTA
+dev.balance.deltaTitle,Delta in force. Copy it and publish with /balance publish dev on the PC.
+dev.balance.status.idle,Edit a value then press CHECK.
+dev.balance.status.problems,"Fix these first:
+{list}"
+dev.balance.status.refused,Refused. Nothing applies: {reason}
+dev.balance.status.noChange,No difference from the shipped assets. APPLY clears the local override.
+dev.balance.status.changes,"{count} change(s):
+{list}"
+dev.balance.status.ignored,"Ignored:
+{list}"
+dev.balance.oracle.header,"Oracle: seconds each kit needs to bank the goal (lower is better), before -> after (APPLY is never blocked)"
+dev.balance.oracle.skipped,Oracle check not needed: {reason}.
+dev.balance.oracle.unavailable,"The oracle could not run, APPLY is not affected: {reason}."
+dev.balance.oracle.line,{label}: {before} -> {after} ({change})
+dev.balance.oracle.notModelled,The oracle does not model:
+dev.balance.oracle.notModelledItem,- {item}
+dev.balance.result.applied,Applied here: bal={hash}. Stored on this device.
+dev.balance.result.stored,Stored: bal={hash} applies next launch.
+dev.balance.result.refused,Not applied: {reason}
+dev.balance.result.notAllowed,Dev tools are off: nothing done.
+dev.balance.result.cleared,Local override deleted. Running bal={hash} ({origin}).
+dev.balance.result.clearedLater,Local override deleted. bal={hash} keeps running until next launch.
+dev.balance.copied,Copied bal={hash} to the clipboard.
+dev.balance.copyFailed,No clipboard here. Select the text below or read the log line.
+dev.balance.unavailable,The balance editor is unavailable: {reason}
+dev.balance.status.stale,The balance in force changed since CHECK. Press CHECK again.
+dev.balance.pending,Pending next launch: bal={hash}.

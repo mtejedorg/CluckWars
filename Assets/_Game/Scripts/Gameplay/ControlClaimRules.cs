@@ -60,14 +60,14 @@ namespace CluckWars.Gameplay
     /// </list>
     /// <para>
     /// <b>Pool-wide bounds, not the caster's own loadout.</b> Same choice as
-    /// <see cref="StealRules.MaxSingleSteal"/>: the victim's peer does not know a remote chicken's
-    /// slots (they are set in <c>onBeforeSpawned</c> on the spawning peer only and never
-    /// replicated), and class legality changes for balance reasons, so the bound is the worst case
+    /// <see cref="StealRules.MaxSingleSteal"/>: a remote chicken's slots are replicated by its own
+    /// peer (<c>AbilityController.LoadoutCodes</c>), which makes them a claim rather than a fact,
+    /// and class legality changes for balance reasons, so the bound is the worst case
     /// across the whole registry. A forged call from across the arena, a 10 s stun or a 0.1 slow
     /// is still refused.
     /// </para>
     /// <para>
-    /// <b>Trust model.</b> As CW-230 (<see cref="ExecuteRules.HasExecuteEvidence"/>): Shared Mode
+    /// <b>Trust model.</b> As CW-230 (<see cref="ExecuteRules.HasMarkEvidence"/>): Shared Mode
     /// trusts each state authority over its own objects, so a peer can still send in-bounds
     /// control from its own chicken without having pressed anything. What is closed is control
     /// from peers that do not own the named caster, and control no shipped ability could produce.
@@ -86,7 +86,7 @@ namespace CluckWars.Gameplay
         {
             /// <summary>The pool was available. False skips the magnitude and range checks (the caller logs it as an Error).</summary>
             public readonly bool Known;
-            /// <summary>Longest authored duration. 0 when nothing in the pool produces the effect: every claim is then refused.</summary>
+            /// <summary>Longest authored duration, times the pool's strongest outgoing-control passive for stun and slow (<see cref="MaxOutgoingControlMultiplier"/>). 0 when nothing in the pool produces the effect: every claim is then refused.</summary>
             public readonly float MaxSeconds;
             /// <summary>Strongest authored slow factor (smallest multiplier); 1 for stun/root.</summary>
             public readonly float MinSlowFactor;
@@ -98,10 +98,14 @@ namespace CluckWars.Gameplay
             public readonly float MaxZonePlacement;
             /// <summary>Root only: the longest such a zone lives (Root Egg's EggLifetime). 0 = no zone can vouch.</summary>
             public readonly float MaxZoneLifetime;
+            /// <summary>Knockback only: the strongest impulse any ability in the pool declares
+            /// (<see cref="AbilityBaseSO.EmittedKnockback"/>). 0 when nothing in the pool shoves: every knockback is then refused.</summary>
+            public readonly float MaxImpulse;
 
             public Ceiling(bool known, float maxSeconds, float minSlowFactor, float maxReach,
-                float maxZoneRadius = 0f, float maxZonePlacement = 0f, float maxZoneLifetime = 0f)
+                float maxZoneRadius = 0f, float maxZonePlacement = 0f, float maxZoneLifetime = 0f, float maxImpulse = 0f)
             {
+                MaxImpulse = maxImpulse;
                 Known = known;
                 MaxSeconds = maxSeconds;
                 MinSlowFactor = minSlowFactor;
@@ -143,8 +147,83 @@ namespace CluckWars.Gameplay
                 }
             }
             if (kind == ControlKind.Slow && maxReach > 0f) maxReach += SlowReachHeadroomMeters;
+            if (IsLengthenedByCasterPassive(kind)) maxSeconds *= MaxOutgoingControlMultiplier(pool);
             return new Ceiling(true, maxSeconds, minFactor, maxReach, zoneRadius, zonePlacement, zoneLifetime);
         }
+
+        /// <summary>
+        /// The bound for a knockback (<see cref="EvaluateKnockback"/>): the furthest ANY ability in
+        /// <paramref name="pool"/> reaches, since the effect a knockback rides can be a stun or a steal, and the
+        /// strongest impulse any ability declares (<see cref="AbilityBaseSO.EmittedKnockback"/>). The reach is never
+        /// tighter than the stun or steal bound, so an honest pair is never split by range; a knockback carries no
+        /// duration. <see cref="Ceiling.Unknown"/> for a null pool (sender check only).
+        /// </summary>
+        public static Ceiling KnockbackCeiling(IEnumerable<AbilityBaseSO> pool)
+        {
+            if (pool == null) return Ceiling.Unknown;
+            float maxReach = 0f, maxImpulse = 0f;
+            foreach (var ability in pool)
+            {
+                maxReach = Mathf.Max(maxReach, Reach(ability));
+                if (ability != null) maxImpulse = Mathf.Max(maxImpulse, ability.EmittedKnockback);
+            }
+            return new Ceiling(true, 0f, 1f, maxReach, maxImpulse: maxImpulse);
+        }
+
+        /// <summary>Relative tolerance on the impulse ceiling: the sender multiplies a normalized direction by the
+        /// authored strength, so the magnitude that arrives is the strength to within float rounding.</summary>
+        public const float ImpulseTolerance = 1e-3f;
+
+        /// <summary>
+        /// True for a finite impulse no stronger than the pool's strongest declared knockback. With an unknown
+        /// ceiling only finiteness is required. Passive scaling happens on the victim after this check
+        /// (<c>ChickenController.ApplyKnockback</c>), so the wire value is always the authored strength.
+        /// </summary>
+        public static bool IsPlausibleImpulse(Vector3 impulse, in Ceiling ceiling)
+        {
+            float sqr = impulse.sqrMagnitude;
+            if (float.IsNaN(sqr) || float.IsInfinity(sqr)) return false;
+            if (!ceiling.Known) return true;
+            float max = ceiling.MaxImpulse * (1f + ImpulseTolerance) + Epsilon;
+            return sqr <= max * max;
+        }
+
+        /// <summary>
+        /// The largest <see cref="PassiveAbilitySO.OutgoingControlMultiplier"/> any passive in <paramref name="pool"/>
+        /// declares (Relentless 1.3), never below 1. Stuns and slows are sent already lengthened by the CASTER's passive
+        /// (<c>AbilityBaseSO.ResolveOutgoingControlSeconds</c>) and the victim's peer does not know a remote caster's
+        /// passive, so the stun and slow duration ceilings are the authored maximum times this pool-wide worst case.
+        /// Derived from the shipped data, like <see cref="StealRules.MaxSingleSteal"/>'s steal multiplier. Roots are
+        /// not lengthened by any passive, so their ceiling (and the Root Egg zone's lifetime evidence) does not move.
+        /// </summary>
+        public static float MaxOutgoingControlMultiplier(IEnumerable<AbilityBaseSO> pool)
+        {
+            // (the per-caster form is OutgoingSeconds below)
+            float max = 1f;
+            if (pool == null) return max;
+            foreach (var ability in pool)
+                if (ability is PassiveAbilitySO passive)
+                    max = Mathf.Max(max, passive.OutgoingControlMultiplier);
+            return max;
+        }
+
+        /// <summary>
+        /// Does the CASTER's passive lengthen this kind of control (<see cref="PassiveAbilitySO.OutgoingControlMultiplier"/>)?
+        /// Stuns and slows, never roots. One predicate for the sender (<see cref="OutgoingSeconds"/>) and for the
+        /// receiver's ceiling (<see cref="CeilingFor"/>), so the two cannot disagree.
+        /// </summary>
+        public static bool IsLengthenedByCasterPassive(ControlKind kind) => kind == ControlKind.Stun || kind == ControlKind.Slow;
+
+        /// <summary>
+        /// The seconds a caster with <paramref name="casterPassive"/> actually sends for <paramref name="emission"/>:
+        /// the authored duration, times the caster's outgoing-control factor for a stun or a slow (Relentless), as
+        /// authored for a root. The only place the factor is applied to a sent effect
+        /// (<c>ChickenController.SendControl</c>), so a new ability cannot forget it.
+        /// </summary>
+        public static float OutgoingSeconds(in ControlEmission emission, PassiveAbilitySO casterPassive) =>
+            IsLengthenedByCasterPassive(emission.Kind)
+                ? AbilityBaseSO.ResolveOutgoingControlSeconds(emission.Seconds, casterPassive)
+                : emission.Seconds;
 
         // ---- Root-zone evidence (security review 2026-10-22, hardened in WP3) ---------------
         //
@@ -286,6 +365,36 @@ namespace CluckWars.Gameplay
         /// </summary>
         public static bool SampleCountsForZone(float sampleTime, float zoneFirstSeenAt) => sampleTime >= zoneFirstSeenAt;
 
+        /// <summary>
+        /// What a caster's Root zones say about one claim. A claim that a zone vouched for is walled off unless at least one
+        /// VOUCHING zone is on the victim's side of every base wall; a zone that does not vouch has no say at all.
+        /// </summary>
+        public struct RootZoneScan
+        {
+            public bool Vouched;
+            public bool Unwalled;
+
+            /// <summary>Vouched for, and every zone that did stands across a wall: a legal no-op, never a rejection.</summary>
+            public bool Walled => Vouched && !Unwalled;
+
+            public void Merge(in RootZoneScan other)
+            {
+                Vouched |= other.Vouched;
+                Unwalled |= other.Unwalled;
+            }
+        }
+
+        /// <summary>The one gate a zone passes to count in a <see cref="RootZoneScan"/>: the sample rule and <see cref="RootZoneVouches"/>.</summary>
+        /// <param name="sampleCounts"><see cref="SampleCountsForZone"/> for this zone.</param>
+        /// <param name="walled">A base wall stands between the zone's centre and the sampled position, or where the victim stands now.</param>
+        public static void AddRootZone(ref RootZoneScan scan, in RootZoneEvidence z, bool sampleCounts, Vector3 victim,
+            float margin, in Ceiling c, bool walled)
+        {
+            if (!sampleCounts || !RootZoneVouches(z, victim, margin, c)) return;
+            scan.Vouched = true;
+            if (!walled) scan.Unwalled = true;
+        }
+
         public static bool RootZoneVouches(in RootZoneEvidence z, Vector3 victim, float margin, in Ceiling c)
         {
             if (!c.Known || !(c.MaxZoneRadius > 0f) || !z.SameAuthorityAsCaster || z.IdentityChanged) return false;
@@ -357,6 +466,8 @@ namespace CluckWars.Gameplay
             DecoyCaster,
             NotAttributable,
             OutOfRange,
+            /// <summary>Knockback only: stronger than any ability in the pool shoves, or not a finite vector.</summary>
+            ImplausibleImpulse,
         }
 
         /// <summary>The facts the victim's authority can establish about a control claim.</summary>
@@ -383,6 +494,18 @@ namespace CluckWars.Gameplay
         {
             if (!IsPlausibleSeconds(c.Seconds, ceiling)) return Verdict.ImplausibleDuration;
             if (c.Kind == ControlKind.Slow && !IsPlausibleSlowFactor(c.SlowFactor, ceiling)) return Verdict.ImplausibleFactor;
+            return EvaluateSource(c, ceiling);
+        }
+
+        /// <summary>
+        /// The "who sent it, and from where" half of <see cref="Evaluate"/>, with no magnitude check: the whole
+        /// judgement of a knockback that rides another effect of the same cast
+        /// (<c>ChickenController.RPC_ApplyKnockbackFrom</c>), which carries no duration to bound. Given the same facts it
+        /// answers exactly as <see cref="Evaluate"/> does for a claim of plausible magnitude, so the knockback and the
+        /// effect it rides are accepted or refused together.
+        /// </summary>
+        public static Verdict EvaluateSource(in Claim c, in Ceiling ceiling)
+        {
             if (!c.CasterResolved) return Verdict.CasterUnresolved;
             if (c.CasterIsVictim) return Verdict.SelfApplied;
             if (c.CasterIsDecoy) return Verdict.DecoyCaster;
@@ -394,13 +517,27 @@ namespace CluckWars.Gameplay
             return Verdict.Accepted;
         }
 
+        /// <summary>
+        /// Decides a knockback claim (<c>ChickenController.RPC_ApplyKnockbackFrom</c>): the impulse is inside the
+        /// pool's bound, then <see cref="EvaluateSource"/>. Magnitude first, as <see cref="Evaluate"/> does.
+        /// </summary>
+        public static Verdict EvaluateKnockback(in Claim c, Vector3 impulse, in Ceiling ceiling)
+        {
+            if (!IsPlausibleImpulse(impulse, ceiling)) return Verdict.ImplausibleImpulse;
+            return EvaluateSource(c, ceiling);
+        }
+
         public static string Describe(Verdict v, ControlKind kind, in Ceiling ceiling)
         {
             switch (v)
             {
+                case Verdict.ImplausibleImpulse:
+                    return ceiling.Known
+                        ? $"the impulse is stronger than any ability in the pool shoves ({ceiling.MaxImpulse:0.00}), or is not a finite vector."
+                        : "the impulse is not a finite vector.";
                 case Verdict.ImplausibleDuration:
                     return ceiling.Known
-                        ? $"the duration is not in (0, {ceiling.MaxSeconds:0.00}] s, the longest {kind} any ability in the pool applies."
+                        ? $"the duration is not in (0, {ceiling.MaxSeconds:0.00}] s, the longest {kind} any ability in the pool applies (with the strongest outgoing-control passive)."
                         : "the duration is not a positive finite number.";
                 case Verdict.ImplausibleFactor:
                     return ceiling.Known

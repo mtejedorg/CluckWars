@@ -5,7 +5,7 @@ namespace CluckWars.Abilities
 {
     /// <summary>
     /// Shared base class for AoE-around-self stun abilities (Ambush & Wing Slam).
-    /// Calls target.Controller.RPC_ApplyStun(StunDuration, caster) for each rival in radius.
+    /// Calls target.Controller.RPC_ApplyStun(StunDuration x the caster's outgoing-control factor, caster) for each rival in radius.
     /// </summary>
     public abstract class StunBurstAbilitySO : AbilityBaseSO
     {
@@ -30,10 +30,11 @@ namespace CluckWars.Abilities
         // declaring a Cone and leaning on the 360°-degenerates-to-a-circle rule to undo it.
         // (That rule stays in AbilityAim, and stays tested — it is defence-in-depth against
         // a hand-authored 360 in an asset, not something an ability should be routed
-        // through on purpose.) Wing Slam overrides both AimShape and AimConeAngle for its
-        // real directional cone; AimRadius stays here so both subclasses mirror StunRadius.
-        public override AbilityAimShape AimShape => AbilityAimShape.SelfCircle;
+        // through on purpose.) Wing Slam overrides both AuthoredAimShape and AuthoredAimConeAngle for its
+        // authored cone (Shaped only; RangeOnly collapses it); AimRadius stays here so both mirror StunRadius.
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.SelfCircle;
         public override float AimRadius => StunRadius;
+        public override string AimRadiusField => nameof(StunRadius);
 
         // FEEDBACK.md §2.2 / §3.2 case 15. The stun is the entire target effect for both
         // subclasses, and it funnels through ChickenController.ApplyPassiveControlDuration —
@@ -49,13 +50,15 @@ namespace CluckWars.Abilities
         {
             var caster = ctx.Controller;
 
+            // The caster's Relentless lengthens the stun in SendControl, on its own authority; the victim's ceiling allows for it.
             GatherTargets(caster, _scratch);
             for (int i = 0; i < _scratch.Count; i++)
             {
-                _scratch[i].RPC_ApplyStun(StunDuration, caster.Id);
+                // Predict BEFORE the send: a victim this peer also owns applies the stun inside SendControl, and the prediction would then read his new stun left.
+                bool lands = caster.PredictStunLands(_scratch[i], EmittedControl);
+                SendControl(caster, _scratch[i]);
+                ReportHit(caster, _scratch[i], AbilityJob.Stun, lands);   // the hit-steal prices what the stun really did
             }
         }
-
-        public override void OnDeactivate(AbilityContext ctx) { }
     }
 }

@@ -1,3 +1,4 @@
+using CluckWars.Injection;
 using CluckWars.Logging;
 using CluckWars.Progression;
 using Fusion;
@@ -24,7 +25,20 @@ namespace CluckWars.Gameplay
     {
         private const string Source = "MatchStats";
 
-        public static readonly System.Collections.Generic.List<ChickenMatchStats> ActiveStats = new System.Collections.Generic.List<ChickenMatchStats>();
+        private static readonly System.Collections.Generic.List<ChickenMatchStats> s_activeStats = new System.Collections.Generic.List<ChickenMatchStats>();
+
+        /// <summary>
+        /// Every live stats behaviour on this peer, in registration order. Read-only: only ChickenMatchStats adds and removes itself
+        /// (Spawned / Despawned), so nothing else can leave a stale or foreign entry. Iterate by index (a
+        /// <c>foreach</c> over the interface boxes its enumerator).
+        /// </summary>
+        public static System.Collections.Generic.IReadOnlyList<ChickenMatchStats> ActiveStats { get; } = s_activeStats.AsReadOnly();
+
+        private static void Register(ChickenMatchStats item) => s_activeStats.Add(item);
+        private static void Unregister(ChickenMatchStats item) => s_activeStats.Remove(item);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRegistry() => s_activeStats.Clear();
 
         /// <summary>Number of kills this chicken scored this round.</summary>
         [Networked] public int Kills { get; set; }
@@ -49,40 +63,33 @@ namespace CluckWars.Gameplay
             ExecuteRules.NewKillCreditLedger<NetworkBehaviourId>();
 
         // One rejection line per sender per 2 s, shared by every chicken.
-        private static readonly CluckWars.Diagnostics.PerKeyRateLimiter RejectionLimiter =
-            new CluckWars.Diagnostics.PerKeyRateLimiter(2f);
+        private static readonly RpcRejectionLimiter RejectionLimiter = new RpcRejectionLimiter();
 
-        private IMatchEventSink _matchEvents;
         private ILogService _log;
+        private IMatchEventSink _matchEvents;
 
         [Inject]
-        public void Construct(IMatchEventSink matchEvents, ILogService log)
+        public void Construct(ILogService log, IMatchEventSink matchEvents)
         {
-            _matchEvents = matchEvents;
             _log = log;
+            _matchEvents = matchEvents;
         }
 
         public override void Spawned()
         {
-            // Both dependencies are project-bound, so ProjectContext alone resolves them.
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            Register(this);
+            SelfInject.Ensure(this, _log != null);
 
             if (_matchEvents == null)
             {
                 _log?.Error(Source, $"{name}: IMatchEventSink was not injected, so this chicken's kills will not be " +
                     "announced to progression. Check the IMatchEventSink binding in ProjectInstaller.");
             }
-
-            ActiveStats.Add(this);
-            if (_log == null)
-            {
-                ProjectContext.Instance.Container.Inject(this);
-            }
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
-            ActiveStats.Remove(this);
+            Unregister(this);
         }
 
         /// <summary>
@@ -91,6 +98,13 @@ namespace CluckWars.Gameplay
         /// <paramref name="victim"/> is now expected. Recorded first because on a shared authority
         /// (solo, bots) the removal and the report back run synchronously inside that call.
         /// </summary>
+        /// <summary>
+        /// Drops the kill report expected from <paramref name="victimId"/> (its execute met a shell). True when one was pending:
+        /// the proof that this chicken really pressed a Kill on it, so a refund cannot be forged.
+        /// </summary>
+        public bool TryCancelKillCredit(NetworkBehaviourId victimId) =>
+            HasStateAuthority && _pendingKills.TryConsume(victimId, 1f, Time.unscaledTime, out _);
+
         public void ExpectKillCredit(ChickenController victim)
         {
             if (!HasStateAuthority || victim == null)
@@ -121,25 +135,24 @@ namespace CluckWars.Gameplay
         {
             var claim = new ExecuteRules.KillCreditClaim();
             string victimName = victimId.ToString();
-            if (Runner != null && Runner.TryFindBehaviour(victimId, out ChickenController victim) &&
+            ChickenController victim = null;
+            if (Runner != null && Runner.TryFindBehaviour(victimId, out victim) &&
                 victim != null && victim.Object != null && victim.Object.IsValid)
             {
                 victimName = victim.name;
                 claim.VictimResolved = true;
                 claim.VictimIsSelf = victim.Object == Object;
                 claim.VictimIsDecoy = victim.IsDecoy;
-                claim.SenderSpeaksForVictim = info.IsInvokeLocal
-                    ? victim.Object.HasStateAuthority
-                    : victim.Object.StateAuthority == info.Source;
+                claim.SenderSpeaksForVictim = RpcClaim.SenderSpeaksFor(victim, info);
             }
 
             var verdict = ExecuteRules.EvaluateKillCredit(_pendingKills, claim, victimId, Time.unscaledTime);
             if (verdict != ExecuteRules.KillCreditVerdict.Accepted)
             {
-                if (RejectionLimiter.Allow(info.Source.RawEncoded, Time.realtimeSinceStartup, out int held))
+                if (RejectionLimiter.Allow(info.Source, out string held))
                     _log?.Warn(Source, $"{name}: rejected RPC_CreditKill(victim={victimName}) from {info.Source} " +
                         $"({verdict}) - {ExecuteRules.Describe(verdict)}" +
-                        (held > 0 ? $" (+{held} similar suppressed)" : string.Empty));
+                        held);
                 return;
             }
 
@@ -148,14 +161,24 @@ namespace CluckWars.Gameplay
             // guard: Fusion executes an RPC once, on delivery, and never re-runs it in a resimulation.
             _matchEvents?.OpponentDisabled(MatchActorId.Of(Object));
             _log?.Info(Source, $"{name}: kill credited for executing {victimName} (Kills={Kills}).");
+            GetComponent<AssassinExecute>()?.PayExecuteBounty(victim);
         }
 
         /// <summary>
-        /// Record deposited food. Called by <see cref="ChickenCargo"/> on the
-        /// depositing chicken's StateAuthority each time food is dropped at a base.
+        /// Count banked food. Called by <c>ChickenCargo.RPC_SettleDeposit</c> when the base acknowledges a
+        /// flush, which already runs on this chicken's state authority (same NetworkObject), so no RPC is
+        /// needed and food a base refused is never counted.
         /// </summary>
-        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_AddDeposit(float amount) { FoodDeposited += amount; }
+        public void RecordDeposit(float amount)
+        {
+            if (!HasStateAuthority)
+            {
+                // RPC_SettleDeposit targets the state authority, so reaching here elsewhere is a wiring bug.
+                _log?.Error(Source, $"{name}: RecordDeposit({amount:0.00}) called without state authority - deposit not counted.");
+                return;
+            }
+            if (amount > 0f) FoodDeposited += amount;
+        }
 
         /// <summary>
         /// Count one applied stun. Called by <c>ChickenController.RPC_ApplyStun</c>, which already
@@ -175,9 +198,20 @@ namespace CluckWars.Gameplay
         /// <summary>
         /// Reset stats for a new round. Called by <see cref="GameManager.ResetWorldForNewRound"/>.
         /// </summary>
+        /// <remarks>
+        /// Sender-restricted like <c>ChickenController.RPC_ResetControlStates</c> (A19): it zeroes the kills and the
+        /// banked food the match-end bonuses and the summary read, so any peer could otherwise wipe a rival's.
+        /// </remarks>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_ResetStats()
+        public void RPC_ResetStats(RpcInfo info = default)
         {
+            if (!ChickenController.IsFromMatchAuthority(info, out string rejection))
+            {
+                if (RejectionLimiter.Allow(info.Source, out string held))
+                    _log?.Warn(Source, $"{name}: rejected RPC_ResetStats from {info.Source} — {rejection}" + held);
+                return;
+            }
+
             Kills         = 0;
             FoodDeposited = 0f;
             StunsTaken    = 0;

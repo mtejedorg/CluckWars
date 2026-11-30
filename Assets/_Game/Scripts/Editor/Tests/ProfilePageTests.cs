@@ -131,6 +131,10 @@ namespace CluckWars.Tests
         /// something, so someone revisits this instead of the check silently staying weaker than it
         /// looks.
         /// </remarks>
+        /// <summary>MenuUiController is split into partial files; the pinned code can live in any of them.</summary>
+        private static string ReadMenuController() =>
+            string.Concat(Directory.GetFiles("Assets/_Game/Scripts/UI", "MenuUiController*.cs").Select(File.ReadAllText));
+
         [Test]
         public void EveryStringSlice3CanDraw_IsInTheCharacterSetTheBrandFontActuallyHas()
         {
@@ -266,10 +270,12 @@ namespace CluckWars.Tests
                 CollectionAssert.Contains(menu, required, $"MenuUiController binds #{required} on the main menu.");
             }
 
-            string controller = File.ReadAllText("Assets/_Game/Scripts/UI/MenuUiController.cs");
-            StringAssert.Contains("ChipNames[i] + \"Mastery\"", controller,
-                "BuildClassSelect must create each class tile's mastery ring (#Class<Name>Mastery).");
-            StringAssert.Contains("ChipNames[i] + \"MasteryLevel\"", controller,
+            string controller = ReadMenuController();
+            StringAssert.Contains("AddTileProgressionMarks(cls, tile, ChipNames[i])", controller,
+                "BuildClassSelect must create each class tile's progression marks from its chip name.");
+            StringAssert.Contains("chipName + \"Mastery\"", controller,
+                "AddTileProgressionMarks must create each class tile's mastery ring (#Class<Name>Mastery).");
+            StringAssert.Contains("chipName + \"MasteryLevel\"", controller,
                 "BuildClassSelect must create each mastery ring's level label (#Class<Name>MasteryLevel).");
         }
 
@@ -287,7 +293,7 @@ namespace CluckWars.Tests
             Assert.IsFalse(root.DescendantsAndSelf().Any(e => (string)e.Attribute("name") is "ProfileRow" or "ProfileBtn"),
                 "A PROFILE row on the main menu overflows the 20:9 / 9:16 layouts; the identity strip opens PROFILE.");
 
-            string controller = File.ReadAllText("Assets/_Game/Scripts/UI/MenuUiController.cs");
+            string controller = ReadMenuController();
             StringAssert.Contains("Bind<Button>(_mainMenu, \"IdentityStrip\", b => b.clicked += ShowProfile)", controller);
         }
     }

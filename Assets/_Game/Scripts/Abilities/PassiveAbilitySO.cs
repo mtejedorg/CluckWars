@@ -49,6 +49,10 @@ namespace CluckWars.Abilities
                  "this passive's single AllowedClasses bit.")]
         public ChickenSubclass Subclass;
 
+        [Tooltip("The four abilities this specialization plays in LoadoutMode.Fixed, in slot order. References to the " +
+                 "pool assets, never copies. Checked by FixedKit (EditMode test + Balance Editor roster panel).")]
+        public AbilityBaseSO[] Kit = Array.Empty<AbilityBaseSO>();
+
         // The Peck-slot / Signature-slot pre-equips are NOT stored here any more. The ability owns
         // the assignment (AbilityBaseSO.PeckSlotPreEquippedBy + SignaturePreEquippedBy), resolved by
         // PreEquippedLoadout.Resolve — so two abilities claiming one slot for a subclass is
@@ -107,9 +111,40 @@ namespace CluckWars.Abilities
         // add a hook, wire it at one place only — two call sites means the effect applies
         // twice for anyone who reads the code and assumes the other one is the real one.
 
-        /// <summary>Scale the duration of an incoming control effect (slow / root / stun).
+        /// <summary>Scale the duration of an incoming timed control effect of <paramref name="kind"/> (a timed ability slow,
+        /// a root or a stun). The kind lets a passive resist some kinds only: Slippery shortens slows and leaves stuns and
+        /// roots whole (Maestro 2026-11-05); Bulwark and Relentless shorten every kind.
         /// Chokepoint: <c>ChickenController.ApplyPassiveControlDuration</c>.</summary>
-        public virtual float ModifyControlDuration(float seconds, ChickenController self) => seconds;
+        public virtual float ModifyControlDuration(float seconds, ControlKind kind, ChickenController self) => seconds;
+
+        /// <summary>
+        /// Scale the strength of an incoming ABILITY slow: <paramref name="factor"/> is the speed multiplier the slow sets
+        /// (0.55 = 55% speed), and the return is the one this chicken actually moves at. Pile and bump slows never reach it.
+        /// Chokepoint: <c>ChickenController.ApplyAbilitySlow</c>, the only writer of <see cref="SlowSource.Ability"/>, which
+        /// both the timed ability slow (<c>RPC_ApplyAbilitySlow</c>) and every zone / aura slow (<c>CheckAbilityZoneSlow</c>)
+        /// go through each tick.
+        /// </summary>
+        public virtual float ModifyIncomingSlowFactor(float factor, ChickenController self) => factor;
+
+        /// <summary>
+        /// Factor on the stuns and slows this chicken APPLIES to others (Relentless, 2026-11-05). 1 for every
+        /// passive that does not lengthen its own crowd control.
+        /// Chokepoint: <c>AbilityBaseSO.ResolveOutgoingControlSeconds</c>, which every stun / slow sender calls.
+        /// </summary>
+        /// <remarks>
+        /// A constant per asset, not a hook with a <c>self</c> argument, on purpose: the receiver-side bound on the
+        /// control RPCs (<c>ControlClaimRules.CeilingFor</c>) must know the worst case across the shipped registry
+        /// with no caster to probe, exactly like <see cref="MaxStealMultiplier"/>. One value read by both the sender
+        /// and the ceiling means the two can never disagree. A future passive whose factor varies with match state
+        /// must split this into a hook and a declared maximum, as steals are.
+        /// <para>
+        /// Order with the victim's <see cref="ModifyControlDuration"/>: the caster's factor is applied first, on the
+        /// caster's authority, before the RPC; the victim's shortening is applied on arrival. A Relentless stun on a
+        /// Slippery victim lasts authored x 1.3 (Slippery no longer shortens stuns); a Relentless aura slow on a Slippery
+        /// victim lives 3 x 1.3 = 3.9 s and slows it only for the first 0.6 x 3.9 = 2.34 s.
+        /// </para>
+        /// </remarks>
+        public virtual float OutgoingControlMultiplier => 1f;
 
         /// <summary>Scale an incoming knockback impulse.
         /// Chokepoint: <c>ChickenController.ApplyKnockback</c>.</summary>
@@ -172,6 +207,30 @@ namespace CluckWars.Abilities
         /// mechanic. Chokepoint: <c>GameManager</c>'s timer-expiry resolution.
         /// </summary>
         public virtual int MatchEndBonusFood(ChickenController self) => 0;
+
+        /// <summary>
+        /// The Thief's loot mark as numbers (BL-217); <see cref="LootMarkFacts.None"/> for every other passive. Read by the match simulator
+        /// as a property, not called from the game: nothing in the game reads it yet.
+        /// </summary>
+        public virtual LootMarkFacts LootMark => LootMarkFacts.None;
+
+        /// <summary>
+        /// Multiplier on this passive's chickens' <b>Peck</b> cooldown (foraging cadence): 1 is the class cooldown (shipped on every passive), 1.25 a Peck
+        /// 25 % slower. Read through <see cref="PeckCastRules.Cooldown"/> by <c>PeckAbilitySO.ResolveCooldown</c> and the match simulator's kit builder, so a
+        /// balance delta can slow one kit's foraging without touching its class. Does not touch any other ability's cooldown (<see cref="ModifyCooldown"/>).
+        /// </summary>
+        [Tooltip("Multiplier on the Peck cooldown of this passive's chickens. 1 = the class cooldown (shipped). 1.25 = a Peck 25 percent slower.")]
+        [Min(PeckCastRules.MinCooldownMultiplier)] public float PeckCooldownMultiplier = 1f;
+
+        /// <summary>The Bully's hit-steal as numbers (design 2026-11-25); <see cref="HitStealFacts.None"/> for every other passive. Read by the
+        /// match simulator as a property; nothing in the game reads it yet.</summary>
+        public virtual HitStealFacts HitSteal => HitStealFacts.None;
+
+        /// <summary>The Enforcer's bite as numbers; a fresh window of 0 (the default) is no bite. Read by the match simulator only.</summary>
+        public virtual BiteFacts Bite => BiteFacts.None;
+
+        /// <summary>The Enforcer's per-enemy debts as numbers; <see cref="DebtFacts.None"/> for every other passive. Read by the match simulator only.</summary>
+        public virtual DebtFacts Debt => DebtFacts.None;
 
         /// <summary>
         /// Called on the state authority each tick while a traversal window is open (not while

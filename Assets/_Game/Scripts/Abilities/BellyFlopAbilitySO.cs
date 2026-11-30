@@ -69,7 +69,7 @@ namespace CluckWars.Abilities
         /// </summary>
         public override bool RequiresEnemyInRange => false;
 
-        public override AbilityAimShape AimShape => AbilityAimShape.SelfCircle;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.SelfCircle;
         public override float AimRadius => ImpactRadius;
 
         // FEEDBACK.md §2.2 / §3.2 case 15. Stun plus knockback — both refused by Immovable, nothing left over.
@@ -77,28 +77,20 @@ namespace CluckWars.Abilities
         // rather than inferred from Category, and why a mixed ability stays false.
         public override bool TargetEffectIsPurelyControl => true;
 
+        public override float EmittedKnockback => KnockbackForce;
+
         public override ControlEmission EmittedControl => ControlEmission.Stun(StunSeconds);
 
         public override void OnActivate(AbilityContext ctx)
         {
             var caster = ctx.Controller;
-            var landing = caster.transform.position;
 
             GatherTargets(caster, _scratch);
             for (int i = 0; i < _scratch.Count; i++)
             {
-                var victim = _scratch[i];
-                victim.RPC_ApplyStun(StunSeconds, caster.Id);
-
-                if (KnockbackForce <= 0f) continue;
-
-                var dir = victim.transform.position - landing;
-                dir.y = 0f;
-                if (dir.sqrMagnitude < 0.001f) dir = caster.transform.forward;
-                victim.RPC_ApplyKnockback(dir.normalized * KnockbackForce);
+                SendControl(caster, _scratch[i]);
+                caster.KnockAway(_scratch[i], KnockbackForce);   // away from where he landed; judged as the stun above is
             }
         }
-
-        public override void OnDeactivate(AbilityContext ctx) { }
     }
 }

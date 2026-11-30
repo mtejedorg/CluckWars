@@ -1,4 +1,5 @@
 using CluckWars.Audio;
+using CluckWars.Injection;
 using CluckWars.Logging;
 using CluckWars.Progression;
 using Fusion;
@@ -161,18 +162,7 @@ namespace CluckWars.Gameplay
 
         public override void Spawned()
         {
-            if (_log == null)
-            {
-                // Inject from the SceneContext child container when there is one, so both
-                // scene-level bindings (INetworkService) and project-level ones
-                // (MatchConfigSO, ILogService) resolve. ProjectContext alone is the
-                // fallback for the no-SceneContext case.
-                var sceneCtx = FindFirstObjectByType<SceneContext>();
-                if (sceneCtx != null)
-                    sceneCtx.Container.Inject(this);
-                else
-                    ProjectContext.Instance.Container.Inject(this);
-            }
+            SelfInject.Ensure(this, _log != null);
 
             // Fresh per session, so a new session re-applies the first-observation rule
             // (a late joiner walking into an Active round still gets RoundStarted). Spawned must never
@@ -504,13 +494,7 @@ namespace CluckWars.Gameplay
 
         private static bool LocalChickenIsUp()
         {
-            var chickens = ChickenController.ActiveControllers;
-            for (int i = 0; i < chickens.Count; i++)
-            {
-                var c = chickens[i];
-                if (c != null && c.Object != null && c.Object.IsValid && c.HasInputAuthority && !c.IsDecoy) return true;
-            }
-            return false;
+            return ChickenController.Local != null;
         }
 
         /// <summary>Starting -> Active, on the state authority, once <see cref="IntroArmGate"/> opened.</summary>
@@ -685,7 +669,7 @@ namespace CluckWars.Gameplay
         /// <c>HomeCornerIndex</c>. Null if the chicken hasn't spawned, has no
         /// stamped corner, or the matching base is taken.
         /// </summary>
-        private PlayerBase FindHomeCornerBaseForPlayer(System.Collections.Generic.List<PlayerBase> bases, PlayerRef player)
+        private PlayerBase FindHomeCornerBaseForPlayer(System.Collections.Generic.IReadOnlyList<PlayerBase> bases, PlayerRef player)
         {
             var chickens = ChickenController.ActiveControllers;
             for (int i = 0; i < chickens.Count; i++)
@@ -712,7 +696,7 @@ namespace CluckWars.Gameplay
         /// </summary>
 
 
-        private static bool PlayerHasBase(System.Collections.Generic.List<PlayerBase> bases, PlayerRef player)
+        private static bool PlayerHasBase(System.Collections.Generic.IReadOnlyList<PlayerBase> bases, PlayerRef player)
         {
             for (int i = 0; i < bases.Count; i++)
             {
@@ -1081,7 +1065,7 @@ namespace CluckWars.Gameplay
             // everyone where they started. MapGenerator.SpawnPoints is in the same
             // order as PlayerBase.CornerIndex, so the playerId-modulo mapping that
             // MatchBootstrapper uses on join is reproduced here.
-            var mapGen = FindFirstObjectByType<MapGenerator>();
+            var mapGen = MapGenerator.Instance;
             var spawnPoints = mapGen != null ? mapGen.SpawnPoints : null;
             _log?.Debug(Source, $"ResetWorldForNewRound: {bases.Count} bases, {piles.Count} piles reset. " +
                 $"spawnPoints={(spawnPoints != null ? spawnPoints.Count.ToString() : "null")}.");
@@ -1123,16 +1107,15 @@ namespace CluckWars.Gameplay
 
         /// <summary>
         /// The comeback event, once per round in the last <see cref="ComebackEventSecondsLeft"/> seconds
-        /// (decision 2). None of the four outlives the round: the golden pile is despawned and the surge /
-        /// bounty flags are cleared by <see cref="ResetWorldForNewRound"/> (PLAY AGAIN), restock is instant,
+        /// (decision 2). None of the three outlives the round: the golden pile is despawned and the surge
+        /// flag is cleared by <see cref="ResetWorldForNewRound"/> (PLAY AGAIN), restock is instant,
         /// and nothing moves once the round has ended, so a flag still set on the end screen changes nothing.
         /// </summary>
         private void TriggerComebackEvent()
         {
             if (!HasStateAuthority) return;
 
-            int rolled = Random.Range(1, 5); // 1..4 inclusive
-            ActiveEvent = (MatchEventKind)rolled;
+            ActiveEvent = ComebackRules.EventForRoll(Random.Range(0, ComebackRules.Events.Length));
 
             _log?.Info(Source, $"COMEBACK EVENT FIRED ({TimeRemaining:0.0}s left): {ActiveEvent}");
 
@@ -1144,14 +1127,23 @@ namespace CluckWars.Gameplay
                 case MatchEventKind.UnderdogSurge:
                     ApplyUnderdogSurge();
                     break;
-                case MatchEventKind.LeaderBounty:
-                    ApplyLeaderBounty();
-                    break;
                 case MatchEventKind.Restock:
                     RestockPiles();
                     break;
             }
         }
+
+        /// <summary>Food in the Golden Pile the comeback event spawns (read by the Balance Oracle).</summary>
+        public const float GoldenPileFood = 25f;
+        /// <summary>Food the Restock event adds to every pile, up to its maximum (read by the Balance Oracle).</summary>
+        public const float RestockFood = 10f;
+        /// <summary>Inner and outer radius, from the arena centre, of the ring the Golden Pile spawns on (read by the Balance Oracle).</summary>
+        public const float GoldenPileRingMin = 4.5f;
+        public const float GoldenPileRingMax = 6.5f;
+        /// <summary>How many candidate spots the spawn tries before it settles for the last one (read by the match simulator).</summary>
+        public const int GoldenPileSpawnAttempts = 8;
+        /// <summary>Radius of the ball that must touch no collider for a candidate spot to count as free (read by the match simulator).</summary>
+        public const float GoldenPileClearRadius = 0.7f;
 
         private void SpawnGoldenPile()
         {
@@ -1163,15 +1155,15 @@ namespace CluckWars.Gameplay
 
             Vector3 pos = Vector3.zero;
             bool foundSpot = false;
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < GoldenPileSpawnAttempts; i++)
             {
                 float angle = Random.Range(0f, 360f) * Mathf.Deg2Rad;
-                float radius = Random.Range(4.5f, 6.5f);
+                float radius = Random.Range(GoldenPileRingMin, GoldenPileRingMax);
                 pos = new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
 
                 // Sphere bottom sits at y=0.1 so the ground plane collider never
                 // rejects a candidate — only walls, pile blockers, and bases do.
-                if (!Physics.CheckSphere(pos + Vector3.up * 0.8f, 0.7f))
+                if (!Physics.CheckSphere(pos + Vector3.up * 0.8f, GoldenPileClearRadius))
                 {
                     foundSpot = true;
                     break;
@@ -1180,7 +1172,7 @@ namespace CluckWars.Gameplay
 
             if (!foundSpot)
             {
-                _log?.Warn(Source, "GoldenPile event: Failed to find non-overlapping position after 8 attempts. Spawning at last candidate.");
+                _log?.Warn(Source, $"GoldenPile event: Failed to find non-overlapping position after {GoldenPileSpawnAttempts} attempts. Spawning at last candidate.");
             }
 
             Runner.Spawn(
@@ -1192,8 +1184,8 @@ namespace CluckWars.Gameplay
                     var pile = networkObject.GetComponent<FoodPile>();
                     if (pile != null)
                     {
-                        pile.Amount = 25f;
-                        pile.MaxAmount = 25f;
+                        pile.Amount = GoldenPileFood;
+                        pile.MaxAmount = GoldenPileFood;
                         pile.IsEvent = true;
                         // No NetworkTransform on piles: the position reaches the other peers only through this stamp.
                         pile.SpawnPosition = pos;
@@ -1201,7 +1193,7 @@ namespace CluckWars.Gameplay
                     }
                 });
 
-            _log?.Info(Source, $"GoldenPile spawned at {pos} with 25 food.");
+            _log?.Info(Source, $"GoldenPile spawned at {pos} with {GoldenPileFood} food.");
         }
 
         private void ApplyUnderdogSurge()
@@ -1225,34 +1217,9 @@ namespace CluckWars.Gameplay
 
             if (underdog != null)
             {
-                underdog.UnderdogSurgeActive = true;
+                // By RPC: in Shared Mode the underdog may be a remote human's chicken, which this peer does not own.
+                underdog.RPC_GrantComeback(ComebackGrant.UnderdogSurge);
                 _log?.Info(Source, $"UnderdogSurge applied to {underdog.name} (Corner {underdog.HomeCornerIndex}, Food: {lowestFood}).");
-            }
-        }
-
-        private void ApplyLeaderBounty()
-        {
-            var controllers = ChickenController.ActiveControllers;
-            ChickenController leader = null;
-            float highestFood = -1f;
-
-            for (int i = 0; i < controllers.Count; i++)
-            {
-                var ctrl = controllers[i];
-                if (ctrl == null || ctrl.Object == null || !ctrl.Object.IsValid || ctrl.IsDecoy) continue;
-
-                float food = GetBaseFoodForCorner(ctrl.HomeCornerIndex);
-                if (food > highestFood)
-                {
-                    highestFood = food;
-                    leader = ctrl;
-                }
-            }
-
-            if (leader != null)
-            {
-                leader.LeaderBountyActive = true;
-                _log?.Info(Source, $"LeaderBounty applied to {leader.name} (Corner {leader.HomeCornerIndex}, Food: {highestFood}).");
             }
         }
 
@@ -1277,9 +1244,9 @@ namespace CluckWars.Gameplay
             {
                 var p = piles[i];
                 if (p == null) continue;
-                p.Amount = Mathf.Min(p.MaxAmount, p.Amount + 10f);
+                p.Amount = Mathf.Min(p.MaxAmount, p.Amount + RestockFood);
             }
-            _log?.Info(Source, "Restocked all food piles by +10.");
+            _log?.Info(Source, $"Restocked all food piles by +{RestockFood}.");
         }
     }
 }

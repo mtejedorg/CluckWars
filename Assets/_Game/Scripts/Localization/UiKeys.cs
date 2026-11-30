@@ -21,6 +21,8 @@ namespace CluckWars.Localization
         public const string MainSubtitle = "main.subtitle";
         public const string MainSoloHint = "main.soloHint";
         [UiArgs("version")] public const string MainBuild = "main.build";
+        /// <summary>Dev-tools builds only: the full version at the bottom of every screen (<c>DevBuildStamp</c>).</summary>
+        [UiArgs("version", "build")] public const string DevBuildStamp = "dev.buildStamp";
         public const string BtnPlaySolo = "btn.playSolo";
         public const string BtnHost = "btn.host";
         public const string BtnJoin = "btn.join";
@@ -86,47 +88,61 @@ namespace CluckWars.Localization
         [UiArgs("r", "pct", "secs")] public const string AbilityDustKickDesc = "ability.dustkick.desc";
         [UiArgs("secs")] public const string AbilityEggShellDesc = "ability.eggshell.desc";
         [UiArgs("r", "pct", "secs")] public const string AbilityFeatherAuraDesc = "ability.featheraura.desc";
+        [UiArgs("r", "pct", "secs")] public const string AbilityFeatherAuraZoneDesc = "ability.featheraura.zone.desc";
+        [UiArgs("r", "pct", "secs")] public const string AbilitySlowDesc = "ability.slow.desc";
         [UiArgs("secs", "pct")] public const string AbilityFeatherTrapDesc = "ability.feathertrap.desc";
         public const string AbilityFeintDesc = "ability.feint.desc";
         [UiArgs("r", "secs")] public const string AbilityGroundQuakeDesc = "ability.groundquake.desc";
         [UiArgs("r", "secs")] public const string AbilityHeadbuttDesc = "ability.headbutt.desc";
         [UiArgs("secs")] public const string AbilityImmovableDesc = "ability.immovable.desc";
         [UiArgs("secs")] public const string AbilityInvisibilityDesc = "ability.invisibility.desc";
-        [UiArgs("r")] public const string AbilityMarkKillDesc = "ability.markkill.desc";
+        [UiArgs("window", "live", "r")] public const string AbilityMarkKillDesc = "ability.markkill.desc";
         public const string AbilityPeckDesc = "ability.peck.desc";
         [UiArgs("mult", "secs")] public const string AbilityQuickDropDesc = "ability.quickdrop.desc";
         [UiArgs("mult", "secs")] public const string AbilityRollPushDesc = "ability.rollpush.desc";
         [UiArgs("secs")] public const string AbilityRootEggDesc = "ability.rootegg.desc";
         [UiArgs("mult", "secs")] public const string AbilityRuffleDesc = "ability.ruffle.desc";
         [UiArgs("n", "r")] public const string AbilityScrapDesc = "ability.scrap.desc";
-        [UiArgs("mult", "secs")] public const string AbilityShadowstepDesc = "ability.shadowstep.desc";
+        public const string AbilityShadowstepDesc = "ability.shadowstep.desc";
         [UiArgs("r", "secs", "pct")] public const string AbilitySmokeRoostDesc = "ability.smokeroost.desc";
         [UiArgs("n", "r")] public const string AbilitySnatchDesc = "ability.snatch.desc";
-        [UiArgs("n", "r")] public const string AbilitySneakyStealDesc = "ability.sneakysteal.desc";
+        [UiArgs("n", "r", "secs")] public const string AbilitySneakyStealDesc = "ability.sneakysteal.desc";
         [UiArgs("secs", "mult")] public const string AbilitySpeedBurstDesc = "ability.speedburst.desc";
         [UiArgs("secs", "n")] public const string AbilitySpineCoatDesc = "ability.spinecoat.desc";
-        [UiArgs("secs")] public const string AbilityTurtleModeDesc = "ability.turtlemode.desc";
+        [UiArgs("walk", "egg")] public const string AbilityTurtleModeDesc = "ability.turtlemode.desc";
 
         // ---- Perks (templated from each passive's own fields) ----
-        [UiArgs("pct")] public const string PerkRelentlessLine = "perk.relentless.line";
-        public const string PerkRelentlessDetail = "perk.relentless.detail";
-        [UiArgs("steal", "cap")] public const string PerkBullyLine = "perk.bully.line";
-        [UiArgs("steal")] public const string PerkThiefLine = "perk.thief.line";
+        [UiArgs("out")] public const string PerkRelentlessLine = "perk.relentless.line";
+        [UiArgs("out", "in")] public const string PerkRelentlessDetail = "perk.relentless.detail";
+        [UiArgs("pct", "peck", "stun", "shove")] public const string PerkBullyLine = "perk.bully.line";
+        [UiArgs("pct", "peck", "stun", "shove", "lock")] public const string PerkBullyDetail = "perk.bully.detail";
+        [UiArgs("steal")] public const string PerkEnforcerLine = "perk.enforcer.line";
+        [UiArgs("fresh", "steal", "cap", "secs", "peck")] public const string PerkEnforcerDetail = "perk.enforcer.detail";
+        [UiArgs("bounty", "prize", "cap")] public const string PerkThiefLine = "perk.thief.line";
+        [UiArgs("bounty", "prize", "goal", "cap")] public const string PerkThiefDetail = "perk.thief.detail";
         [UiArgs("pct")] public const string PerkSlipperyLine = "perk.slippery.line";
         public const string PerkSlipperyDetail = "perk.slippery.detail";
         public const string PerkBulwarkLine = "perk.bulwark.line";
         [UiArgs("kb", "cc")] public const string PerkBulwarkDetail = "perk.bulwark.detail";
         [UiArgs("cap")] public const string PerkHoarderLine = "perk.hoarder.line";
         [UiArgs("cap")] public const string PerkHoarderDetail = "perk.hoarder.detail";
-        public const string PerkFeatherfootLine = "perk.featherfoot.line";
-        public const string PerkFeatherfootDetail = "perk.featherfoot.detail";
-        [UiArgs("food")] public const string PerkSpoilerLine = "perk.spoiler.line";
-        [UiArgs("goal", "food")] public const string PerkSpoilerDetail = "perk.spoiler.detail";
+        [UiArgs("pct")] public const string PerkFeatherfootLine = "perk.featherfoot.line";
+        [UiArgs("pct")] public const string PerkFeatherfootDetail = "perk.featherfoot.detail";
+        [UiArgs("x", "cap")] public const string PerkSpoilerLine = "perk.spoiler.line";
+        [UiArgs("x", "cap")] public const string PerkSpoilerDetail = "perk.spoiler.detail";
 
         // ---- Loadout ----
         public const string LoadoutRowShared = "loadout.row.shared";
         [UiArgs("cls")] public const string LoadoutRowClass = "loadout.row.class";
         public const string LoadoutDetailEmpty = "loadout.detail.empty";
+        [UiArgs("perk")] public const string LoadoutKitTitle = "loadout.kit.title";
+        public const string MarkHexKill = "mark.hex.kill";
+        public const string HudBackIn = "hud.backin";
+        public const string HudAutoPeckTag = "hud.autoPeck.tag";
+        public const string MarkToast = "mark.toast";
+        [UiArgs("secs")] public const string MarkClock = "mark.clock";
+        [UiArgs("secs")] public const string MarkClockArming = "mark.clock.arming";
+        [UiArgs("m")] public const string MarkDistance = "mark.distance";
         public const string LoadoutNext = "loadout.next";
         public const string LoadoutRegistryMissing = "loadout.registryMissing";
         public const string SlotEmpty = "slot.empty";
@@ -158,6 +174,10 @@ namespace CluckWars.Localization
         public const string SettingsAutoPeckDesc = "settings.autoPeck.desc";
         public const string SettingsQuickMoves = "settings.quickMoves";
         public const string SettingsQuickMovesDesc = "settings.quickMoves.desc";
+        public const string SettingsKeyboard = "settings.keyboard";
+        public const string SettingsKeyboardDesc = "settings.keyboard.desc";
+        public const string SettingsKeyboardWasd = "settings.keyboard.wasd";
+        public const string SettingsKeyboardQwer = "settings.keyboard.qwer";
         public const string SettingsBuzzWhenHit = "settings.buzzWhenHit";
         public const string SettingsBuzzWhenHitDesc = "settings.buzzWhenHit.desc";
         public const string SettingsMusicVolume = "settings.musicVolume";
@@ -200,6 +220,7 @@ namespace CluckWars.Localization
         public const string LobbyBot1 = "lobby.bot.1";
         public const string LobbyBot2 = "lobby.bot.2";
         public const string LobbyBot3 = "lobby.bot.3";
+        public const string LobbyBot4 = "lobby.bot.4";
 
         // ---- Post-match overlay ----
         public const string PostmatchStandings = "postmatch.standings";
@@ -228,7 +249,6 @@ namespace CluckWars.Localization
         public const string CountdownGetReady = "countdown.getReady";
         [UiArgs("n")] public const string HudGoal = "hud.goal";
         public const string HudGoalUnknown = "hud.goal.unknown";
-        [UiArgs("name")] public const string NameplateBounty = "nameplate.bounty";
 
         // ---- Phase 4 menu (GEAR UP caret, join status) ----
         public const string LoadoutSwap = "loadout.swap";
@@ -245,7 +265,6 @@ namespace CluckWars.Localization
         [UiArgs("n")] public const string HudEventHeader = "hud.event.header";
         public const string HudEventGoldenPile = "hud.event.goldenPile";
         public const string HudEventUnderdogSurge = "hud.event.underdogSurge";
-        public const string HudEventLeaderBounty = "hud.event.leaderBounty";
         public const string HudEventRestock = "hud.event.restock";
         /// <summary>Grey floating pop over a victim whose steal was refused by the steal-proof state.</summary>
         public const string HudPopSafe = "hud.pop.safe";
@@ -255,9 +274,49 @@ namespace CluckWars.Localization
         public const string HudPopSlow = "hud.pop.slow";
         public const string HudPopImmune = "hud.pop.immune";
         public const string HudPopFull = "hud.pop.full";
+        /// <summary>The hunter's own pop as its Hunt (Death Mark) kill goes live; local player only (spec D5b / D7b).</summary>
+        public const string HudPopHunt = "hud.pop.hunt";
+        /// <summary>The hunter's own pop when its mark ends without a pounce and not behind a wall or egg (K6); local Assassin only.</summary>
+        public const string HudPopMissed = "hud.pop.missed";
+        /// <summary>Self-pops (spec D7b): drawn on the local bird's own screen only, via <c>FloatingCombatText.SpawnSelfPop</c>.</summary>
+        public const string HudPopWaddle = "hud.pop.waddle";
+        public const string HudPopEgg = "hud.pop.egg";
+        public const string HudPopHatch = "hud.pop.hatch";
+        public const string HudPopPoof = "hud.pop.poof";
+        public const string HudPopFast = "hud.pop.fast";
+        public const string HudPopHop = "hud.pop.hop";
+        [UiArgs("n")] public const string HudPopRobbed = "hud.pop.robbed";
+        [UiArgs("n")] public const string HudPopGrabbed = "hud.pop.grabbed";
+        /// <summary>The knockback victim's pop, on every peer like STUN (spec section 5).</summary>
+        public const string HudPopPush = "hud.pop.push";
+        /// <summary>The marked rival's warning when the Thief's loot mark lands on it (a self-pop). Working word: the narrative designer owns the final one.</summary>
+        public const string HudPopMarked = "hud.pop.marked";
+        /// <summary>The Thief's reward pop when a marked steal pays: the bounty that fitted, from the event.</summary>
+        [UiArgs("n")] public const string HudPopLootTake = "hud.pop.lootTake";
+        /// <summary>The Bully's own pop when a hit took food: the amount the hit credited, from the event (BL-227).</summary>
+        [UiArgs("n")] public const string HudPopHitTake = "hud.pop.hitTake";
+        /// <summary>The Enforcer's pop over a rival it just put a debt on: the debts it now holds there.</summary>
+        [UiArgs("n")] public const string HudPopDebt = "hud.pop.debt";
+        /// <summary>The Enforcer's pop over a rival whose fresh state its hit spent (the extra debt it stacked). No number: a cash in the same moment can already have spent the count.</summary>
+        public const string HudPopFresh = "hud.pop.fresh";
+        /// <summary>The Enforcer's pop when a Steal cashed debts: the food the debts added.</summary>
+        [UiArgs("n")] public const string HudPopDebtCash = "hud.pop.debtCash";
         public const string HudStatusStun = "hud.status.stun";
         public const string HudStatusStuck = "hud.status.stuck";
         public const string HudStatusSlow = "hud.status.slow";
+        /// <summary>World-space status badge words (feedback batch C3). Separate from the self-pop keys: those are only for the self-pop path.</summary>
+        public const string HudBadgeWaddle = "hud.badge.waddle";
+        public const string HudBadgeEgg = "hud.badge.egg";
+        public const string HudBadgeHidden = "hud.badge.hidden";
+        public const string HudBadgeFast = "hud.badge.fast";
+        /// <summary>The coin-bag badge the marked rival wears on its own screen.</summary>
+        public const string HudBadgeLoot = "hud.badge.loot";
+        /// <summary>The word on the pill a rival of the local Enforcer wears while it is fresh (only the Enforcer sees it).</summary>
+        public const string HudBadgeFresh = "hud.badge.fresh";
+        /// <summary>The local player's own cue while an Enforcer holds debts on it: the count.</summary>
+        [UiArgs("n")] public const string HudBadgeOwe = "hud.badge.owe";
+        /// <summary>The number on the Enforcer's Steal hex: the food the next Steal would take from the nearest carrier in reach.</summary>
+        [UiArgs("n")] public const string HudHexStealAmount = "hud.hex.stealAmount";
         public const string HudHintHoldTouch = "hud.hint.hold.touch";
         public const string HudHintHoldPad = "hud.hint.hold.pad";
         public const string HudHintHoldKeys = "hud.hint.hold.keys";
@@ -295,6 +354,53 @@ namespace CluckWars.Localization
         public const string DisconnectRejoinFailed = "disconnect.rejoinFailed";
         public const string BtnRejoin = "btn.rejoin";
         public const string BtnBackToMenu = "btn.backToMenu";
+
+        // ---- Dev-tools balance editor (Diagnostics DevBalanceEditor; opened from the Developer Mode row of the main menu) ----
+        public const string BtnBalanceEditor = "btn.balanceEditor";
+        public const string DevBalanceTitle = "dev.balance.title";
+        public const string DevBalanceClose = "dev.balance.close";
+        public const string DevBalanceFilter = "dev.balance.filter";
+        [UiArgs("hash", "origin", "window")] public const string DevBalanceState = "dev.balance.state";
+        public const string DevBalanceWindowOpen = "dev.balance.window.open";
+        public const string DevBalanceWindowClosed = "dev.balance.window.closed";
+        public const string DevBalanceColField = "dev.balance.colField";
+        public const string DevBalanceColShipped = "dev.balance.colShipped";
+        public const string DevBalanceColNow = "dev.balance.colNow";
+        public const string DevBalanceColNew = "dev.balance.colNew";
+        [UiArgs("asset", "group")] public const string DevBalanceGroup = "dev.balance.group";
+        public const string DevBalanceGroupClass = "dev.balance.group.class";
+        public const string DevBalanceGroupSpecialization = "dev.balance.group.specialization";
+        public const string DevBalanceGroupAbility = "dev.balance.group.ability";
+        public const string DevBalanceGroupMatch = "dev.balance.group.match";
+        public const string DevBalanceCheck = "dev.balance.check";
+        public const string DevBalanceApply = "dev.balance.apply";
+        public const string DevBalanceApplyLater = "dev.balance.applyLater";
+        public const string DevBalanceReset = "dev.balance.reset";
+        public const string DevBalanceCopy = "dev.balance.copy";
+        public const string DevBalanceDeltaTitle = "dev.balance.deltaTitle";
+        public const string DevBalanceStatusIdle = "dev.balance.status.idle";
+        [UiArgs("list")] public const string DevBalanceStatusProblems = "dev.balance.status.problems";
+        [UiArgs("reason")] public const string DevBalanceStatusRefused = "dev.balance.status.refused";
+        public const string DevBalanceStatusNoChange = "dev.balance.status.noChange";
+        [UiArgs("count", "list")] public const string DevBalanceStatusChanges = "dev.balance.status.changes";
+        [UiArgs("list")] public const string DevBalanceStatusIgnored = "dev.balance.status.ignored";
+        public const string DevBalanceOracleHeader = "dev.balance.oracle.header";
+        [UiArgs("reason")] public const string DevBalanceOracleSkipped = "dev.balance.oracle.skipped";
+        [UiArgs("reason")] public const string DevBalanceOracleUnavailable = "dev.balance.oracle.unavailable";
+        [UiArgs("label", "before", "after", "change")] public const string DevBalanceOracleLine = "dev.balance.oracle.line";
+        public const string DevBalanceOracleNotModelled = "dev.balance.oracle.notModelled";
+        [UiArgs("item")] public const string DevBalanceOracleNotModelledItem = "dev.balance.oracle.notModelledItem";
+        [UiArgs("hash")] public const string DevBalanceResultApplied = "dev.balance.result.applied";
+        [UiArgs("hash")] public const string DevBalanceResultStored = "dev.balance.result.stored";
+        [UiArgs("reason")] public const string DevBalanceResultRefused = "dev.balance.result.refused";
+        public const string DevBalanceResultNotAllowed = "dev.balance.result.notAllowed";
+        [UiArgs("hash", "origin")] public const string DevBalanceResultCleared = "dev.balance.result.cleared";
+        [UiArgs("hash")] public const string DevBalanceResultClearedLater = "dev.balance.result.clearedLater";
+        [UiArgs("hash")] public const string DevBalanceCopied = "dev.balance.copied";
+        public const string DevBalanceCopyFailed = "dev.balance.copyFailed";
+        public const string DevBalanceStatusStale = "dev.balance.status.stale";
+        [UiArgs("hash")] public const string DevBalancePending = "dev.balance.pending";
+        [UiArgs("reason")] public const string DevBalanceUnavailable = "dev.balance.unavailable";
 
     }
 }

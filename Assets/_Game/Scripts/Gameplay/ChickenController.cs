@@ -1,7 +1,7 @@
 using CluckWars.Abilities;
+using CluckWars.Injection;
 using CluckWars.Logging;
 using CluckWars.Networking;
-using CluckWars.Visuals;
 using Fusion;
 using UnityEngine;
 using Zenject;
@@ -111,14 +111,14 @@ namespace CluckWars.Gameplay
     /// </remarks>
     [RequireComponent(typeof(NetworkObject))]
     [RequireComponent(typeof(CharacterController))]
-    public sealed class ChickenController : NetworkBehaviour
+    public sealed class ChickenController : NetworkBehaviour, IAfterTick
     {
         private const string Source = "Chicken";
 
         // ---- Passive tuning constants (balance-pass values; Part B / test session) ---
         private const float CollisionSlowRadius      = ContactHysteresis.EnterMeters;  // metres — two chickens touching
         private const float CollisionSlowFactor      = 0.75f; // GDD TBD #7
-        private const float PileSlowFactor           = 0.80f; // GDD TBD #6
+        public const float PileSlowFactor            = 0.80f; // GDD TBD #6
 
         /// <summary>
         /// <see cref="SlowMultiplier"/> below which the replicated <see cref="ControlVfx.Slowed"/>
@@ -134,7 +134,96 @@ namespace CluckWars.Gameplay
         /// </remarks>
         public const float SlowVfxFlagThreshold = 0.92f;
 
-        public static readonly System.Collections.Generic.List<ChickenController> ActiveControllers = new System.Collections.Generic.List<ChickenController>();
+        /// <summary>The colour the class tint gives the body (white until the class model is applied). Local presentation
+        /// value, never networked: VFX tint feathers with it.</summary>
+        public Color ClassBodyTint { get; private set; } = Color.white;
+
+        private static readonly System.Collections.Generic.List<ChickenController> s_activeControllers = new System.Collections.Generic.List<ChickenController>();
+
+        /// <summary>
+        /// Every live chicken on this peer, in registration order. Read-only: only ChickenController adds and removes itself
+        /// (Spawned / Despawned), so nothing else can leave a stale or foreign entry. Iterate by index (a
+        /// <c>foreach</c> over the interface boxes its enumerator).
+        /// </summary>
+        public static System.Collections.Generic.IReadOnlyList<ChickenController> ActiveControllers { get; } = s_activeControllers.AsReadOnly();
+
+        private static void Register(ChickenController item) => s_activeControllers.Add(item);
+        private static void Unregister(ChickenController item) => s_activeControllers.Remove(item);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRegistry() => s_activeControllers.Clear();
+
+        private ChickenLocalEvents _localEvents;
+
+        /// <summary>
+        /// This chicken's replicated one-shot moments (cast, knockback, jump, steal...) as plain local C# events, on
+        /// every peer. The one observer of those counters: presentation subscribes here and keeps no cursor of its
+        /// own (CONVENTIONS.md, "Replicated moments").
+        /// </summary>
+        public ChickenLocalEvents LocalEvents => _localEvents ??= new ChickenLocalEvents(this);
+
+        // ---- The local chicken (A10) ----
+        private static ChickenController s_local;
+        private static bool s_localDirty = true;
+        private static int s_localScanFrame = -1;
+        private static readonly System.Collections.Generic.List<LocalChickenCandidate> s_localScratch =
+            new System.Collections.Generic.List<LocalChickenCandidate>(8);
+
+        /// <summary>
+        /// The chicken this peer drives, or null before it spawns: live object, input authority, not a decoy
+        /// (<see cref="LocalChickenRules"/>). The one accessor for it; do not scan the scene for
+        /// <c>HasInputAuthority</c>, a Doppelganger decoy shares its caster's.
+        /// </summary>
+        /// <remarks>
+        /// Cached. Re-resolved from <see cref="ActiveControllers"/> (never a scene scan, no allocation) when a chicken
+        /// spawned or despawned, when the cached one stops qualifying, and at most once a frame while there is none
+        /// (a decoy is flagged by its own component, which may run after this one's <see cref="Spawned"/>).
+        /// </remarks>
+        public static ChickenController Local
+        {
+            get
+            {
+                if (s_local != null && LocalChickenRules.IsEligible(Describe(s_local))) return s_local;
+
+                int frame = Time.frameCount;
+                if (!s_localDirty && frame == s_localScanFrame) return null;
+                s_localDirty = false;
+                s_localScanFrame = frame;
+
+                s_localScratch.Clear();
+                for (int i = 0; i < ActiveControllers.Count; i++) s_localScratch.Add(Describe(ActiveControllers[i]));
+                int at = LocalChickenRules.Pick(s_localScratch);
+                s_local = at >= 0 ? ActiveControllers[at] : null;
+                return s_local;
+            }
+        }
+
+        /// <summary><see cref="Local"/> when a human drives it (never a bot): the chicken local device input belongs to.</summary>
+        public static ChickenController LocalDriven
+        {
+            get
+            {
+                var local = Local;
+                return local != null && !local.IsBot ? local : null;
+            }
+        }
+
+        private static LocalChickenCandidate Describe(ChickenController c)
+        {
+            bool valid = c != null && c.Object != null && c.Object.IsValid;
+            return new LocalChickenCandidate(valid, valid && c.HasInputAuthority, valid && c.IsDecoy, valid && c.IsBot);
+        }
+
+        /// <summary>Enter Play Mode without a domain reload must not inherit the previous session's chickens.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetLocalStatics()
+        {
+            s_local = null;
+            s_localDirty = true;
+            s_localScanFrame = -1;
+            s_localScratch.Clear();
+            s_presenterMissingReported = false;
+        }
 
         [Tooltip("Fallback used only if the class registry is missing or has no entry for this chicken's class.")]
         [SerializeField] private ChickenStatsSO _fallbackStats;
@@ -148,6 +237,9 @@ namespace CluckWars.Gameplay
         private ChickenCargo _cargo;
         private AbilityController _abilities;
         private AssassinExecute _assassin;
+        private ThiefLoot _thiefLoot;
+        private ChickenHitSteal _hitSteal;
+        private EnforcerDebts _debts;
         private AbilityRegistrySO _abilityRegistry;
         private ILogService _log;
 
@@ -157,6 +249,7 @@ namespace CluckWars.Gameplay
         private ControlClaimRules.Ceiling _stunCeiling = ControlClaimRules.Ceiling.Unknown;
         private ControlClaimRules.Ceiling _rootCeiling = ControlClaimRules.Ceiling.Unknown;
         private ControlClaimRules.Ceiling _slowCeiling = ControlClaimRules.Ceiling.Unknown;
+        private ControlClaimRules.Ceiling _knockbackCeiling = ControlClaimRules.Ceiling.Unknown;
 
         // Collision-slow contact with hysteresis (A11): authority-local, never networked.
         private bool _inContact;
@@ -326,8 +419,13 @@ namespace CluckWars.Gameplay
         /// </summary>
         [Networked] public int HomeCornerIndex { get; set; } = -1;
 
-        [Networked] public NetworkBool UnderdogSurgeActive { get; set; }
-        [Networked] public NetworkBool LeaderBountyActive { get; set; }
+        /// <summary>
+        /// The comeback effect (GameManager's mid-match event). Written only on this chicken's state authority:
+        /// switched on by <see cref="RPC_GrantComeback"/> (match authority only), off by the round reset. The setters
+        /// are private because the match authority does not own a remote human's chicken in Shared Mode, and a direct
+        /// write from there is silently lost.
+        /// </summary>
+        [Networked] public NetworkBool UnderdogSurgeActive { get; private set; }
 
         // WP4 (PROTOCOL CHANGE, B4): the Feather Aura triplet (the bool + radius + factor emitter flags) was
         // removed from this behaviour's networked layout. Feather Aura is a Caster-anchored AbilityZone now, slowed through
@@ -369,7 +467,7 @@ namespace CluckWars.Gameplay
         /// <summary>Seconds of stun remaining, for the Aftermath countdown (FEEDBACK.md
         /// §5.1, case 18). 0 when not stunned/expired — every peer can read this, not
         /// just the StateAuthority, since <see cref="StunTimer"/> is <c>[Networked]</c>.</summary>
-        public float StunRemaining => StunTimer.ExpiredOrNotRunning(Runner) ? 0f : (StunTimer.RemainingTime(Runner) ?? 0f);
+        public float StunRemaining => EffectWindow.Remaining(StunTimer, Runner);
 
         /// <summary>
         /// Timer-based root, set by <see cref="RPC_ApplyRoot"/>. Promoted from a plain
@@ -381,12 +479,12 @@ namespace CluckWars.Gameplay
         [Networked] private TickTimer RootTimer { get; set; }
 
         /// <summary>
-        /// While running, this chicken ignores incoming stun, root, ability-slow and
-        /// knockback outright. Driven by an ability (Immovable), not a passive.
+        /// While running, this chicken ignores incoming stun, root, ability-slow, zone slow and
+        /// knockback outright. Driven by an ability (the Shield, which absorbed Immovable), not a passive.
         /// </summary>
         /// <remarks>
         /// <b>Immunity, not resistance — and that distinction is the design.</b> Passives
-        /// already shorten control (Slippery, Bulwark) by scaling duration through
+        /// already shorten control (Bulwark, Relentless; Slippery its slows) by scaling duration through
         /// <see cref="ApplyPassiveControlDuration"/>. Scaling can never reach zero, so a
         /// resistance-shaped Immovable would just be a bigger Bulwark. Fatty's essence is the
         /// "unstoppable force", which only reads if there is a window where control simply
@@ -402,17 +500,42 @@ namespace CluckWars.Gameplay
         [Networked] private TickTimer ControlImmuneTimer { get; set; }
 
         /// <summary>True while a control-immunity window is open. Readable on every peer.</summary>
-        public bool IsControlImmune =>
-            Runner != null && !ControlImmuneTimer.ExpiredOrNotRunning(Runner);
+        public bool IsControlImmune => Runner != null && EffectWindow.IsOpen(ControlImmuneTimer, Runner);
+
+        /// <summary>Closes the steal-proof, control-immunity and slow-immunity windows now (the Shield ended early). Caster's
+        /// own StateAuthority only.</summary>
+        public void EndShellWindows()
+        {
+            if (Runner == null || !HasStateAuthority) return;
+            StealProofTimer = TickTimer.None;
+            ControlImmuneTimer = TickTimer.None;
+            SlowImmuneTimer = TickTimer.None;
+        }
+
+        /// <summary>
+        /// Slow-only immunity (the Shield's 1 s walk, Maestro 2026-11-05): while open, timed ability slows
+        /// (<see cref="RPC_ApplyAbilitySlow"/>) and zone / aura slows (<see cref="CheckAbilityZoneSlow"/>) do not land. Stun,
+        /// root, shove, theft and execution still do. A control-immunity window implies it (<see cref="IsSlowImmune"/>).
+        /// <c>[Networked]</c> like <see cref="ControlImmuneTimer"/>, so every peer agrees.
+        /// </summary>
+        [Networked] private TickTimer SlowImmuneTimer { get; set; }
+
+        /// <summary>True while slows do not land: a slow-immunity window or a full control-immunity window. Readable on every peer.</summary>
+        public bool IsSlowImmune => IsControlImmune || (Runner != null && EffectWindow.IsOpen(SlowImmuneTimer, Runner));
+
+        /// <summary>Opens a slow-immunity window of <paramref name="seconds"/>. Never shortens one already open.</summary>
+        public void GrantSlowImmunity(float seconds)
+        {
+            // Runner first: a [Networked] property cannot be read before Spawned.
+            if (Runner != null && EffectWindow.TryGrant(SlowImmuneTimer, Runner, seconds, out var granted)) SlowImmuneTimer = granted;
+        }
 
         /// <summary>Opens a control-immunity window of <paramref name="seconds"/>.</summary>
         /// <remarks>Never shortens a window already open: a re-grant keeps whichever expiry is LATER.</remarks>
         public void GrantControlImmunity(float seconds)
         {
-            if (Runner == null || seconds <= 0f) return;
-            float open = ControlImmuneTimer.ExpiredOrNotRunning(Runner) ? 0f : (ControlImmuneTimer.RemainingTime(Runner) ?? 0f);
-            if (!ControlImmunityRules.ShouldReplace(open, seconds)) return;
-            ControlImmuneTimer = TickTimer.CreateFromSeconds(Runner, seconds);
+            // Runner first: a [Networked] property cannot be read before Spawned.
+            if (Runner != null && EffectWindow.TryGrant(ControlImmuneTimer, Runner, seconds, out var granted)) ControlImmuneTimer = granted;
         }
 
         /// <summary>
@@ -429,22 +552,19 @@ namespace CluckWars.Gameplay
         [Networked] private TickTimer StealProofTimer { get; set; }
 
         /// <summary>True while a steal-proof window is open. Readable on every peer.</summary>
-        public bool IsStealProof =>
-            Runner != null && !StealProofTimer.ExpiredOrNotRunning(Runner);
+        public bool IsStealProof => Runner != null && EffectWindow.IsOpen(StealProofTimer, Runner);
 
         /// <summary>Opens a steal-proof window of <paramref name="seconds"/>. Caster's own StateAuthority only.</summary>
         /// <remarks>Never shortens a window already open: a re-grant keeps whichever expiry is LATER.</remarks>
         public void GrantStealProof(float seconds)
         {
-            if (Runner == null || seconds <= 0f) return;
-            float open = StealProofTimer.ExpiredOrNotRunning(Runner) ? 0f : (StealProofTimer.RemainingTime(Runner) ?? 0f);
-            if (!ControlImmunityRules.ShouldReplace(open, seconds)) return;
-            StealProofTimer = TickTimer.CreateFromSeconds(Runner, seconds);
+            // Runner first: a [Networked] property cannot be read before Spawned.
+            if (Runner != null && EffectWindow.TryGrant(StealProofTimer, Runner, seconds, out var granted)) StealProofTimer = granted;
         }
 
         /// <summary>Seconds of root remaining, for the Aftermath countdown (FEEDBACK.md
         /// §5.1, case 18). 0 when not rooted/expired.</summary>
-        public float RootRemaining => RootTimer.ExpiredOrNotRunning(Runner) ? 0f : (RootTimer.RemainingTime(Runner) ?? 0f);
+        public float RootRemaining => EffectWindow.Remaining(RootTimer, Runner);
 
         /// <summary>
         /// Resolved control state following the severity ladder (Stunned > Rooted > Slowed > Free).
@@ -478,22 +598,25 @@ namespace CluckWars.Gameplay
         [Networked] public float VerticalVelocity { get; set; }
 
         [Inject]
-        public void Construct(ChickenClassRegistrySO registry, AbilityRegistrySO abilityRegistry, ILogService log)
+        public void Construct(ChickenClassRegistrySO registry, AbilityRegistrySO abilityRegistry, ILogService log,
+            [InjectOptional] IChickenModelPresenter presenter = null)
         {
             _registry = registry;
             _abilityRegistry = abilityRegistry;
             _log = log;
+            _presenter = presenter;   // optional: a game with no presenter still plays (BindPresentation reports it)
         }
 
         public override void Spawned()
         {
-            ActiveControllers.Add(this);
+            Register(this);
+            s_localDirty = true;
+            LocalEvents.Reset();           // pooled or respawned: every one-shot baseline is taken again
             LocalJoinClock.Note(Runner);   // a joiner's first snapshot carries every chicken (root evidence, qa W1)
             _recentPositions.Clear();      // pooled: a previous life's positions never vouch
-            if (_log == null)
-            {
-                ProjectContext.Instance.Container.Inject(this);
-            }
+            SelfInject.Ensure(this, _log != null);
+            LocalEvents.Log = _log;        // a listener that throws is reported through this chicken's logger
+            LocalEvents.Registry = _abilityRegistry;   // cast events carry registry codes, not assets
 
             _log?.Debug(Source, $"Spawned. Class={Class}, HasStateAuthority={HasStateAuthority}, registryBound={_registry != null}.");
 
@@ -502,6 +625,10 @@ namespace CluckWars.Gameplay
             _cargo = GetComponent<ChickenCargo>();
             _abilities = GetComponent<AbilityController>();
             _assassin = GetComponent<AssassinExecute>();
+            _thiefLoot = GetComponent<ThiefLoot>();
+            _hitSteal = GetComponent<ChickenHitSteal>();
+            _debts = GetComponent<EnforcerDebts>();
+            BindPresentation();   // presentation caches its indicator / nameplate / badge stack here
             _activeStats = ResolveStatsForClass(Class);
             Effects.Log = _log;
             _inContact = false;   // pooled: no contact carried over from a previous life
@@ -522,33 +649,14 @@ namespace CluckWars.Gameplay
             if (HasStateAuthority && VisualOpacity <= 0f) VisualOpacity = 1f;
 
             transform.localScale = Vector3.one * _activeStats.Scale;
-            ChickenGround.Refresh(this); // ground overlays hang off an anchor that depends on the scale
+            _presenter?.OnScaleApplied(this); // ground overlays hang off an anchor that depends on the scale
             SeatOnGroundAtSpawn();       // scale is known now: stand on the grass before the countdown (CW-021)
             _log?.Debug(Source, $"Applied scale {_activeStats.Scale} for class {Class}.");
 
             if (_registry != null && _registry.TryGet(Class, out var entry))
             {
                 var modelRoot = AttachClassModel(entry);
-
-                var visuals = GetComponent<ChickenVisuals>();
-                if (visuals != null)
-                {
-                    // Order matters: point the tint at the model before colouring it. The model
-                    // did not exist when ChickenVisuals.Awake built its renderer list.
-                    visuals.SetModelRoot(modelRoot);
-                    visuals.ApplyTint(entry.TintColor, entry.TintStrength);
-                    _log?.Debug(Source, $"Applied tint {entry.TintColor} at strength {entry.TintStrength:0.##} for class {Class}.");
-                }
-
-                // Hand the same model root to the animator helper, and tell it whether the
-                // skeletal path came up. Without the model root it has nothing to offset;
-                // without the skeletal flag it cannot know which of its two paths to run.
-                var animator = GetComponent<ChickenAnimator>();
-                if (animator != null)
-                {
-                    animator.SetModelRoot(modelRoot);
-                    animator.SetSkeletalActive(_skeletalAnimationActive);
-                }
+                ApplyClassLook(modelRoot, entry.TintColor, entry.TintStrength);
             }
             else
             {
@@ -557,6 +665,41 @@ namespace CluckWars.Gameplay
                                     "model and no class tint — populate ChickenClassRegistry.asset.");
             }
             PresentationReady = true;
+        }
+
+        /// <summary>
+        /// Caches this chicken's presentation siblings through the presenter (see <see cref="Presentation"/>). With no
+        /// presenter bound the chicken still plays: it has no tint, no animation model root, no head-overlay lift, and
+        /// presentation readers get null. That is a wiring fault (<c>ProjectInstaller</c> binds the presenter), so it
+        /// is an Error, once for all chickens rather than once per spawn.
+        /// </summary>
+        private void BindPresentation()
+        {
+            if (_presenter != null)
+            {
+                Presentation = _presenter.Bind(this);
+                return;
+            }
+
+            Presentation = null;
+            if (s_presenterMissingReported || _log == null) return;
+            s_presenterMissingReported = true;
+            _log.Error(Source, $"{name}: no {nameof(IChickenModelPresenter)} is bound (ProjectInstaller binds ChickenModelPresenter). " +
+                               "Chickens spawn with no class tint, no animated model root, no head-overlay lift and unfitted ground rings, " +
+                               "and their nameplate / rival indicator / badge stack are not cached (markers and pops fall back). " +
+                               "Gameplay carries on. Reported once.");
+        }
+
+        /// <summary>
+        /// Hands the freshly attached model to presentation: the tint target then the tint, then the animation
+        /// helper's model root and whether the skeletal path came up (the order is the presenter's contract). The body
+        /// colour is recorded only when the chicken really has a tint component, as before.
+        /// </summary>
+        private void ApplyClassLook(Transform modelRoot, Color tint, float strength)
+        {
+            if (_presenter == null || !_presenter.ApplyClassLook(this, modelRoot, tint, strength, _skeletalAnimationActive)) return;
+            ClassBodyTint = Color.Lerp(Color.white, tint, strength);   // presentation only: the colour the body wears (death feathers read it)
+            _log?.Debug(Source, $"Applied tint {tint} at strength {strength:0.##} for class {Class}.");
         }
 
         /// <summary>
@@ -593,21 +736,23 @@ namespace CluckWars.Gameplay
             // to the bottom of the capsule puts the feet on the ground. The pivot sits at the
             // capsule's mid-height (center is zero), i.e. half the height above ground contact —
             // parenting at localPosition zero would leave every chicken hovering by that much.
-            float groundLocalY = ChickenGround.LocalFeetY(_characterController);
+            float groundLocalY = ChickenCapsule.LocalFeetY(_characterController);
             model.transform.localPosition = new Vector3(0f, groundLocalY, 0f);
             model.transform.localRotation = Quaternion.identity;
 
             // Visual-only class scale (Phase 8 D6). The model origin is at the feet, so scaling the model root
-            // keeps the feet planted; the root, CharacterController and stats are not touched. ChickenAnimator
+            // keeps the feet planted; the root, CharacterController and stats are not touched. The animation helper
             // captures _restScale from this transform in SetModelRoot (called after we return), so it keeps it.
             var modelScale = entry.ResolvedModelScale;
             model.transform.localScale = modelScale;
-            ApplyOverlayHeadLift(_characterController.height * (modelScale.y - 1f));
-            ChickenFootprint.Apply(this, model.transform);   // foot rings clear the body (Phase 8 chunk C R3)
+            ApplyOverlayHeadLift(_characterController.height * (modelScale.y - 1f), modelScale.y);
+            _presenter?.FitFootprint(this, model.transform);   // foot rings clear the body (Phase 8 chunk C R3)
 
-            // Caches its renderer set in Spawned, which may already have run — and could not have
-            // included the model in any case, since the model only exists now.
-            GetComponent<HitFeedback>()?.RefreshBodyRenderers();
+            // Presentation that cached a renderer set (HitFeedback) refreshes it now: its Spawned may already
+            // have run, and could not have included the model in any case, since the model only exists now.
+            if (!LocalEvents.RaiseClassModelAttached())
+                LocalRaise.WarnNobodyListens(_log, nameof(ChickenLocalEvents.ClassModelAttached), this, IsDecoy,
+                    "the hit flash and the fades do not reach the class model's renderers");
 
             _skeletalAnimationActive = BindSkeletalAnimation(entry);
 
@@ -621,13 +766,10 @@ namespace CluckWars.Gameplay
         /// stun stars) by <paramref name="lift"/> root-local metres, so a class model drawn taller than the
         /// collider does not swallow them. Ground overlays are untouched: they describe the hitbox.
         /// </summary>
-        private void ApplyOverlayHeadLift(float lift)
+        private void ApplyOverlayHeadLift(float lift, float classScale)
         {
             if (Mathf.Approximately(lift, 0f)) return;
-            GetComponent<ChickenNameplate>()?.SetHeadLift(lift);
-            GetComponent<ChickenWorldBars>()?.SetHeadLift(lift);
-            GetComponent<ChickenStatusBadges>()?.SetHeadLift(lift);
-            GetComponent<ChickenStateOverlays>()?.SetHeadLift(lift);
+            _presenter?.ApplyHeadLift(this, lift, classScale);
         }
 
         /// <summary>
@@ -696,6 +838,9 @@ namespace CluckWars.Gameplay
         private const string ClipKeyHit     = "Hit";
         private const string ClipKeyStunned = "Stunned";
 
+        /// <summary>The Peck state's placeholder clip name. Public: <c>ChickenAnimator</c> reads the bound clip's length by it (BL-206).</summary>
+        public const string ClipKeyPeck     = "Peck";
+
         private static AnimatorOverrideController GetOrBuildOverride(
             ChickenClass cls,
             RuntimeAnimatorController baseController,
@@ -715,6 +860,7 @@ namespace CluckWars.Gameplay
                 [ClipKeyCast]    = entry.Clips.Cast,
                 [ClipKeyHit]     = entry.Clips.Hit,
                 [ClipKeyStunned] = entry.Clips.Stunned,
+                [ClipKeyPeck]    = entry.Clips.Peck,
             };
 
             // The eight cast archetypes. Keyed by the placeholder clip name sitting in each
@@ -777,8 +923,14 @@ namespace CluckWars.Gameplay
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             _traversal?.Abort();
-            ActiveControllers.Remove(this);
+            Unregister(this);
+            if (s_local == this) s_local = null;
+            s_localDirty = true;
+            _localEvents?.Reset();
         }
+
+        /// <summary>Every peer, once a frame: turns this chicken's replicated one-shot counters into local events.</summary>
+        public override void Render() => LocalEvents.Observe();
 
         public override void FixedUpdateNetwork()
         {
@@ -855,7 +1007,7 @@ namespace CluckWars.Gameplay
             // Timed ability slow (RPC_ApplyAbilitySlow; Dust Kick is its only sender - zones and auras slow in
             // CheckAbilityZoneSlow below, without an RPC).
             if (Runner.SimulationTime < _abilitySlowUntil)
-                ApplySlow(SlowSource.Ability, _abilitySlowFactor);
+                ApplyAbilitySlow(_abilitySlowFactor);
 
             // Zone slow, the WhileInside channel: placed zones (Feather Trap, Smoke Roost) and auras (Feather Aura).
             CheckAbilityZoneSlow();
@@ -899,15 +1051,66 @@ namespace CluckWars.Gameplay
 
             if (GetInput<PlayerNetworkInput>(out var input))
             {
-                // Aiming a directional move with the mouse / right stick turns the bird toward the aim; otherwise the
-                // movement stick steers the facing, exactly as before (Aim 0).
-                var steer = input.Movement;
-                var aiming = AimRotatingAbility();
-                if (aiming != null && aiming.RotatesToAim && input.Aim != 0) steer = CluckWars.Input.AimQuantizer.Decode(input.Aim);
-
-                _movement.Tick(steer, Runner.DeltaTime, aiming != null, lockFacing: _facingLockTick == Runner.Tick.Raw);
+                // A held ability previews, it never stops the bird: the stick always walks and steers the facing.
+                _movement.Tick(input.Movement, Runner.DeltaTime, lockFacing: _facingLockTick == Runner.Tick.Raw);
             }
         }
+
+        // ---- The base wall ------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Fusion's after-tick hook: runs after every FixedUpdateNetwork of this tick (ours with all its early returns, the
+        /// bot's BotTick, abilities' blinks and jumps, knockback) and before NetworkTransform copies the transform into state
+        /// (it does that in BeforeCopyPreviousState / AfterAllTicks), so a position inside a rival base is never replicated.
+        /// </summary>
+        void IAfterTick.AfterTick()
+        {
+            if (HasStateAuthority) KeepOutOfRivalBases();
+        }
+
+        private static readonly KeepOutCircle[] _keepOutScratch = new KeepOutCircle[8];
+        // A correction that lands short is logged once per incident: pinned against geometry this should never be.
+        private const int KeepOutBlockedWarnTicks = 60;
+        private int _keepOutBlockedTicks;
+
+        /// <summary>
+        /// Each chicken's own authority clamps itself, so the rule costs no RPC. Jumps are teleports (GDD 3.5): the arc is drawn
+        /// by the animator and the transform is already at the landing, so "airborne" needs no case and a landing inside a
+        /// base resolves on the landing tick. Skipped while unsticking: that is the traversal pushing a bird out of geometry,
+        /// and two pushes could pin it; the wall resolves on the first tick after. Decoys never move (FixedUpdateNetwork
+        /// returns before any movement) and stand where their caster stood, so they need no clamp. HomeCornerIndex -1 has no
+        /// exemption, but before the round runs nothing clamps at all.
+        /// </summary>
+        private void KeepOutOfRivalBases()
+        {
+            if (IsDecoy || _characterController == null || !_characterController.enabled) return;
+            if (_traversal != null && _traversal.IsUnsticking) return;
+            if (_combat != null && _combat.IsRemoved) return;
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.IsMatchRunning || gm.Config == null) return;
+
+            int count = PlayerBase.GatherKeepOut(_keepOutScratch, gm.Config.BaseKeepOutRadius);
+            var at = transform.position;
+            if (!BaseKeepOutRules.TryCorrect(at, _keepOutScratch, count, HomeCornerIndex, out var corrected))
+            {
+                _keepOutBlockedTicks = 0;
+                return;
+            }
+
+            // Move, never a transform write: the sweep cannot shove the bird through a fence or wall, however large the step.
+            // The small drop keeps the controller's ground contact, which gravity's isGrounded gate reads next tick.
+            _characterController.Move(new Vector3(corrected.x - at.x, -KeepOutGroundProbe, corrected.z - at.z));
+
+            if (BaseKeepOutRules.TryCorrect(transform.position, _keepOutScratch, count, HomeCornerIndex, out _))
+            {
+                if (++_keepOutBlockedTicks == KeepOutBlockedWarnTicks)
+                    _log?.Warn(Source, $"{name}: the base wall could not move this chicken out of a rival base for " +
+                        $"{KeepOutBlockedWarnTicks} ticks (at {transform.position}); something solid is inside the keep-out ring.");
+            }
+            else _keepOutBlockedTicks = 0;
+        }
+
+        private const float KeepOutGroundProbe = 0.01f;
 
         // Phase 6 chunk 5 (A7), state-authority local: the tick an ability last turned the bird to its aim, and the
         // aim a single-target pick should use while that cast resolves.
@@ -928,7 +1131,7 @@ namespace CluckWars.Gameplay
         public void FaceNow(Vector3 worldDirection)
         {
             if (!HasStateAuthority) return;
-            worldDirection.y = 0f;
+            worldDirection = Planar.Flat(worldDirection);
             if (worldDirection.sqrMagnitude < 1e-6f) return;
             transform.rotation = Quaternion.LookRotation(worldDirection.normalized, Vector3.up);
             _facingLockTick = Runner.Tick.Raw;
@@ -941,25 +1144,6 @@ namespace CluckWars.Gameplay
             if (!HasStateAuthority) return;
             transform.rotation = rotation;
             _facingLockTick = -1;
-        }
-
-        /// <summary>
-        /// v0.6 hold-to-aim (FEEDBACK.md §2.3): true while this chicken is charging an
-        /// ability whose footprint moves when they turn — the movement stick should rotate
-        /// the caster's facing instead of translating them. Reads
-        /// <see cref="AbilityController.ChargingAbility"/>, so it only ever fires here on
-        /// the StateAuthority path above (bots never reach this — <c>IsBot</c> already
-        /// returned earlier — and non-directional shapes fall through to normal movement).
-        ///
-        /// The shape membership itself lives on <see cref="AbilityBaseSO.IsDirectionalAim"/>
-        /// rather than being restated here: it used to be a hard-coded list of three shapes,
-        /// which a fourth (Capsule) would have quietly failed to join.
-        /// </summary>
-        private Abilities.AbilityBaseSO AimRotatingAbility()
-        {
-            if (_abilities == null || _abilities.ChargingSlot == 0) return null;
-            var ability = _abilities.ChargingAbility;
-            return ability != null && ability.IsDirectionalAim ? ability : null;
         }
 
         // ---- Passive hooks ---------------------------------------------------
@@ -978,10 +1162,101 @@ namespace CluckWars.Gameplay
         public Abilities.PassiveAbilitySO Passive =>
             _abilities != null ? _abilities.Passive : null;
 
+        // Sneaky Steal's per-victim cooldown. Authority-local, like the press it gates; a proxy preview fails open.
+        private readonly TargetCooldowns<NetworkBehaviourId> _stealLocks = new TargetCooldowns<NetworkBehaviourId>();
+
+        /// <summary>Longer than the render gap to the cast's hit confirmation, well under any steal cooldown, so no cast can miss the lock.</summary>
+        public const float StealLockFeedbackGrace = 0.5f;
+
+        /// <summary>Has this chicken's Sneaky Steal hit <paramref name="victim"/> too recently? False on a proxy.</summary>
+        public bool IsStealLockedOn(ChickenController victim)
+        {
+            if (victim == null || Object == null || !Object.IsValid || !HasStateAuthority) return false;
+            return _stealLocks.Blocks(victim.Id, Runner.SimulationTime);
+        }
+
+        /// <summary>A Sneaky Steal just landed on <paramref name="victim"/>. State authority only (it runs inside the cast).</summary>
+        public void LockStealOn(ChickenController victim, float seconds)
+        {
+            if (victim == null || !HasStateAuthority) return;
+            double now = Runner.SimulationTime;
+            _stealLocks.Lock(victim.Id, now + StealLockFeedbackGrace, now + seconds);
+        }
+
+        /// <summary>This chicken's execute state machine (cached), or null before <c>Spawned</c>.</summary>
+        public AssassinExecute Execute => _assassin;
+
+        /// <summary>This chicken's loot-mark state machine (cached; the component is on every chicken but only a Thief's runs it, the others stay <c>Off</c>), or null before <c>Spawned</c>.</summary>
+        public ThiefLoot Loot => _thiefLoot;
+
+        /// <summary>This chicken's hit-steal (the Bully's take per Stun or Shove; the component is on every chicken, only a passive with hit-steal facts uses it), or null before <c>Spawned</c>.</summary>
+        public ChickenHitSteal Hits => _hitSteal;
+
+        /// <summary>This chicken's per-rival debts (the Enforcer's; the component is on every chicken, only a passive with debt facts uses it), or null before <c>Spawned</c>.</summary>
+        public EnforcerDebts Debts => _debts;
+
         /// <summary>
-        /// Applies a speed penalty from a tagged source. Slippery does NOT reduce slow
-        /// magnitude — per GDD §5.2 the passive is duration-only (handled in
-        /// <see cref="RPC_ApplyAbilitySlow"/> / <see cref="RPC_ApplyRoot"/>).
+        /// One of this chicken's hitters (Stun, Shove, an instant Slow, a Steal) just went at <paramref name="victim"/>, with the caster's prediction
+        /// <paramref name="affected"/> that it affected him (<see cref="PredictStunLands"/>, <see cref="PredictShoveMoves"/>, <see cref="PredictSlowLands"/>).
+        /// Tells the sibling behaviours that price a hit; each is a no-op unless this chicken's passive carries its facts. Nothing is told for a decoy
+        /// victim (a Doppelganger decoy is no take and no debt) or from a proxy.
+        /// </summary>
+        public void ReportHit(ChickenController victim, AbilityJob job, bool affected)
+        {
+            if (victim == null || victim.IsDecoy || !HasStateAuthority) return;
+            _hitSteal?.OnHit(victim, job, affected);
+            _debts?.OnHit(victim, job, affected);
+        }
+
+        /// <summary>
+        /// Will a Stun <paramref name="emission"/> sent now affect <paramref name="victim"/>? <see cref="HitAffectRules.StunAffects"/> over what this peer
+        /// sees of him (his stun left, his control immunity, his passive's shortening of the incoming seconds, a base wall between), the same primitives
+        /// his own <see cref="RPC_ApplyStun"/> runs. A prediction over replicated state: a wrong one can still let a priced hit ask for food (the victim's drain does not check that the stun landed), at most one hit amount per lock, inside the ARCH-NET-05 bound; accepted as a sub-round-trip race.
+        /// </summary>
+        public bool PredictStunLands(ChickenController victim, in ControlEmission emission)
+        {
+            if (victim == null || emission.Kind != ControlKind.Stun || PlayerBase.WallBetween(transform.position, victim.transform.position)) return false;
+            float seconds = ControlClaimRules.OutgoingSeconds(emission, Passive);
+            var victimPassive = victim.Passive;
+            bool immune = victim.IsControlImmune;
+            float incoming = immune || victimPassive == null ? seconds : victimPassive.ModifyControlDuration(seconds, ControlKind.Stun, victim);
+            return HitAffectRules.StunAffects(immune, victim.StunRemaining, incoming);
+        }
+
+        /// <summary>Will a shove of <paramref name="strength"/> move <paramref name="victim"/>? <see cref="HitAffectRules.ShoveMoves"/> over his control immunity and his passive's knockback factor, as <see cref="ApplyKnockback"/> reads them.</summary>
+        public bool PredictShoveMoves(ChickenController victim, float strength)
+        {
+            if (victim == null || PlayerBase.WallBetween(transform.position, victim.transform.position)) return false;
+            var victimPassive = victim.Passive;
+            float factor = victimPassive != null ? victimPassive.ModifyKnockback(1f, victim) : 1f;
+            return HitAffectRules.ShoveMoves(victim.IsControlImmune, strength, factor);
+        }
+
+        /// <summary>Will a Slow <paramref name="emission"/> sent now land on <paramref name="victim"/>: not slow-immune, no base wall, and some seconds left after his passive's say (as <see cref="RPC_ApplyAbilitySlow"/>).</summary>
+        public bool PredictSlowLands(ChickenController victim, in ControlEmission emission)
+        {
+            if (victim == null || emission.Kind != ControlKind.Slow || victim.IsSlowImmune || PlayerBase.WallBetween(transform.position, victim.transform.position)) return false;
+            float seconds = ControlClaimRules.OutgoingSeconds(emission, Passive);
+            var victimPassive = victim.Passive;
+            return (victimPassive != null ? victimPassive.ModifyControlDuration(seconds, ControlKind.Slow, victim) : seconds) > 0f;
+        }
+
+        private IChickenModelPresenter _presenter;
+        private static bool s_presenterMissingReported;
+
+        /// <summary>
+        /// What presentation cached for this chicken at spawn (its rival indicator, nameplate and badge stack), or null
+        /// before <c>Spawned</c> / with no presenter bound. Opaque to gameplay: presentation reads it through the
+        /// extension methods in <c>ChickenPresentationAccess</c> (<c>chicken.Nameplate()</c>, <c>chicken.Indicator()</c>,
+        /// <c>chicken.StatusBadges()</c>, <c>chicken.PopAnchor()</c>, <c>chicken.PopAnchorEntering(badge)</c>).
+        /// </summary>
+        public IChickenPresentation Presentation { get; private set; }
+        /// <summary>The CharacterController (the body's footprint, for presentation placement; may be null).</summary>
+        public CharacterController Body => _characterController;
+
+        /// <summary>
+        /// Applies a speed penalty from a tagged source, as authored: a passive's resistance to ABILITY slows is applied
+        /// one step earlier, in <see cref="ApplyAbilitySlow"/> (the only caller passing <see cref="SlowSource.Ability"/>).
         /// Call <em>after</em> resetting <c>SlowMultiplier = 1f</c> at the top of
         /// each tick.
         /// </summary>
@@ -1011,6 +1286,22 @@ namespace CluckWars.Gameplay
         }
 
         /// <summary>
+        /// The one place an ABILITY slow touches this chicken's speed, every tick it holds: the timed ability slow
+        /// (<see cref="RPC_ApplyAbilitySlow"/>'s merged factor) and each zone / aura slow (<see cref="CheckAbilityZoneSlow"/>).
+        /// The specialization's <c>ModifyIncomingSlowFactor</c> (Slippery) is applied here and nowhere else; pile and bump
+        /// slows call <see cref="ApplySlow"/> directly and are never resisted.
+        /// </summary>
+        /// <remarks>
+        /// Scaling the stored factor at application rather than on the RPC's arrival keeps <c>ControlReapplyRules.MergeSlow</c>
+        /// comparing authored factors, and the scaling is monotonic, so "the strongest slow wins" is the same either way.
+        /// </remarks>
+        private void ApplyAbilitySlow(float factor)
+        {
+            var p = Passive;
+            ApplySlow(SlowSource.Ability, p != null ? p.ModifyIncomingSlowFactor(factor, this) : factor);
+        }
+
+        /// <summary>
         /// Sets an external displacement impulse on this chicken (integrated and
         /// decayed by <see cref="ChickenMovement"/>).
         /// Scaled by the equipped specialization's <c>ModifyKnockback</c> (Bulwark
@@ -1030,7 +1321,7 @@ namespace CluckWars.Gameplay
         /// <c>FeedbackTuning.HitAttributionWindowSeconds</c> — the knockback edge that
         /// <c>HitFeedback.ObserveKnockback</c> sees a frame or two later then claims it. That
         /// jitter between the two halves of one hit is precisely what the window exists for;
-        /// see <see cref="Visuals.HitAttribution"/>. Do not add a push here.
+        /// see <c>HitAttribution</c> (Visuals). Do not add a push here.
         /// </remarks>
         public void ApplyKnockback(Vector3 impulse, ImpulseOrigin origin = ImpulseOrigin.Hit)
         {
@@ -1065,12 +1356,12 @@ namespace CluckWars.Gameplay
         /// the chokepoint rather than in each RPC means a control effect added later is immune
         /// by default instead of silently bypassing Immovable.
         /// </remarks>
-        private float ApplyPassiveControlDuration(float seconds)
+        private float ApplyPassiveControlDuration(float seconds, ControlKind kind)
         {
             if (IsControlImmune) return 0f;
 
             var p = _abilities != null ? _abilities.Passive : null;
-            return p != null ? p.ModifyControlDuration(seconds, this) : seconds;
+            return p != null ? p.ModifyControlDuration(seconds, kind, this) : seconds;
         }
 
         // ---- Networking helpers ----------------------------------------------
@@ -1104,6 +1395,64 @@ namespace CluckWars.Gameplay
             _log?.Debug(Source, $"Teleport queued to {position}.");
         }
 
+        /// <summary>
+        /// Switches on the comeback effect(s) in <paramref name="grant"/> for this chicken. The only caller is
+        /// <c>GameManager</c>'s comeback event; sender-restricted exactly like <see cref="RPC_TeleportTo"/>, and for
+        /// the same reason: the match authority has to reach a chicken it does not own by RPC.
+        /// </summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        public void RPC_GrantComeback(ComebackGrant grant, RpcInfo info = default)
+        {
+            if (!IsFromMatchAuthority(info, out string rejection))
+            {
+                _log?.Warn(Source, $"{name}: rejected RPC_GrantComeback({grant}) from {info.Source} — {rejection}");
+                return;
+            }
+            if (!ComebackRules.IsValid(grant))
+            {
+                _log?.Warn(Source, $"{name}: rejected RPC_GrantComeback({(byte)grant}) from {info.Source} — it names no known comeback effect.");
+                return;
+            }
+
+            bool surge = UnderdogSurgeActive;
+            ComebackRules.Apply(grant, ref surge);
+            UnderdogSurgeActive = surge;
+            _log?.Info(Source, $"{name}: comeback granted ({grant}) -> surge={surge}.");
+        }
+
+        /// <summary>State authority only: the same queued teleport the round reset uses (an executed chicken's respawn).</summary>
+        internal void QueueTeleport(Vector3 position)
+        {
+            if (!HasStateAuthority) return;
+            _traversal?.Abort();
+            _pendingTeleport.Request(position);
+        }
+
+        /// <summary>
+        /// This chicken was executed (state authority, at the removal): every running ability ends through its own
+        /// OnDeactivate (cooldowns untouched), then every control state and effect window clears, steal-proof and control
+        /// immunity included, as the round reset does. Nothing of the old life carries into the respawn.
+        /// </summary>
+        public void EndEverythingForRemoval()
+        {
+            if (!HasStateAuthority) return;
+            _abilities?.EndAllForRemoval();
+            _traversal?.Abort();
+            _abilitySlowUntil    = double.MinValue;
+            _abilitySlowFactor   = 1f;
+            _inContact           = false;
+            RootTimer            = TickTimer.None;
+            Rooted               = false;
+            IsStunned            = false;
+            StunTimer            = TickTimer.None;
+            StealProofTimer      = TickTimer.None;
+            ControlImmuneTimer   = TickTimer.None;
+            SlowImmuneTimer      = TickTimer.None;
+            Effects.Clear();
+            SyncAbilityEffects();
+            ExternalDisplacement = Vector3.zero;
+        }
+
         private PendingTeleport _pendingTeleport;
         private NetworkTransform _networkTransform;
         private bool _networkTransformLooked;
@@ -1133,12 +1482,12 @@ namespace CluckWars.Gameplay
         }
 
         /// <summary>Root-pivot world Y at which this chicken (its CharacterController and current root scale) stands on the
-        /// ground at Y 0. See <see cref="ChickenGround.StandingPivotY"/>.</summary>
+        /// ground at Y 0. See <see cref="ChickenCapsule.StandingPivotY"/>.</summary>
         private float StandingPivotY()
         {
             var cc = _characterController != null ? _characterController : GetComponent<CharacterController>();
             if (cc == null) return transform.position.y;
-            return ChickenGround.StandingPivotY(cc.center.y, cc.height, cc.skinWidth, transform.lossyScale.y);
+            return ChickenCapsule.StandingPivotY(cc.center.y, cc.height, cc.skinWidth, transform.lossyScale.y);
         }
 
         /// <summary>State authority, once in <see cref="Spawned"/>: seats the freshly spawned chicken on the ground. A plain
@@ -1167,7 +1516,7 @@ namespace CluckWars.Gameplay
         /// for it to escalate to. What the check stops is a <em>remote</em> peer reaching into a
         /// chicken it does not own, and <c>IsInvokeLocal</c> is false for everything off the wire.
         /// </remarks>
-        private bool IsFromMatchAuthority(in RpcInfo info, out string rejection)
+        internal static bool IsFromMatchAuthority(in RpcInfo info, out string rejection)
         {
             rejection = null;
             if (info.IsInvokeLocal) return true;
@@ -1181,7 +1530,7 @@ namespace CluckWars.Gameplay
 
             if (info.Source != gm.Object.StateAuthority)
             {
-                rejection = $"only the match authority ({gm.Object.StateAuthority}) may place chickens.";
+                rejection = $"only the match authority ({gm.Object.StateAuthority}) may send this.";
                 return false;
             }
 
@@ -1191,20 +1540,31 @@ namespace CluckWars.Gameplay
         // ---- v0.3 Interaction primitive RPCs (B1) — all route to StateAuthority ----
 
         /// <summary>
-        /// Applies an external displacement (knockback) impulse. Routes to the
-        /// chicken's StateAuthority; integrated + decayed by <see cref="ChickenMovement"/>.
-        /// Knockback is scaled by the specialization (Bulwark).
+        /// Applies an external displacement (knockback) impulse from <paramref name="caster"/>: the Shove, Roll &amp;
+        /// Push, or the shove that rides a stun (Headbutt, Belly Flop) or a steal (Snatch, the Spine Coat contact).
+        /// Routes to the chicken's StateAuthority; integrated + decayed by <see cref="ChickenMovement"/> and scaled
+        /// by the specialization (Bulwark).
         /// </summary>
+        /// <remarks>
+        /// The only knockback RPC (A19). It names the casting chicken and is judged like a stun: the sender owns the
+        /// caster, the caster is within the longest reach in the pool, no base wall stands in between, and the impulse
+        /// is no stronger than the strongest shove any registered ability declares
+        /// (<c>ControlClaimRules.EvaluateKnockback</c>). A knockback that rides another effect is therefore accepted
+        /// or refused together with it. The old <c>RPC_ApplyKnockback(impulse)</c> took neither a caster nor a
+        /// sender, so any peer could send any chicken any impulse.
+        /// </remarks>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_ApplyKnockback(Vector3 impulse)
+        public void RPC_ApplyKnockbackFrom(Vector3 impulse, NetworkBehaviourId caster, RpcInfo info = default)
         {
+            if (!AcceptControlClaim(nameof(RPC_ApplyKnockbackFrom), ControlKind.None, 0f, 1f, caster, info, knockback: true, impulse: impulse)) return;
+
             ApplyKnockback(impulse); // already scales by Immovable passive
-            _log?.Debug(Source, $"RPC_ApplyKnockback: impulse={impulse:F2}.");
+            _log?.Debug(Source, $"RPC_ApplyKnockbackFrom: impulse={impulse:F2}.");
         }
 
         /// <summary>
         /// Applies a displacement impulse this chicken is inflicting on <b>itself</b> — a
-        /// dodge, not a shove. Physically identical to <see cref="RPC_ApplyKnockback"/> in
+        /// dodge, not a shove. Physically identical to <see cref="RPC_ApplyKnockbackFrom"/> in
         /// every respect; the difference is that peers observe it on
         /// <see cref="SelfImpulseEventId"/>, which the victim-impact systems do not read.
         /// </summary>
@@ -1221,10 +1581,66 @@ namespace CluckWars.Gameplay
         /// their victim it was self-inflicted.
         /// </remarks>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_ApplySelfImpulse(Vector3 impulse)
+        public void RPC_ApplySelfImpulse(Vector3 impulse, RpcInfo info = default)
         {
+            if (!AcceptOwnAuthority(nameof(RPC_ApplySelfImpulse), info)) return;
             ApplyKnockback(impulse, ImpulseOrigin.SelfApplied);
             _log?.Debug(Source, $"RPC_ApplySelfImpulse: impulse={impulse:F2}.");
+        }
+
+        /// <summary>
+        /// The gate of an RPC a chicken only ever sends to itself (A19): honoured from this chicken's own state
+        /// authority, which is where its abilities run, and from nobody else. A refusal is a rate-limited Warn.
+        /// </summary>
+        private bool AcceptOwnAuthority(string rpc, in RpcInfo info)
+        {
+            if (RpcClaim.SenderSpeaksFor(Object, info)) return true;
+            if (ControlRejectionLimiter.Allow(info.Source, out string held))
+                _log?.Warn(Source, $"{name}: rejected {rpc} from {info.Source} - only this chicken's own state authority may send it." + held);
+            return false;
+        }
+
+        // ---- The one sender of each effect (A20) --------------------------------
+        //
+        // An ability never calls RPC_ApplyKnockbackFrom / RPC_ApplyStun / RPC_ApplyRoot / RPC_ApplyAbilitySlow itself:
+        // it calls KnockAway or SendControl on the CASTER, on the caster's state authority. That is what names the
+        // caster in every claim, pushes away from the caster and applies the caster's passive to the duration.
+
+        /// <summary>
+        /// Shoves <paramref name="victim"/> directly away from this chicken with <paramref name="strength"/>
+        /// (world-units/sec). Nothing is sent for a strength of 0 or less (Snatch ships 0). When the two stand on the
+        /// same spot the push goes along this chicken's forward.
+        /// </summary>
+        public void KnockAway(ChickenController victim, float strength)
+        {
+            if (victim == null || !(strength > 0f)) return;
+            Vector3 away = Planar.DirectionOr(transform.position, victim.transform.position, transform.forward);
+            victim.RPC_ApplyKnockbackFrom(away * strength, Id);
+        }
+
+        /// <summary>
+        /// Sends <paramref name="emission"/> (a stun, a root or a timed slow) from this chicken to
+        /// <paramref name="victim"/>, lengthened by this chicken's passive where the rules say so
+        /// (<see cref="ControlClaimRules.OutgoingSeconds"/>: stuns and slows, not roots).
+        /// </summary>
+        public void SendControl(ChickenController victim, in ControlEmission emission) =>
+            SendControlFrom(Id, Passive, victim, emission);
+
+        /// <summary>
+        /// <see cref="SendControl"/> for a sender that is not the chicken itself: a zone acting for its owner
+        /// (<c>AbilityZone</c>'s Root Egg), which names the owner as the caster.
+        /// </summary>
+        public static void SendControlFrom(NetworkBehaviourId caster, PassiveAbilitySO casterPassive,
+            ChickenController victim, in ControlEmission emission)
+        {
+            if (victim == null) return;
+            float seconds = ControlClaimRules.OutgoingSeconds(emission, casterPassive);
+            switch (emission.Kind)
+            {
+                case ControlKind.Stun: victim.RPC_ApplyStun(seconds, caster); break;
+                case ControlKind.Root: victim.RPC_ApplyRoot(seconds, caster); break;
+                case ControlKind.Slow: victim.RPC_ApplyAbilitySlow(seconds, emission.SlowFactor, caster); break;
+            }
         }
 
         // ---- Control RPCs (F4 sender validation + A1 re-application) -----------
@@ -1238,7 +1654,8 @@ namespace CluckWars.Gameplay
 
         /// <summary>
         /// Applies a timed ability slow from <paramref name="caster"/>, shortened by the equipped
-        /// specialization's <c>ModifyControlDuration</c> (Slippery, Bulwark). Keeps the strongest
+        /// specialization's <c>ModifyControlDuration</c> (Slippery, Bulwark, Relentless); Slippery also weakens it, per tick, in
+        /// <see cref="ApplyAbilitySlow"/>. Keeps the strongest
         /// factor and the later expiry of this and any slow already running (A1).
         /// </summary>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
@@ -1246,7 +1663,8 @@ namespace CluckWars.Gameplay
         {
             if (!AcceptControlClaim(nameof(RPC_ApplyAbilitySlow), ControlKind.Slow, duration, factor, caster, info)) return;
 
-            duration = ApplyPassiveControlDuration(duration);
+            // The Shield's walk refuses slows only; stun and root still land through ApplyPassiveControlDuration.
+            duration = IsSlowImmune ? 0f : ApplyPassiveControlDuration(duration, ControlKind.Slow);
             double now = Runner.SimulationTime;
             var merged = ControlReapplyRules.MergeSlow(
                 new ControlReapplyRules.TimedSlow(_abilitySlowFactor, _abilitySlowUntil),
@@ -1259,7 +1677,7 @@ namespace CluckWars.Gameplay
 
         /// <summary>
         /// Stuns this chicken for <paramref name="seconds"/> seconds (from <paramref name="caster"/>)
-        /// — blocks movement, casting, and collecting. Shortened by <c>ModifyControlDuration</c>.
+        /// — blocks movement, casting, and collecting. Shortened by <c>ModifyControlDuration</c> (Bulwark, Relentless; not Slippery).
         /// A stun already running for longer is kept (A1).
         /// </summary>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
@@ -1267,7 +1685,7 @@ namespace CluckWars.Gameplay
         {
             if (!AcceptControlClaim(nameof(RPC_ApplyStun), ControlKind.Stun, seconds, 1f, caster, info)) return;
 
-            seconds = ApplyPassiveControlDuration(seconds);
+            seconds = ApplyPassiveControlDuration(seconds, ControlKind.Stun);
             float remaining = StunRemaining;
             if (!ControlReapplyRules.IncomingExtends(remaining, seconds))
             {
@@ -1290,7 +1708,7 @@ namespace CluckWars.Gameplay
         /// <summary>
         /// Roots this chicken for <paramref name="duration"/> seconds (from <paramref name="caster"/>,
         /// directly or through a Root Egg it owns) — movement blocked, abilities still castable
-        /// (GDD §6.4). Shortened by <c>ModifyControlDuration</c>. A root already running for longer
+        /// (GDD §6.4). Shortened by <c>ModifyControlDuration</c> (Bulwark, Relentless; not Slippery). A root already running for longer
         /// is kept (A1).
         /// </summary>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
@@ -1298,7 +1716,7 @@ namespace CluckWars.Gameplay
         {
             if (!AcceptControlClaim(nameof(RPC_ApplyRoot), ControlKind.Root, duration, 1f, caster, info)) return;
 
-            duration = ApplyPassiveControlDuration(duration);
+            duration = ApplyPassiveControlDuration(duration, ControlKind.Root);
             float remaining = RootRemaining;
             if (!ControlReapplyRules.IncomingExtends(remaining, duration))
             {
@@ -1310,25 +1728,35 @@ namespace CluckWars.Gameplay
         }
 
         // One rejection line per sender per 2 s, shared by every chicken (as ChickenCombat's execute rejections).
-        private static readonly CluckWars.Diagnostics.PerKeyRateLimiter ControlRejectionLimiter =
-            new CluckWars.Diagnostics.PerKeyRateLimiter(2f);
+        private static readonly RpcRejectionLimiter ControlRejectionLimiter = new RpcRejectionLimiter();
 
         /// <summary>
         /// Judges a control claim and logs a refusal. True only for an accepted claim.
         /// </summary>
+        /// <param name="knockback">A knockback (<see cref="RPC_ApplyKnockbackFrom"/>): no duration, judged on its
+        /// source and on <paramref name="impulse"/> against the knockback bound.</param>
         private bool AcceptControlClaim(string rpc, ControlKind kind, float seconds, float factor,
-            NetworkBehaviourId casterId, in RpcInfo info)
+            NetworkBehaviourId casterId, in RpcInfo info, bool knockback = false, Vector3 impulse = default)
         {
-            var ceiling = CeilingFor(kind);
-            var verdict = JudgeControl(kind, seconds, factor, casterId, info, ceiling, out var caster);
-            if (verdict == ControlClaimRules.Verdict.Accepted) return true;
+            var ceiling = knockback ? _knockbackCeiling : CeilingFor(kind);
+            var verdict = JudgeControl(kind, seconds, factor, casterId, info, ceiling, out var caster, knockback, impulse);
+            if (verdict == ControlClaimRules.Verdict.Accepted)
+            {
+                if (!CrossedBaseWall(kind, caster)) return true;
+                // The caster's scan refuses a walled target, so this is a race: the victim stepped through a wall while the
+                // RPC flew. A legal no-op, never a rejection (BaseWallRules).
+                _log?.Debug(Source, $"{name}: {rpc} from {caster.name} landed across a base wall; no effect.");
+                return false;
+            }
 
-            if (ControlRejectionLimiter.Allow(info.Source.RawEncoded, Time.realtimeSinceStartup, out int held))
-                _log?.Warn(Source, $"{name}: rejected {rpc}(seconds={seconds:0.00}" +
-                    (kind == ControlKind.Slow ? $", factor={factor:0.00}" : string.Empty) +
-                    $", caster={(caster != null ? caster.name : casterId.ToString())}) from {info.Source} ({verdict}) - " +
-                    ControlClaimRules.Describe(verdict, kind, ceiling) +
-                    (held > 0 ? $" (+{held} similar suppressed)" : string.Empty));
+            if (ControlRejectionLimiter.Allow(info.Source, out string held))
+                _log?.Warn(Source, $"{name}: rejected {rpc}(" + (knockback ? string.Empty : $"seconds={seconds:0.00}, ") +
+                    (kind == ControlKind.Slow ? $"factor={factor:0.00}, " : string.Empty) +
+                    $"caster={(caster != null ? caster.name : casterId.ToString())}) from {info.Source} ({verdict}) - " +
+                    (knockback && verdict == ControlClaimRules.Verdict.OutOfRange
+                        ? $"the caster is further than any ability in the pool reaches ({ceiling.MaxReach:0.00} m + slack)."
+                        : ControlClaimRules.Describe(verdict, kind, ceiling)) +
+                    held);
             return false;
         }
 
@@ -1340,12 +1768,26 @@ namespace CluckWars.Gameplay
             _                => ControlClaimRules.Ceiling.Unknown,
         };
 
+        /// <summary>A direct effect is judged against the caster; a root may come from a zone, so it is judged against the zone.</summary>
+        private bool CrossedBaseWall(ControlKind kind, ChickenController caster)
+        {
+            if (caster == null) return false;
+            return kind == ControlKind.Root && _lastRootScan.Vouched
+                ? _lastRootScan.Walled
+                : PlayerBase.WallBetween(caster.transform.position, transform.position);
+        }
+
+        // JudgeControl's scan of the caster's Root zones: read once, by CrossedBaseWall, same call.
+        private ControlClaimRules.RootZoneScan _lastRootScan;
+
         /// <summary>Gathers what this (the victim's) authority can see about a control claim and judges it.</summary>
         private ControlClaimRules.Verdict JudgeControl(ControlKind kind, float seconds, float factor,
-            NetworkBehaviourId casterId, in RpcInfo info, in ControlClaimRules.Ceiling ceiling, out ChickenController caster)
+            NetworkBehaviourId casterId, in RpcInfo info, in ControlClaimRules.Ceiling ceiling, out ChickenController caster,
+            bool knockback = false, Vector3 impulse = default)
         {
             caster = null;
             var claim = new ControlClaimRules.Claim { Kind = kind, Seconds = seconds, SlowFactor = factor };
+            _lastRootScan = default;
 
             if (Runner != null && Runner.TryFindBehaviour(casterId, out caster) &&
                 caster != null && caster.Object != null && caster.Object.IsValid)
@@ -1353,11 +1795,7 @@ namespace CluckWars.Gameplay
                 claim.CasterResolved = true;
                 claim.CasterIsVictim = caster == this;
                 claim.CasterIsDecoy = caster.IsDecoy;
-                // Local invoke: the caster is simulated here (solo, bots, the master's own chicken).
-                // Off the wire: the sender must be the caster's state authority (a bot's is the master).
-                claim.SenderSpeaksForCaster = info.IsInvokeLocal
-                    ? caster.Object.HasStateAuthority
-                    : caster.Object.StateAuthority == info.Source;
+                claim.SenderSpeaksForCaster = RpcClaim.SenderSpeaksFor(caster, info);
 
                 // A local invoke has no wire time; a remote one is floored and capped (ExecuteRules).
                 // Two ticks cover the cast resolving a tick before the RPC is applied.
@@ -1365,26 +1803,34 @@ namespace CluckWars.Gameplay
                 claim.RangeMargin = StealRules.RangeMargin(
                     ChickenCargo.DriftSpeed(caster) + ChickenCargo.DriftSpeed(this), latency + 2f * Runner.DeltaTime);
                 Vector3 c = caster.transform.position, v = transform.position;
-                claim.PlanarDistance = Mathf.Sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z));
+                claim.PlanarDistance = Planar.Distance(c, v);
                 // Now, or anywhere this chicken stood within the window the RPC could have been in flight: the zone's
                 // authority judged a lagged copy of us, and a jump right after stepping in (Doppelganger blink, session
                 // 20261023-173009) moved us out before its RPC landed. The zone itself must still vouch either way.
                 float zoneMargin = claim.RangeMargin + ControlClaimRules.RangeSlackMeters;
-                claim.InsideCastersRootZone = kind == ControlKind.Root &&
-                    (AbilityZone.ContainsRootOf(caster, v, Time.realtimeSinceStartup, zoneMargin, ceiling) || WasRecentlyInsideRootOf(caster, zoneMargin, ceiling));
+                if (kind == ControlKind.Root) _lastRootScan = ScanRootZones(caster, v, zoneMargin, ceiling);
+                claim.InsideCastersRootZone = _lastRootScan.Vouched;
             }
 
+            if (knockback) return ControlClaimRules.EvaluateKnockback(claim, impulse, ceiling);
             return ControlClaimRules.Evaluate(claim, ceiling);
         }
 
         /// <summary>This authority's own positions over the last <see cref="RecentPositions.WindowSeconds"/> (local; root claims only).</summary>
         private readonly RecentPositions _recentPositions = new RecentPositions();
 
-        /// <summary>Was this chicken inside a Root zone <paramref name="caster"/> owns at any recorded point of the last window?</summary>
-        private bool WasRecentlyInsideRootOf(ChickenController caster, float margin, in ControlClaimRules.Ceiling ceiling)
+        /// <summary>The caster's Root zones: vouched for by this chicken's position now or any recorded point of the last window, walled as of now.</summary>
+        private ControlClaimRules.RootZoneScan ScanRootZones(ChickenController caster, Vector3 current, float margin, in ControlClaimRules.Ceiling ceiling)
         {
             var c = ceiling;   // an 'in' parameter cannot be captured
-            return _recentPositions.AnyWithinWindow(Time.realtimeSinceStartup, (t, p) => AbilityZone.ContainsRootOf(caster, p, t, margin, c));
+            float time = Time.realtimeSinceStartup;
+            var scan = AbilityZone.ScanRootZonesOf(caster, current, current, time, margin, c);
+            _recentPositions.AnyWithinWindow(time, (t, p) =>
+            {
+                scan.Merge(AbilityZone.ScanRootZonesOf(caster, p, current, t, margin, c));
+                return false;   // every sample: each can vouch for another zone
+            });
+            return scan;
         }
 
         /// <summary>
@@ -1400,6 +1846,8 @@ namespace CluckWars.Gameplay
             _stunCeiling = ResolveCeiling(pool, ControlKind.Stun);
             _rootCeiling = ResolveCeiling(pool, ControlKind.Root);
             _slowCeiling = ResolveCeiling(pool, ControlKind.Slow);
+            // No Error of its own: an unbound registry was reported three times just above.
+            _knockbackCeiling = ControlClaimRules.KnockbackCeiling(pool);
         }
 
         private ControlClaimRules.Ceiling ResolveCeiling(AbilityBaseSO[] pool, ControlKind kind)
@@ -1407,11 +1855,26 @@ namespace CluckWars.Gameplay
             var ceiling = ControlClaimRules.CeilingFor(pool, kind);
             if (ceiling.Known && ceiling.MaxSeconds > 0f && ceiling.MaxReach > 0f) return ceiling;
 
+            // A populated registry with no ability that sends this kind (since 2026-11-05: no root, and the only slow is the
+            // Slow aura's zone, which sends no RPC) is a legal roster, not a wiring bug: the honest bound refuses every claim.
+            if (ceiling.Known && ceiling.MaxSeconds <= 0f && HasAnyAbility(pool))
+            {
+                _log?.Debug(Source, $"{name}: no shipped ability sends {kind}, so every incoming {kind} RPC is refused.");
+                return ceiling;
+            }
+
             _log?.Error(Source, $"{name}: no {kind} bound could be derived from the AbilityRegistry " +
                 $"(known={ceiling.Known}, maxSeconds={ceiling.MaxSeconds:0.00}, maxReach={ceiling.MaxReach:0.00}), so " +
                 $"incoming {kind} RPCs are checked for their sender only, not for duration or range. Check that " +
                 "ProjectInstaller._abilityRegistry is assigned and that every control ability is listed in its All array.");
             return ControlClaimRules.Ceiling.Unknown;
+        }
+
+        private static bool HasAnyAbility(AbilityBaseSO[] pool)
+        {
+            if (pool == null) return false;
+            foreach (var a in pool) if (a != null) return true;
+            return false;
         }
 
         /// <summary>
@@ -1435,12 +1898,27 @@ namespace CluckWars.Gameplay
         /// (<c>EndAllForReset</c> below) and on the round reset signal (B10).
         /// Called by <see cref="GameManager"/> on match restart.
         /// </summary>
+        /// <remarks>
+        /// Sender-restricted like <see cref="RPC_TeleportTo"/>: it ends every running ability and clears both comeback
+        /// flags, so any peer could otherwise strip a rival's surge or cancel its Shield. Its two callers are the
+        /// match authority's round reset and the Ability Lab's dummy reset, which is a local invoke (solo).
+        /// </remarks>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_ResetControlStates()
+        public void RPC_ResetControlStates(RpcInfo info = default)
         {
-            // Drop a live Death Mark first, without its fail cooldown: left in place, the reset teleport makes it
-            // fizzle on range next tick and re-arm a 5 s cooldown after the clear below (CW-231).
+            if (!IsFromMatchAuthority(info, out string rejection))
+            {
+                _log?.Warn(Source, $"{name}: rejected RPC_ResetControlStates from {info.Source} — {rejection}");
+                return;
+            }
+
+            // Drop a live Death Mark first, without its fail cooldown: left in place, it would expire into the new round
+            // and re-arm its cooldown after the clear below (CW-231).
             _assassin?.ResetForNewRound();
+            _thiefLoot?.ResetForNewRound();
+            _hitSteal?.ResetForNewRound();
+            _debts?.ResetForNewRound();
+            _stealLocks.Clear();
             // End running abilities through their own OnDeactivate first (modifiers, traversal holds, ability
             // state), THEN hard-release traversal and clear the stack as a backstop.
             _abilities?.EndAllForReset();
@@ -1456,7 +1934,6 @@ namespace CluckWars.Gameplay
             SyncAbilityEffects();
             ExternalDisplacement = Vector3.zero;
             UnderdogSurgeActive  = false;
-            LeaderBountyActive   = false;
             _log?.Debug(Source, "Control states reset for new match.");
         }
 
@@ -1488,7 +1965,7 @@ namespace CluckWars.Gameplay
         public void BotFace(Vector3 worldDir, float deltaTime)
         {
             if (!HasStateAuthority || _movement == null) return;
-            worldDir.y = 0f;
+            worldDir = Planar.Flat(worldDir);
             if (worldDir.sqrMagnitude < 0.0001f) { BotTick(Vector2.zero, deltaTime); return; }
             worldDir.Normalize();
             _movement.Tick(new Vector2(worldDir.x, worldDir.z), deltaTime, aimRotateOnly: true);
@@ -1551,32 +2028,21 @@ namespace CluckWars.Gameplay
                 if (touched || sqr > CollisionSlowRadius * CollisionSlowRadius) continue;
                 touched = true;
 
-                if (StealBackActive && other.Cargo != null && Cargo != null)
+                // The bodies can touch across a wall (an owner just inside, a rival clamped on it); the steal-back is an ability.
+                if (StealBackActive && other.Cargo != null && Cargo != null &&
+                    !PlayerBase.WallBetween(transform.position, other.transform.position))
                 {
                     if (!_stealBackCooldowns.TryGetValue(other.Id, out var cd) || cd.Expired(Runner))
                     {
                         _stealBackCooldowns[other.Id] = TickTimer.CreateFromSeconds(Runner, 1.0f);
 
-                        float attackerFreeSpace = Cargo.Capacity - Cargo.Cargo;
-                        float defenderCargo = other.Cargo.Cargo;
-                        // Steal-proof victim (Egg Shell / Turtle Mode): no steal, no self-credit.
-                        // The knockback below is unchanged (its own immunity check lives in ApplyKnockback).
-                        float stolen = StealRules.CanStealFrom(other)
-                            ? StealMath.Clamp(StealBackAmount, attackerFreeSpace, defenderCargo)
-                            : 0f;
-                        if (stolen > 0f)
-                        {
-                            // Spine Coat is a steal too, so it names its thief like every other
-                            // caller — see ChickenCargo.CreditStealAndDrain. This one is trivially
-                            // in range (CollisionSlowRadius) and the receiver's bound comes off
-                            // SpineCoatAbilitySO.NominalStealAmount, which is the same authored
-                            // number StealBackAmount was set from.
-                            Cargo.CreditStealAndDrain(other.Cargo, stolen);
-                        }
-                        var dir = (other.transform.position - transform.position);
-                        dir.y = 0f;
-                        if (dir.sqrMagnitude < 0.001f) dir = transform.forward;
-                        other.RPC_ApplyKnockback(dir.normalized * StealBackKnockback);
+                        // Spine Coat is a steal too, so it goes through the one steal entry point (gate, clamp,
+                        // request: ChickenCargo.StealFrom). A steal-proof victim (Egg Shell / Turtle Mode) gives
+                        // nothing; the knockback below is unchanged (its own immunity check lives in
+                        // ApplyKnockback). StealBackAmount is the coat's authored number, not scaled by a passive;
+                        // the receiver's bound comes off SpineCoatAbilitySO.NominalStealAmount, the same number.
+                        Cargo.StealFrom(other, StealBackAmount);
+                        KnockAway(other, StealBackKnockback);
                     }
                 }
             }
@@ -1607,6 +2073,10 @@ namespace CluckWars.Gameplay
         /// </remarks>
         private void CheckAbilityZoneSlow()
         {
+            // A slow-immunity window (the Shield's walk) or a control-immunity window (its egg) refuses the zone slow too, like
+            // every other slow (Maestro 2026-11-05). Before 2026-11-05 zone slows bypassed immunity.
+            if (IsSlowImmune) return;
+
             for (int i = 0; i < AbilityZone.ActiveZones.Count; i++)
             {
                 var zone = AbilityZone.ActiveZones[i];
@@ -1615,8 +2085,9 @@ namespace CluckWars.Gameplay
                 // Own Feather Trap never slows the owner (GDD §7.2); zones ignore decoys (B7).
                 if (AreaEffectRules.IgnoresChicken(zone.OwnerChicken == this.Id, IsDecoy)) continue;
                 if (!zone.TryGetCenter(out Vector3 center)) continue;
-                if (AreaEffectRules.IsInside(center, zone.TriggerRadius, transform.position))
-                    ApplySlow(SlowSource.Ability, zone.SlowFactor);
+                if (AreaEffectRules.IsInside(center, zone.TriggerRadius, transform.position) &&
+                    !PlayerBase.WallBetween(center, transform.position))
+                    ApplyAbilitySlow(zone.SlowFactor);
             }
         }
 

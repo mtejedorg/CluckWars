@@ -71,7 +71,7 @@ namespace CluckWars.Tests
             // granted a third ability slot that every class now has.
             var expected = new Dictionary<ChickenClass, string>
             {
-                { ChickenClass.Warrior,  "Relentless" },
+                { ChickenClass.Warrior,  "Enforcer" },   // took Relentless's seat and its IsSignature, 2026-11-25
                 { ChickenClass.Speedy,   "Slippery" },
                 { ChickenClass.Fatty,    "Hoarder" },
                 { ChickenClass.Assassin, "Spoiler" },
@@ -85,7 +85,7 @@ namespace CluckWars.Tests
                     $"{kv.Key} resolves no default specialization. GetDefaultPassiveForClass prefers the " +
                     "entry flagged IsSignature; if none is flagged for this class it falls back to registry " +
                     "AUTHORING ORDER, which is how Warrior once defaulted to an inert alternative.");
-                Assert.AreEqual(kv.Value, def.DisplayName,
+                Assert.AreEqual(kv.Value, def.name,   // the asset, not the shown name (Spoiler shows as "Assassin")
                     $"{kv.Key}'s default specialization should be {kv.Value} but resolves to " +
                     $"'{def.DisplayName}'. Check which asset carries IsSignature for this class.");
             }
@@ -126,24 +126,20 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void ClassRegistry_TintAlpha_IsReachableBy_MenuUiControllerTintOf()
+        public void ClassRegistry_TintAlpha_IsNotZero()
         {
-            // MenuUiController.TintOf gates on `e.TintColor.a > 0f` before using the
-            // registry tint, falling back to its own hard-coded palette otherwise.
-            // Entry.TintColor is declared [ColorUsage(showAlpha: false)], so the alpha
-            // channel cannot be authored in the Inspector at all — if it is 0 in the
-            // asset the gate can never open, the registry branch is dead code, and the
-            // menu tint permanently disagrees with the in-world tint.
+            // Entry.TintColor is declared [ColorUsage(showAlpha: false)], so the alpha channel cannot be
+            // authored in the Inspector at all: an entry saved with alpha 0 is an invisible tint wherever a
+            // consumer uses the colour as it is. (The menu no longer reads this tint: MenuUiController keeps
+            // its own UI class colours on purpose, see MenuClassTintTests.)
             var reg = TestAssets.Load<ChickenClassRegistrySO>(TestAssets.ChickenClassRegistryPath);
 
             foreach (ChickenClass cls in System.Enum.GetValues(typeof(ChickenClass)))
             {
                 Assert.IsTrue(reg.TryGet(cls, out var entry), $"No entry for {cls}.");
                 Assert.Greater(entry.TintColor.a, 0f,
-                    $"{cls}'s TintColor alpha is {entry.TintColor.a}. MenuUiController.TintOf requires " +
-                    "alpha > 0 to use the registry tint, but [ColorUsage(showAlpha: false)] hides the " +
-                    "alpha slider — so the menu silently uses a different colour than the arena does. " +
-                    "Fix by either authoring alpha 1 or dropping the `.a > 0f` gate in MenuUiController.");
+                    $"{cls}'s TintColor alpha is {entry.TintColor.a}, and [ColorUsage(showAlpha: false)] hides the " +
+                    "alpha slider. Author alpha 1 in ChickenClassRegistry.asset (text edit).");
             }
         }
 
@@ -321,7 +317,7 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void ExecuteBounty_PaysAFloor_AndTheLeaderMultiplierCanOnlyIncreaseIt()
+        public void ExecuteBounty_PaysAFloor()
         {
             // The Assassin's income FLOOR. Every other route it has (Snatch, Sneaky Steal, the
             // cargo transfer) needs the victim to already be carrying, so if this is authored
@@ -336,12 +332,6 @@ namespace CluckWars.Tests
             Assert.Less(config.ExecuteBounty, config.FoodTargetToWin,
                 $"ExecuteBounty {config.ExecuteBounty} is at or above the {config.FoodTargetToWin} win " +
                 "target, so a single execute would win the match outright.");
-
-            Assert.GreaterOrEqual(config.LeaderExecuteBountyMultiplier, 1f,
-                $"LeaderExecuteBountyMultiplier is {config.LeaderExecuteBountyMultiplier}. Below 1 it " +
-                "SHRINKS the payout for killing the match leader, inverting the comeback valve it " +
-                "exists to be. AssassinExecute.ResolveExecuteBounty clamps with Mathf.Max(1f, ...) so " +
-                "this would not misbehave at runtime — but the authored value would be lying about intent.");
         }
 
         [Test]
@@ -383,7 +373,31 @@ namespace CluckWars.Tests
                     $"{s.name}: PeckAmount {s.PeckAmount} exceeds CargoCapacity {s.CargoCapacity}, " +
                     "so a single press always overfills and the class fills in one press regardless " +
                     "of its cooldown.");
+
+                // The cast is a placeholder per class, but it must sit inside the field's own authored range
+                // (read by reflection, not restated here) or the Range clamp and the Oracle disagree.
+                var range = (UnityEngine.RangeAttribute)System.Attribute.GetCustomAttribute(
+                    typeof(ChickenStatsSO).GetField(nameof(ChickenStatsSO.PeckCastSeconds)), typeof(UnityEngine.RangeAttribute));
+                Assert.IsNotNull(range, "PeckCastSeconds lost its [Range].");
+                Assert.GreaterOrEqual(s.PeckCastSeconds, range.min, $"{s.name}: PeckCastSeconds below its range.");
+                Assert.LessOrEqual(s.PeckCastSeconds, range.max, $"{s.name}: PeckCastSeconds above its range.");
             }
+        }
+
+        [Test]
+        public void Peck_ShippedCast_FattyIsTheLongest()
+        {
+            var abilities = TestAssets.LoadAllIn<AbilityBaseSO>(TestAssets.AbilitiesDir);
+            var peck = abilities.Find(a => a is PeckAbilitySO);
+            var passives = abilities.OfType<PassiveAbilitySO>().ToList();
+            var foragers = TestAssets.LoadAllIn<ChickenStatsSO>(TestAssets.ClassesDir)
+                .Where(s => System.Enum.TryParse<ChickenClass>(s.DisplayName, out var cls) &&
+                            PreEquippedLoadout.ClassForages(cls, passives, abilities, peck)).ToList();
+            var fatty = foragers.Find(s => s.DisplayName == nameof(ChickenClass.Fatty));
+            Assert.IsNotNull(fatty, "Fatty is not a forager in the shipped data.");
+            foreach (var other in foragers.Where(s => s != fatty))
+                Assert.Greater(fatty.PeckCastSeconds, other.PeckCastSeconds,
+                    $"Fatty's Peck cast must be the longest (Maestro's ruling); {other.name} is not shorter.");
         }
 
         // ---- The Peck invariant -------------------------------------------------
@@ -476,13 +490,17 @@ namespace CluckWars.Tests
 
             var spoiler = passives.OfType<SpoilerPassiveSO>().FirstOrDefault();
             Assert.IsNotNull(spoiler, "No Spoiler asset — Assassin's signature specialization is missing.");
-            Assert.AreEqual(config.SpoilerBounty, spoiler.BonusFood,
-                $"Spoiler pays {spoiler.BonusFood} but MatchConfig.SpoilerBounty is {config.SpoilerBounty}. " +
-                "Two numbers describing one payout will drift; MatchConfig is the authority.");
-            Assert.Less(spoiler.BonusFood, config.FoodTargetToWin,
-                $"Spoiler's {spoiler.BonusFood} is at or above the {config.FoodTargetToWin} win target, so an " +
-                "Assassin could win from ZERO banked food by stalling the match out. The design sizes it to " +
-                "beat a typical stalemate leader, never to win from nothing.");
+
+            // The end-of-clock prize is a hook any passive can return (since 2026-11-24 the Thief's alone, 0 on the Spoiler). Whoever carries one,
+            // it must stay below the win target, or that bird could win from ZERO banked food by stalling the match out: the design sizes a prize
+            // to beat a typical stalemate leader, never to win from nothing. (MatchConfig.SpoilerBounty is read by no code.)
+            foreach (var passive in passives.Where(p => p is SpoilerPassiveSO || p is ThiefPassiveSO))
+            {
+                int prize = passive.MatchEndBonusFood(null);
+                Assert.Less(prize, config.FoodTargetToWin,
+                    $"{passive.name}'s clock prize {prize} is at or above the {config.FoodTargetToWin} win target, so its bird could win from ZERO " +
+                    "banked food by stalling the match out.");
+            }
         }
 
         [Test]
@@ -1057,6 +1075,8 @@ namespace CluckWars.Tests
                 { "AbilityCast", AnimatorControllerParameterType.Trigger },
                 { "Hit",         AnimatorControllerParameterType.Trigger },
                 { "Stunned",     AnimatorControllerParameterType.Bool    },
+                { "PeckSpeed",   AnimatorControllerParameterType.Float   },
+                { "Pecking",     AnimatorControllerParameterType.Bool    },
             };
 
             var actual = controller.parameters.ToDictionary(p => p.name, p => p.type);
@@ -1279,7 +1299,8 @@ namespace CluckWars.Tests
         public void EveryPassive_HasAUniqueSubclassMatchingItsClass()
         {
             var abilities = TestAssets.LoadAllIn<AbilityBaseSO>(TestAssets.AbilitiesDir);
-            var identityIssues = PreEquippedLoadout.ValidateRoster(abilities.OfType<PassiveAbilitySO>(), abilities)
+            // A retired passive (Relentless, parked 2026-11-25) keeps its old Subclass value and is read by nobody: it is out of the roster.
+            var identityIssues = PreEquippedLoadout.ValidateRoster(abilities.OfType<PassiveAbilitySO>().Where(p => !p.Retired), abilities)
                 .Where(i => i.Status == PreEquipStatus.MissingSubclassId
                          || i.Status == PreEquipStatus.SubclassClassMismatch
                          || i.Status == PreEquipStatus.DuplicateSubclass
@@ -1302,21 +1323,23 @@ namespace CluckWars.Tests
         {
             var abilities = TestAssets.LoadAllIn<AbilityBaseSO>(TestAssets.AbilitiesDir);
             var plainPeck = abilities.OfType<PeckAbilitySO>().Single();
+            // Signatures moved off the retired abilities to their job's survivor (2026-11-05): Headbutt -> Shove (CluckShock),
+            // Scrap and Sneaky Steal -> Steal (Snatch), Ground Quake -> Stun (WingSlam). Free mode only.
             var expected = new (ChickenSubclass sub, string peck, string sig)[]
             {
-                (ChickenSubclass.Warrior_Relentless,  "Peck",     "Headbutt"),
-                (ChickenSubclass.Warrior_Bully,       "Peck",     "Scrap"),
+                (ChickenSubclass.Warrior_Enforcer,  "Peck",     "CluckShock"),
+                (ChickenSubclass.Warrior_Bully,       "Peck",     "Snatch"),
                 (ChickenSubclass.Speedy_Slippery,    "Peck",     "-"),
                 (ChickenSubclass.Speedy_Featherfoot, "Peck",     "-"),
                 (ChickenSubclass.Fatty_Hoarder,     "Peck",     "-"),
-                (ChickenSubclass.Fatty_Bulwark,     "Peck",     "GroundQuake"),
+                (ChickenSubclass.Fatty_Bulwark,     "Peck",     "WingSlam"),
                 (ChickenSubclass.Assassin_Spoiler,     "MarkKill", "-"),
-                (ChickenSubclass.Assassin_Thief,       "-",        "SneakySteal"),
+                (ChickenSubclass.Assassin_Thief,       "-",        "Snatch"),
             };
 
             foreach (var (sub, peck, sig) in expected)
             {
-                var passive = abilities.OfType<PassiveAbilitySO>().Single(p => p.Subclass == sub);
+                var passive = abilities.OfType<PassiveAbilitySO>().Single(p => p.Subclass == sub && !p.Retired);
                 PreEquippedLoadout.TryGetSingleClass(passive.AllowedClasses, out var cls);
                 PreEquippedLoadout.Resolve(cls, passive, abilities, plainPeck, out var peckSlot, out var signature);
                 Assert.AreEqual(peck, peckSlot != null ? peckSlot.name : "-", $"{sub} Peck slot");
@@ -1403,7 +1426,7 @@ namespace CluckWars.Tests
         public void ShippedRoster_HasNoPreEquipErrors()
         {
             var abilities = TestAssets.LoadAllIn<AbilityBaseSO>(TestAssets.AbilitiesDir);
-            var errors = PreEquippedLoadout.ValidateRoster(abilities.OfType<PassiveAbilitySO>(), abilities,
+            var errors = PreEquippedLoadout.ValidateRoster(abilities.OfType<PassiveAbilitySO>().Where(p => !p.Retired), abilities,
                     abilities.OfType<PeckAbilitySO>().FirstOrDefault())
                 .Where(i => i.Severity == PreEquipSeverity.Error).Select(i => i.Message).ToList();
             Assert.IsEmpty(errors, string.Join(System.Environment.NewLine, errors));

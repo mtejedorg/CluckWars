@@ -1,0 +1,1444 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f1c0b7e9d3a4e58b2a47c10d5e8f391, type: 3}
+  m_Name: OracleReference
+  m_EditorClassIdentifier: 
+  AcceptedOn: 2026-11-25
+  Note: 'G7: the Enforcer replaces Relentless, the Bully''s kit and Peck x1.4 (BL-226)'
+  MapFingerprint: be5e5449aca95e44
+  Origin: 1
+  Entries:
+  - Label: Speedy_Slippery
+    BestSeconds: 60.000076
+    OffsetSeconds: 0
+  - Label: Speedy_Featherfoot
+    BestSeconds: 60
+    OffsetSeconds: 0
+  - Label: Fatty_Hoarder
+    BestSeconds: 19.44445
+    OffsetSeconds: 0
+  - Label: Fatty_Bulwark
+    BestSeconds: 20.022224
+    OffsetSeconds: 0
+  - Label: Warrior_Enforcer
+    BestSeconds: 57.18756
+    OffsetSeconds: 0
+  - Label: Warrior_Bully
+    BestSeconds: 56.25006
+    OffsetSeconds: 5
+  KillTargets:
+  - Kills: 4
+    WithPassive: 0
+    MinWinRate: 0.9
+    MaxWinRate: 1
+  - Kills: 3
+    WithPassive: 0
+    MinWinRate: 0.8
+    MaxWinRate: 1
+  - Kills: 2
+    WithPassive: 1
+    MinWinRate: 0
+    MaxWinRate: 0.2
+  ThiefLootTargets:
+  - Steals: 4
+    WithPassive: 0
+    MinWinRate: 0.9
+    MaxWinRate: 1
+  - Steals: 3
+    WithPassive: 0
+    MinWinRate: 0.75
+    MaxWinRate: 1
+  - Steals: 2
+    WithPassive: 1
+    MinWinRate: 0
+    MaxWinRate: 0.2
+  MatchRecords:
+  - AcceptedOn: 2026-11-23
+    Note: 'first part 2 baseline: the shipped state (bal=5465b825) played as a record,
+      not an acceptance of balance (D5 b)'
+    BalanceHash: 5465b825
+    Design: Mixed, OnePerClass
+    Population: P0, P1, Mixed
+    RunSeed: 0x0000000001352902
+    Lines:
+    - Label: Speedy_Slippery
+      Population: P0
+      IsClass: 0
+      Rate: 0.36190477
+      Low: 0.34162062
+      High: 0.38269323
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: P0
+      IsClass: 0
+      Rate: 0.3857143
+      Low: 0.36512172
+      High: 0.4067242
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: P0
+      IsClass: 0
+      Rate: 0.55904764
+      Low: 0.53772324
+      High: 0.5801564
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: P0
+      IsClass: 0
+      Rate: 0.35904762
+      Low: 0.3388041
+      High: 0.3798059
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: P0
+      IsClass: 0
+      Rate: 0.07571428
+      Low: 0.06515826
+      High: 0.08781979
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: P0
+      IsClass: 0
+      Rate: 0.19619048
+      Low: 0.17976682
+      High: 0.21372364
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: P0
+      IsClass: 0
+      Rate: 0.030952381
+      Low: 0.024358826
+      High: 0.039258894
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: P0
+      IsClass: 0
+      Rate: 0.03142857
+      Low: 0.02477973
+      High: 0.03978863
+      Trials: 2100
+    - Label: Warrior
+      Population: P0
+      IsClass: 1
+      Rate: 0.13595238
+      Low: 0.12591888
+      High: 0.14665124
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.079166666
+      Low: 0.06902471
+      High: 0.0906537
+      Trials: 2400
+    - Label: Speedy
+      Population: P0
+      IsClass: 1
+      Rate: 0.37380952
+      Low: 0.35929886
+      High: 0.38855082
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.41166666
+      Low: 0.39213356
+      High: 0.4314821
+      Trials: 2400
+    - Label: Fatty
+      Population: P0
+      IsClass: 1
+      Rate: 0.45904762
+      Low: 0.44402096
+      High: 0.47414914
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.485
+      Low: 0.46504477
+      High: 0.50500315
+      Trials: 2400
+    - Label: Assassin
+      Population: P0
+      IsClass: 1
+      Rate: 0.031190475
+      Low: 0.02634657
+      High: 0.036891207
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.024166666
+      Low: 0.018741159
+      High: 0.031113042
+      Trials: 2400
+    - Label: Speedy_Slippery
+      Population: P1
+      IsClass: 0
+      Rate: 0.50476193
+      Low: 0.48338836
+      High: 0.52611804
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: P1
+      IsClass: 0
+      Rate: 0.56095237
+      Low: 0.53963435
+      High: 0.5820478
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: P1
+      IsClass: 0
+      Rate: 0.17238095
+      Low: 0.15682788
+      High: 0.18913049
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: P1
+      IsClass: 0
+      Rate: 0.33285713
+      Low: 0.31302336
+      High: 0.35330135
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: P1
+      IsClass: 0
+      Rate: 0.15857142
+      Low: 0.14357358
+      High: 0.17481616
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: P1
+      IsClass: 0
+      Rate: 0.23428571
+      Low: 0.21666536
+      High: 0.25287646
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: P1
+      IsClass: 0
+      Rate: 0.028095238
+      Low: 0.021843363
+      High: 0.036070503
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: P1
+      IsClass: 0
+      Rate: 0.008095238
+      Low: 0.005060391
+      High: 0.012926514
+      Trials: 2100
+    - Label: Warrior
+      Population: P1
+      IsClass: 1
+      Rate: 0.19642857
+      Low: 0.18469265
+      High: 0.20871931
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.12416667
+      Low: 0.11157055
+      High: 0.13796403
+      Trials: 2400
+    - Label: Speedy
+      Population: P1
+      IsClass: 1
+      Rate: 0.5328571
+      Low: 0.51774496
+      High: 0.5479093
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.64416665
+      Low: 0.6247956
+      High: 0.66307694
+      Trials: 2400
+    - Label: Fatty
+      Population: P1
+      IsClass: 1
+      Rate: 0.25261906
+      Low: 0.23970796
+      High: 0.26598227
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.22708334
+      Low: 0.21076584
+      High: 0.24427313
+      Trials: 2400
+    - Label: Assassin
+      Population: P1
+      IsClass: 1
+      Rate: 0.018095238
+      Low: 0.014482138
+      High: 0.022589097
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.004583333
+      Low: 0.0025611816
+      High: 0.008188944
+      Trials: 2400
+    - Label: Speedy_Slippery
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.45761904
+      Low: 0.43640736
+      High: 0.47898552
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.47809523
+      Low: 0.45678988
+      High: 0.49948058
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.2852381
+      Low: 0.26633173
+      High: 0.30492875
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.32428572
+      Low: 0.304601
+      High: 0.34461212
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.14714286
+      Low: 0.13263586
+      High: 0.16293849
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.22619048
+      Low: 0.20880608
+      High: 0.24457482
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.052857142
+      Low: 0.044077694
+      High: 0.06326955
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.028571429
+      Low: 0.022261364
+      High: 0.03660314
+      Trials: 2100
+    - Label: Warrior
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.18666667
+      Low: 0.17517073
+      High: 0.19873527
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.13958333
+      Low: 0.12629338
+      High: 0.15402526
+      Trials: 2400
+    - Label: Speedy
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.46785715
+      Low: 0.45280293
+      High: 0.4829701
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.52416664
+      Low: 0.5041632
+      High: 0.5440929
+      Trials: 2400
+    - Label: Fatty
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.30476192
+      Low: 0.29102427
+      High: 0.31885636
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.3125
+      Low: 0.29426768
+      High: 0.3313316
+      Trials: 2400
+    - Label: Assassin
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.040714286
+      Low: 0.035145063
+      High: 0.04712293
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.02375
+      Low: 0.018376531
+      High: 0.030645667
+      Trials: 2400
+  - AcceptedOn: 2026-11-23
+    Note: 'Hunt 5 s with a 2 s kill window, execute bounty 15 (Maestro 2026-11-23,
+      BL-217): the shipped state played as a record, not an acceptance of balance
+      (D5 b)'
+    BalanceHash: 5465b825
+    Design: Mixed, OnePerClass
+    Population: P0, P1, Mixed
+    RunSeed: 0x0000000001352902
+    Lines:
+    - Label: Speedy_Slippery
+      Population: P0
+      IsClass: 0
+      Rate: 0.3304762
+      Low: 0.31068304
+      High: 0.35088843
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: P0
+      IsClass: 0
+      Rate: 0.33666667
+      Low: 0.31676903
+      High: 0.3571608
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: P0
+      IsClass: 0
+      Rate: 0.5038095
+      Low: 0.48243737
+      High: 0.52516776
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: P0
+      IsClass: 0
+      Rate: 0.3052381
+      Low: 0.28591225
+      High: 0.3252752
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: P0
+      IsClass: 0
+      Rate: 0.06904762
+      Low: 0.058972023
+      High: 0.080697045
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: P0
+      IsClass: 0
+      Rate: 0.18047619
+      Low: 0.1646154
+      High: 0.19750388
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: P0
+      IsClass: 0
+      Rate: 0.25047618
+      Low: 0.23241113
+      High: 0.2694525
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: P0
+      IsClass: 0
+      Rate: 0.023809524
+      Low: 0.018106606
+      High: 0.031251483
+      Trials: 2100
+    - Label: Warrior
+      Population: P0
+      IsClass: 1
+      Rate: 0.1247619
+      Low: 0.11510958
+      High: 0.13510004
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.07041667
+      Low: 0.060852308
+      High: 0.08135407
+      Trials: 2400
+    - Label: Speedy
+      Population: P0
+      IsClass: 1
+      Rate: 0.33357143
+      Low: 0.31946978
+      High: 0.34797725
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.38
+      Low: 0.36078686
+      High: 0.3995967
+      Trials: 2400
+    - Label: Fatty
+      Population: P0
+      IsClass: 1
+      Rate: 0.40452382
+      Low: 0.3897741
+      High: 0.41944802
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.43083334
+      Low: 0.41114756
+      High: 0.4507402
+      Trials: 2400
+    - Label: Assassin
+      Population: P0
+      IsClass: 1
+      Rate: 0.13714285
+      Low: 0.12707022
+      High: 0.14787868
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.11875
+      Low: 0.10641282
+      High: 0.13230574
+      Trials: 2400
+    - Label: Speedy_Slippery
+      Population: P1
+      IsClass: 0
+      Rate: 0.45904762
+      Low: 0.43782824
+      High: 0.48041657
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: P1
+      IsClass: 0
+      Rate: 0.4942857
+      Low: 0.4729317
+      High: 0.5156606
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: P1
+      IsClass: 0
+      Rate: 0.16857143
+      Low: 0.1531676
+      High: 0.18518563
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: P1
+      IsClass: 0
+      Rate: 0.35
+      Low: 0.32989037
+      High: 0.37065744
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: P1
+      IsClass: 0
+      Rate: 0.11619048
+      Low: 0.103179894
+      High: 0.13060272
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: P1
+      IsClass: 0
+      Rate: 0.19
+      Low: 0.17379284
+      High: 0.20733927
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: P1
+      IsClass: 0
+      Rate: 0.21571429
+      Low: 0.19864948
+      High: 0.2338173
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: P1
+      IsClass: 0
+      Rate: 0.006190476
+      Low: 0.003621313
+      High: 0.010563025
+      Trials: 2100
+    - Label: Warrior
+      Population: P1
+      IsClass: 1
+      Rate: 0.15309525
+      Low: 0.14252257
+      High: 0.16430193
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.08541667
+      Low: 0.07488617
+      High: 0.09727226
+      Trials: 2400
+    - Label: Speedy
+      Population: P1
+      IsClass: 1
+      Rate: 0.47666666
+      Low: 0.46158963
+      High: 0.49178636
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.5316667
+      Low: 0.51166797
+      High: 0.55156416
+      Trials: 2400
+    - Label: Fatty
+      Population: P1
+      IsClass: 1
+      Rate: 0.25928572
+      Low: 0.24625595
+      High: 0.2727554
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.28625
+      Low: 0.26851875
+      High: 0.30466443
+      Trials: 2400
+    - Label: Assassin
+      Population: P1
+      IsClass: 1
+      Rate: 0.11095238
+      Low: 0.10180693
+      High: 0.12080888
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.096666664
+      Low: 0.08548052
+      High: 0.10914195
+      Trials: 2400
+    - Label: Speedy_Slippery
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.39238095
+      Low: 0.3717115
+      High: 0.41344342
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.4204762
+      Low: 0.39952704
+      High: 0.44171575
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.26666668
+      Low: 0.24819128
+      High: 0.28599417
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.2995238
+      Low: 0.28031325
+      High: 0.3194665
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.11333334
+      Low: 0.10047507
+      High: 0.1276037
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.18285714
+      Low: 0.1669082
+      High: 0.19996428
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.2952381
+      Low: 0.27611637
+      High: 0.3151076
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.02952381
+      Low: 0.023098895
+      High: 0.037666894
+      Trials: 2100
+    - Label: Warrior
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.14809524
+      Low: 0.13767461
+      High: 0.15915903
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.10958333
+      Low: 0.097704284
+      High: 0.12271024
+      Trials: 2400
+    - Label: Speedy
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.40642858
+      Low: 0.39166605
+      High: 0.4213621
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.45041665
+      Low: 0.4306061
+      High: 0.4703857
+      Trials: 2400
+    - Label: Fatty
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.28309524
+      Low: 0.2696735
+      High: 0.29691342
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.305
+      Low: 0.2869036
+      High: 0.32371968
+      Trials: 2400
+    - Label: Assassin
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.16238095
+      Low: 0.15153652
+      High: 0.17384243
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.135
+      Low: 0.12191
+      High: 0.14925662
+      Trials: 2400
+  - AcceptedOn: 2026-11-24
+    Note: 'Spoiler kill loot is ordinary cargo held to a 25 beak, no capacity-free
+      bag (Maestro 2026-11-24, BL-217): a record of the shipped state, not an acceptance
+      of balance'
+    BalanceHash: 5465b825
+    Design: Mixed, OnePerClass
+    Population: P0, P1, Mixed
+    RunSeed: 0x0000000001352902
+    Lines:
+    - Label: Speedy_Slippery
+      Population: P0
+      IsClass: 0
+      Rate: 0.34666666
+      Low: 0.3266084
+      High: 0.36728492
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: P0
+      IsClass: 0
+      Rate: 0.34428573
+      Low: 0.32426476
+      High: 0.36487532
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: P0
+      IsClass: 0
+      Rate: 0.5090476
+      Low: 0.48766878
+      High: 0.5303934
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: P0
+      IsClass: 0
+      Rate: 0.3209524
+      Low: 0.3013277
+      High: 0.34123096
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: P0
+      IsClass: 0
+      Rate: 0.07190476
+      Low: 0.06161995
+      High: 0.083752975
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: P0
+      IsClass: 0
+      Rate: 0.18714286
+      Low: 0.17103788
+      High: 0.20439038
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: P0
+      IsClass: 0
+      Rate: 0.19619048
+      Low: 0.17976682
+      High: 0.21372364
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: P0
+      IsClass: 0
+      Rate: 0.023809524
+      Low: 0.018106606
+      High: 0.031251483
+      Trials: 2100
+    - Label: Warrior
+      Population: P0
+      IsClass: 1
+      Rate: 0.12952381
+      Low: 0.11970625
+      High: 0.14001848
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.080416664
+      Low: 0.07019549
+      High: 0.09197892
+      Trials: 2400
+    - Label: Speedy
+      Population: P0
+      IsClass: 1
+      Rate: 0.34547618
+      Low: 0.33124182
+      High: 0.35999298
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.39375
+      Low: 0.37438738
+      High: 0.4134522
+      Trials: 2400
+    - Label: Fatty
+      Population: P0
+      IsClass: 1
+      Rate: 0.415
+      Low: 0.40018266
+      High: 0.42997268
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.43125
+      Low: 0.41156125
+      High: 0.4511585
+      Trials: 2400
+    - Label: Assassin
+      Population: P0
+      IsClass: 1
+      Rate: 0.11
+      Low: 0.100891136
+      High: 0.11982165
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.09458333
+      Low: 0.08351468
+      High: 0.10694778
+      Trials: 2400
+    - Label: Speedy_Slippery
+      Population: P1
+      IsClass: 0
+      Rate: 0.4757143
+      Low: 0.45441797
+      High: 0.49709928
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: P1
+      IsClass: 0
+      Rate: 0.50476193
+      Low: 0.48338836
+      High: 0.52611804
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: P1
+      IsClass: 0
+      Rate: 0.15809524
+      Low: 0.14311726
+      High: 0.17432185
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: P1
+      IsClass: 0
+      Rate: 0.35619047
+      Low: 0.33598837
+      High: 0.37691775
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: P1
+      IsClass: 0
+      Rate: 0.113809526
+      Low: 0.10092569
+      High: 0.12810372
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: P1
+      IsClass: 0
+      Rate: 0.18952382
+      Low: 0.17333359
+      High: 0.20684789
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: P1
+      IsClass: 0
+      Rate: 0.19619048
+      Low: 0.17976682
+      High: 0.21372364
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: P1
+      IsClass: 0
+      Rate: 0.0057142857
+      Low: 0.0032718158
+      High: 0.00996188
+      Trials: 2100
+    - Label: Warrior
+      Population: P1
+      IsClass: 1
+      Rate: 0.15166667
+      Low: 0.14113702
+      High: 0.16283295
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.08625
+      Low: 0.07566908
+      High: 0.09815335
+      Trials: 2400
+    - Label: Speedy
+      Population: P1
+      IsClass: 1
+      Rate: 0.4902381
+      Low: 0.4751351
+      High: 0.50535893
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.54875
+      Low: 0.528779
+      High: 0.5685652
+      Trials: 2400
+    - Label: Fatty
+      Population: P1
+      IsClass: 1
+      Rate: 0.25714287
+      Low: 0.2441508
+      High: 0.27057877
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.27916667
+      Low: 0.26158312
+      High: 0.29745603
+      Trials: 2400
+    - Label: Assassin
+      Population: P1
+      IsClass: 1
+      Rate: 0.10095238
+      Low: 0.0922026
+      High: 0.11043149
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.08583333
+      Low: 0.07527759
+      High: 0.097712845
+      Trials: 2400
+    - Label: Speedy_Slippery
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.40238094
+      Low: 0.3816038
+      High: 0.4235146
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.42571428
+      Low: 0.4047208
+      High: 0.44697908
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.26809523
+      Low: 0.24958523
+      High: 0.28745216
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.31238094
+      Low: 0.292916
+      High: 0.3325311
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.123809524
+      Low: 0.11040542
+      High: 0.13858747
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.18761905
+      Low: 0.17149694
+      High: 0.20488197
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.25142857
+      Low: 0.23333845
+      High: 0.27042648
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.028571429
+      Low: 0.022261364
+      High: 0.03660314
+      Trials: 2100
+    - Label: Warrior
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.15571429
+      Low: 0.1450636
+      High: 0.16699421
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.11291666
+      Low: 0.100868
+      High: 0.12620254
+      Trials: 2400
+    - Label: Speedy
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.41404763
+      Low: 0.39923614
+      High: 0.42901617
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.46291667
+      Low: 0.44304273
+      High: 0.48290914
+      Trials: 2400
+    - Label: Fatty
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.29023808
+      Low: 0.27670807
+      High: 0.3041515
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.30458334
+      Low: 0.28649464
+      High: 0.32329664
+      Trials: 2400
+    - Label: Assassin
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.14
+      Low: 0.12983453
+      High: 0.15082343
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.11958333
+      Low: 0.10720577
+      High: 0.13317679
+      Trials: 2400
+  - AcceptedOn: 2026-11-24
+    Note: 'Thief loot mark in the game (Maestro 2026-11-24, BL-217): the shipped
+      state with the approved values (Thief bounty 10, clock prize 20, steal x1.0,
+      capacity 20; Spoiler without the clock prize; execute bounty 17) played as
+      a record, not an acceptance of balance'
+    BalanceHash: 5465b825
+    Design: Mixed, OnePerClass
+    Population: P0, P1, Mixed
+    RunSeed: 0x0000000001352902
+    Lines:
+    - Label: Speedy_Slippery
+      Population: P0
+      IsClass: 0
+      Rate: 0.26333332
+      Low: 0.24493973
+      High: 0.28259125
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: P0
+      IsClass: 0
+      Rate: 0.2904762
+      Low: 0.27145562
+      High: 0.31026196
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: P0
+      IsClass: 0
+      Rate: 0.49714285
+      Low: 0.4757826
+      High: 0.51851356
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: P0
+      IsClass: 0
+      Rate: 0.25666666
+      Low: 0.23844078
+      High: 0.27578118
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: P0
+      IsClass: 0
+      Rate: 0.061428573
+      Low: 0.051937696
+      High: 0.072521105
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: P0
+      IsClass: 0
+      Rate: 0.19904763
+      Low: 0.18252625
+      High: 0.21666805
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: P0
+      IsClass: 0
+      Rate: 0.20857143
+      Low: 0.1917341
+      High: 0.22647305
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: P0
+      IsClass: 0
+      Rate: 0.22333333
+      Low: 0.20603448
+      High: 0.24164256
+      Trials: 2100
+    - Label: Warrior
+      Population: P0
+      IsClass: 1
+      Rate: 0.1302381
+      Low: 0.120396145
+      High: 0.14075585
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.093333334
+      Low: 0.082336
+      High: 0.10563046
+      Trials: 2400
+    - Label: Speedy
+      Population: P0
+      IsClass: 1
+      Rate: 0.27690476
+      Low: 0.26358026
+      High: 0.290637
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.28583333
+      Low: 0.26811063
+      High: 0.30424055
+      Trials: 2400
+    - Label: Fatty
+      Population: P0
+      IsClass: 1
+      Rate: 0.37690476
+      Low: 0.3623672
+      High: 0.39166728
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.39666668
+      Low: 0.37727445
+      High: 0.41638917
+      Trials: 2400
+    - Label: Assassin
+      Population: P0
+      IsClass: 1
+      Rate: 0.21595238
+      Low: 0.20377031
+      High: 0.2286536
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: P0
+      IsClass: 1
+      Rate: 0.22416666
+      Low: 0.20793022
+      High: 0.24128474
+      Trials: 2400
+    - Label: Speedy_Slippery
+      Population: P1
+      IsClass: 0
+      Rate: 0.38238096
+      Low: 0.36182836
+      High: 0.40336308
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: P1
+      IsClass: 0
+      Rate: 0.4004762
+      Low: 0.37971884
+      High: 0.421597
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: P1
+      IsClass: 0
+      Rate: 0.15666667
+      Low: 0.14174858
+      High: 0.1728386
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: P1
+      IsClass: 0
+      Rate: 0.35904762
+      Low: 0.3388041
+      High: 0.3798059
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: P1
+      IsClass: 0
+      Rate: 0.07095238
+      Low: 0.060736734
+      High: 0.082734905
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: P1
+      IsClass: 0
+      Rate: 0.13714285
+      Low: 0.1230909
+      High: 0.15251996
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: P1
+      IsClass: 0
+      Rate: 0.2447619
+      Low: 0.22684976
+      High: 0.26360616
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: P1
+      IsClass: 0
+      Rate: 0.24857143
+      Low: 0.23055686
+      High: 0.26750422
+      Trials: 2100
+    - Label: Warrior
+      Population: P1
+      IsClass: 1
+      Rate: 0.10404762
+      Low: 0.095172584
+      High: 0.11364632
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.04375
+      Low: 0.036269996
+      High: 0.05268828
+      Trials: 2400
+    - Label: Speedy
+      Population: P1
+      IsClass: 1
+      Rate: 0.39142856
+      Low: 0.37677327
+      High: 0.4062823
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.38625
+      Low: 0.3669669
+      High: 0.4058967
+      Trials: 2400
+    - Label: Fatty
+      Population: P1
+      IsClass: 1
+      Rate: 0.25785714
+      Low: 0.24485247
+      High: 0.27130437
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.29791668
+      Low: 0.27995387
+      High: 0.31652537
+      Trials: 2400
+    - Label: Assassin
+      Population: P1
+      IsClass: 1
+      Rate: 0.24666667
+      Low: 0.233865
+      High: 0.25993136
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: P1
+      IsClass: 1
+      Rate: 0.27208334
+      Low: 0.25465307
+      High: 0.29024208
+      Trials: 2400
+    - Label: Speedy_Slippery
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.33238095
+      Low: 0.31255525
+      High: 0.35281882
+      Trials: 2100
+    - Label: Speedy_Featherfoot
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.33380952
+      Low: 0.31395963
+      High: 0.35426635
+      Trials: 2100
+    - Label: Fatty_Hoarder
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.24904762
+      Low: 0.23102039
+      High: 0.26799133
+      Trials: 2100
+    - Label: Fatty_Bulwark
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.3042857
+      Low: 0.28497884
+      High: 0.32430735
+      Trials: 2100
+    - Label: Warrior_Relentless
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.08904762
+      Low: 0.0776044
+      High: 0.10199163
+      Trials: 2100
+    - Label: Warrior_Bully
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.15285714
+      Low: 0.138101
+      High: 0.16888106
+      Trials: 2100
+    - Label: Assassin_Spoiler
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.2995238
+      Low: 0.28031325
+      High: 0.3194665
+      Trials: 2100
+    - Label: Assassin_Thief
+      Population: Mixed
+      IsClass: 0
+      Rate: 0.23904762
+      Low: 0.22129276
+      High: 0.25775546
+      Trials: 2100
+    - Label: Warrior
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.12095238
+      Low: 0.111435644
+      High: 0.13116188
+      Trials: 4200
+    - Label: Warrior (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.087916665
+      Low: 0.07723583
+      High: 0.09991461
+      Trials: 2400
+    - Label: Speedy
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.33309525
+      Low: 0.3189991
+      High: 0.34749642
+      Trials: 4200
+    - Label: Speedy (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.35291666
+      Low: 0.33404648
+      High: 0.37225696
+      Trials: 2400
+    - Label: Fatty
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.27666667
+      Low: 0.263346
+      High: 0.29039553
+      Trials: 4200
+    - Label: Fatty (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.29833335
+      Low: 0.28036255
+      High: 0.3169487
+      Trials: 2400
+    - Label: Assassin
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.2692857
+      Low: 0.25608537
+      High: 0.28290772
+      Trials: 4200
+    - Label: Assassin (one per class)
+      Population: Mixed
+      IsClass: 1
+      Rate: 0.26083332
+      Low: 0.2436582
+      High: 0.2787729
+      Trials: 2400

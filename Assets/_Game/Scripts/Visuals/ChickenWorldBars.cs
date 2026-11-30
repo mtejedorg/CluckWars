@@ -1,4 +1,5 @@
 using CluckWars.Gameplay;
+using CluckWars.Injection;
 using CluckWars.Localization;
 using CluckWars.Settings;
 using CluckWars.UI;
@@ -15,8 +16,14 @@ namespace CluckWars.Visuals
     [RequireComponent(typeof(ChickenController))]
     public sealed class ChickenWorldBars : MonoBehaviour
     {
+        /// <summary>Default root-local height of the bar stack (the cargo bar centre) above the pivot, before the class head lift.</summary>
+        public const float DefaultBarHeight = 1.16f;
+
+        /// <summary>Authored root-local height of the cargo bar centre above the pivot, before the class head lift.</summary>
+        public float BarBaseHeight => _barOffset.y;
+
         [Tooltip("Bar stack offset above the chicken's pivot (below the nameplate).")]
-        [SerializeField] private Vector3 _barOffset = new Vector3(0f, 1.16f, 0f);
+        [SerializeField] private Vector3 _barOffset = new Vector3(0f, DefaultBarHeight, 0f);
 
         [Tooltip("Bar width in world units.")]
         [Range(0.3f, 2f)]
@@ -54,7 +61,9 @@ namespace CluckWars.Visuals
         private float _ringDrawRadius;       // live outer radius of the colour stroke, root-local
 
         private int _appliedRingCorner = -2;
+        private float _appliedHiddenAlpha = 1f; // HiddenVisibilityRules alpha baked into _ringBaseColor (A1)
         private Color _ringBaseColor = Color.white;
+        private float _flashUntil = -1f;    // Time.time the identity-ring flash ends (FlashIdentityRing)
         private float _youEmphasis;          // 0..1, GET READY "this is you" marker (YouMarkerRules)
         private bool _ringEmphasised;        // last frame wrote an emphasised scale/alpha
 
@@ -62,6 +71,11 @@ namespace CluckWars.Visuals
         public const float RingAlpha = 0.75f;
 
         private float CargoHeight => _hpHeight * 0.72f;
+
+        private ILogService _log;
+
+        [Inject]
+        public void Construct(ILogService log) => _log = log;
 
         private void Awake()
         {
@@ -160,9 +174,13 @@ namespace CluckWars.Visuals
             _ring.color        = Color.white;
             _ring.sortingOrder = 1;
             SetRingRadius(_ringRadius);
-            if (_ringGhost == null && ProjectContext.HasInstance)
-                ProjectContext.Instance.Container.TryResolve<ILogService>()?.Error("ChickenWorldBars",
+            if (_ringGhost == null)
+            {
+                // Wiring bug, reported on the error path only (the chicken is spawned outside the container).
+                SelfInject.Ensure(this, _log != null);
+                _log?.Error("ChickenWorldBars",
                     "_ringGhostMaterial is not assigned on " + name + ": the identity ring's arc under a food pile is not drawn (Phase 8 D8)");
+            }
         }
 
         /// <summary>Re-sizes the identity ring to clear the class model's body (Phase 8 chunk C R3). Presentation only;
@@ -190,12 +208,18 @@ namespace CluckWars.Visuals
             var obj = _controller.Object;
             bool live = obj != null && obj.IsValid;
 
-            RefreshRing(live);
+            // A hidden bird shows no ring or cargo bar to a remote peer; its owner sees them floored (A1).
+            float hiddenAlpha = HiddenVisibilityRules.AlphaFor(_controller);
+            bool ringShown = hiddenAlpha > 0f;
+            if (_ring != null && _ring.gameObject.activeSelf != ringShown) _ring.gameObject.SetActive(ringShown);
+
+            RefreshRing(live, hiddenAlpha);
             RefreshYouMarker(live);
+            ApplyRingFlash(hiddenAlpha);
             GroundRingStyle.SyncGhost(_ring, _ringGhost, RingAlpha);
 
             bool stunned = _combat != null && _combat.IsRemoved;
-            bool show    = live && !stunned;
+            bool show    = live && !stunned && ringShown;
             if (_barRoot.gameObject.activeSelf != show)
                 _barRoot.gameObject.SetActive(show);
             if (!show) return;
@@ -224,18 +248,10 @@ namespace CluckWars.Visuals
 
             int   carried = Mathf.FloorToInt(_cargo.Cargo);
             int   capInt  = Mathf.FloorToInt(_cargo.Capacity);
-            if (frac >= 1f)
-            {
-                _cargoText.text  = UiText.Get(UiKeys.HudPopFull);
-                _cargoText.color = new Color(1f, 0.18f, 0.08f, 1f);
-            }
-            else
-            {
-                _cargoText.text  = $"{carried}/{capInt}";
-                _cargoText.color = frac >= 0.7f
-                    ? new Color(1f, 0.55f, 0.05f, 1f)
-                    : new Color(0.95f, 0.88f, 0.20f, 1f);
-            }
+            // The number says the same thing as the bar under it, so it takes the bar's own colour
+            // (A22: this ramp used to be a second, hand-copied one).
+            _cargoText.text  = frac >= 1f ? UiText.Get(UiKeys.HudPopFull) : $"{carried}/{capInt}";
+            _cargoText.color = CargoColor(frac);
         }
 
         private void UpdateFill(SpriteRenderer fill, float frac, float height)
@@ -255,20 +271,47 @@ namespace CluckWars.Visuals
             }
         }
 
-        private void RefreshRing(bool live)
+        /// <summary>The player identity colour of the ring (opaque), for presentation that must wear it (the Egg Shell stripe). Read-only.</summary>
+        public Color IdentityColor { get { var c = _ringBaseColor; c.a = 1f; return c; } }
+
+        /// <summary>
+        /// Holds the identity ring at alpha 1.0 for <paramref name="seconds"/>, then lets it fall back to its normal opacity-gated
+        /// value (the Egg Shell close beat). Local presentation only; a hidden remote bird (ring off) shows nothing.
+        /// </summary>
+        public void FlashIdentityRing(float seconds) => _flashUntil = Time.time + Mathf.Max(0f, seconds);
+
+        private void ApplyRingFlash(float hiddenAlpha)
+        {
+            if (_ring == null || _flashUntil < 0f) return;
+            if (Time.time < _flashUntil)
+            {
+                if (hiddenAlpha <= 0f) return;
+                var c = _ringBaseColor;
+                c.a = hiddenAlpha;
+                _ring.color = c;
+                _ringEmphasised = true;     // lets RefreshYouMarker restore the base colour if it was the last writer
+                return;
+            }
+            _flashUntil = -1f;
+            _ring.color = _ringBaseColor;    // back to the current opacity-gated value
+        }
+
+        private void RefreshRing(bool live, float hiddenAlpha)
         {
             if (_ring == null) return;
 
             int corner = live ? _controller.HomeCornerIndex : -1;
-            if (corner == _appliedRingCorner) return;
+            if (corner == _appliedRingCorner && Mathf.Approximately(hiddenAlpha, _appliedHiddenAlpha)) return;
             _appliedRingCorner = corner;
+            _appliedHiddenAlpha = hiddenAlpha;
 
             // The corner's player colour (PlayerPalette, same as the HUD, menus and podium); neutral and
             // fainter until the spawn stamps a corner.
             var c = PlayerPalette.ForCorner(corner);
-            c.a = corner < 0 ? 0.5f : RingAlpha;
+            c.a = (corner < 0 ? 0.5f : RingAlpha) * hiddenAlpha;
             _ringBaseColor = c;
             _ring.color = c;
+            GroundRingStyle.SetEdgeAlpha(_ringEdge, GroundRingStyle.IdentityEdgeAlpha * hiddenAlpha);
         }
 
         /// <summary>
@@ -317,13 +360,13 @@ namespace CluckWars.Visuals
 
         /// <summary>Green above half, ramping through yellow to red as HP drains.</summary>
         private static Color HpColor(float frac) => frac > 0.5f
-            ? Color.Lerp(new Color(0.95f, 0.82f, 0.20f, 1f), new Color(0.30f, 0.80f, 0.32f, 1f), (frac - 0.5f) * 2f)
-            : Color.Lerp(new Color(0.90f, 0.20f, 0.16f, 1f), new Color(0.95f, 0.82f, 0.20f, 1f), frac * 2f);
+            ? Color.Lerp(FeedbackTuning.HealthMidColor, FeedbackTuning.HealthHighColor, (frac - 0.5f) * 2f)
+            : Color.Lerp(FeedbackTuning.HealthLowColor, FeedbackTuning.HealthMidColor, frac * 2f);
 
         /// <summary>Yellow → orange → bright red as the sack fills (red = FULL).</summary>
         private static Color CargoColor(float frac) =>
-            frac >= 1f   ? new Color(1f, 0.18f, 0.08f, 1f) :
-            frac >= 0.7f ? new Color(1f, 0.55f, 0.05f, 1f) :
-                           new Color(0.95f, 0.88f, 0.20f, 1f);
+            frac >= 1f   ? FeedbackTuning.CargoFullColor :
+            frac >= 0.7f ? FeedbackTuning.CargoHighColor :
+                           FeedbackTuning.CargoLowColor;
     }
 }

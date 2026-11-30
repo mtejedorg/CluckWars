@@ -62,6 +62,19 @@ namespace CluckWars.Gameplay
         Endgame = 2,
     }
 
+    /// <summary>What a bot holding a Death Mark does next (<see cref="BotTactics.NextMarkStep"/>).</summary>
+    public enum BotMarkStep : byte
+    {
+        /// <summary>No mark up: the ordinary FSM decides.</summary>
+        None = 0,
+        /// <summary>Hunt the target across the map, keeping the stun back: a stun that ends before the arm is wasted.</summary>
+        Hunt = 1,
+        /// <summary>Target in reach, and a stun cast now still runs when the arm ends: land it.</summary>
+        Stun = 2,
+        /// <summary>Stunned and in kill range: press again.</summary>
+        Kill = 3,
+    }
+
     /// <summary>
     /// The per-class numeric envelope a <see cref="BotStrategy"/> runs inside. Kept
     /// separate from the strategy itself so the <i>shape</i> of the behaviour and its
@@ -73,6 +86,12 @@ namespace CluckWars.Gameplay
 
         /// <summary>Cargo fraction at which the bot heads home under normal conditions.</summary>
         public readonly float ReturnThreshold;
+
+        /// <summary>
+        /// Food carried at which the bot heads home whatever its capacity (0 = none: the fraction alone decides). Read through
+        /// <see cref="BotTactics.ReturnThreshold(in BotProfile, MatchPhase, bool, float)"/>; it applies only to a beak at least this big.
+        /// </summary>
+        public readonly float ReturnAmount;
 
         /// <summary>Cargo fraction above which a nearby rival is treated as a threat to the haul.</summary>
         public readonly float ProtectCargoThreshold;
@@ -103,7 +122,7 @@ namespace CluckWars.Gameplay
 
         public BotProfile(BotStrategy strategy, float returnThreshold, float protectCargoThreshold,
             float dangerRadius, float huntRadius, float huntCargoThreshold, float engageRadius,
-            float guardRadius, float roundTripBias, float leaderFocus, float thinkInterval)
+            float guardRadius, float roundTripBias, float leaderFocus, float thinkInterval, float returnAmount = 0f)
         {
             Strategy              = strategy;
             ReturnThreshold       = returnThreshold;
@@ -116,6 +135,7 @@ namespace CluckWars.Gameplay
             RoundTripBias         = roundTripBias;
             LeaderFocus           = leaderFocus;
             ThinkInterval         = thinkInterval;
+            ReturnAmount          = returnAmount;
         }
 
         /// <summary>Can this profile chase a rival down? False for the two classes that hold position.</summary>
@@ -140,73 +160,11 @@ namespace CluckWars.Gameplay
         // ---- Class table ----------------------------------------------------
 
         /// <summary>
-        /// The strategy and envelope for <paramref name="cls"/>. This is the only place
-        /// class identity is expressed for bots; <c>BotController</c> reads it and never
-        /// switches on <see cref="ChickenClass"/> itself.
+        /// The strategy and envelope for <paramref name="cls"/>, from the one class table
+        /// (<see cref="ChickenClasses"/>, A17); <c>BotController</c> reads it and never
+        /// switches on <see cref="ChickenClass"/> itself. An unknown class gets the Warrior's.
         /// </summary>
-        public static BotProfile ProfileFor(ChickenClass cls) => cls switch
-        {
-            // Warrior — Brawler. Banks late because its income is robbery, not foraging: a
-            // big beakful is the bait that makes rivals come to it. Hunts anyone, loaded or
-            // not, out to a long radius, and guards the pile it is standing on.
-            //
-            // Picks piles on proximity ALONE (roundTripBias 0) — it does not care about the
-            // walk home, because the walk home is exactly when it wants to be jumped.
-            //
-            // This shipped at 0.25 and that was a real inconsistency, not a rounding
-            // preference: any nonzero weight lets a large enough base-distance spread
-            // overwhelm the proximity term, and on a 51.3 m arena those spreads are ordinary.
-            // At 0.25 a pile 5 m away but 26 m from base lost to one 8 m away and 4 m from
-            // base — the Brawler walking to the quiet corner, which is the opposite of the
-            // sentence above it. Pinned twice now: once by
-            // RoundTripBias_IsWhatSeparatesARouteFromAStep against the Runner, and once by
-            // TheBrawler_TakesTheNearerPile_AtEveryBaseDistance, which sweeps the return leg
-            // and so states the property rather than sampling it. If this class is ever meant
-            // to have partial round-trip awareness, argue with the sweep first.
-            //
-            // dangerRadius 4.0 -> 5.5 (2026-10-22, decision A10): 4.0 sat inside the longest
-            // steal reaches (Sneaky Steal 5.4 m, Dive Bomb 3.25 + 2.05 = 5.3 m), so a loaded
-            // Brawler let a thief stand in range without reacting. 5.5 is just past 5.4.
-            ChickenClass.Warrior => new BotProfile(
-                strategy: BotStrategy.Brawler,
-                returnThreshold: 0.85f, protectCargoThreshold: 0.60f, dangerRadius: 5.5f,
-                huntRadius: 11.0f, huntCargoThreshold: 0.10f, engageRadius: 9.0f,
-                guardRadius: 6.0f, roundTripBias: 0.0f, leaderFocus: 0.35f,
-                thinkInterval: 0.28f),
-
-            // Speedy — Runner. The only class that plans a ROUTE: pile choice is a full
-            // round-trip cost, not proximity. Banks at 45% because four fast trips beat two
-            // slow ones, and refuses every fight.
-            ChickenClass.Speedy => new BotProfile(
-                strategy: BotStrategy.Runner,
-                returnThreshold: 0.45f, protectCargoThreshold: 0.10f, dangerRadius: 7.5f,
-                huntRadius: 0f, huntCargoThreshold: 1f, engageRadius: 0f,
-                guardRadius: 0f, roundTripBias: 1.0f, leaderFocus: 0f,
-                thinkInterval: 0.22f),
-
-            // Fatty — Bunker. Does not chase (HuntRadius 0) but is NOT passive: GuardRadius
-            // is what makes its whole control kit reachable. Anything that walks within 7 m
-            // of the pile it is working, or of its own base, eats Ground Quake / Belly Flop.
-            // Highest cargo capacity, so it banks in single big hauls.
-            ChickenClass.Fatty => new BotProfile(
-                strategy: BotStrategy.Bunker,
-                returnThreshold: 0.90f, protectCargoThreshold: 0.35f, dangerRadius: 6.0f,
-                huntRadius: 0f, huntCargoThreshold: 1f, engageRadius: 0f,
-                guardRadius: 7.0f, roundTripBias: 0.6f, leaderFocus: 0.15f,
-                thinkInterval: 0.30f),
-
-            // Assassin — Predator. Cannot forage at all (Peck excludes it), so 100% of its
-            // income is theft plus the execute bounty. Hunts across the map, weights the
-            // scoreboard hardest, and banks the moment it holds anything worth losing.
-            ChickenClass.Assassin => new BotProfile(
-                strategy: BotStrategy.Predator,
-                returnThreshold: 0.30f, protectCargoThreshold: 0.05f, dangerRadius: 6.5f,
-                huntRadius: 16.0f, huntCargoThreshold: 0.05f, engageRadius: 7.0f,
-                guardRadius: 0f, roundTripBias: 0f, leaderFocus: 1.0f,
-                thinkInterval: 0.25f),
-
-            _ => ProfileFor(ChickenClass.Warrior),
-        };
+        public static BotProfile ProfileFor(ChickenClass cls) => ChickenClasses.Of(cls).Bot;
 
         /// <summary>
         /// Identity prefix for <c>[Bot]</c> log lines: class and home corner, e.g.
@@ -457,8 +415,8 @@ namespace CluckWars.Gameplay
         /// </summary>
         public static float FacingErrorDeg(Vector3 forward, Vector3 toTarget)
         {
-            forward.y  = 0f;
-            toTarget.y = 0f;
+            forward = Planar.Flat(forward);
+            toTarget = Planar.Flat(toTarget);
             if (forward.sqrMagnitude < 1e-6f || toTarget.sqrMagnitude < 1e-6f) return 0f;
             return Vector3.Angle(forward, toTarget);
         }
@@ -617,6 +575,64 @@ namespace CluckWars.Gameplay
             return Mathf.Clamp01(leading ? t * 0.55f : Mathf.Min(1f, t * 1.20f));
         }
 
+        /// <summary>
+        /// The cargo fraction this bot heads home at, for a beak of <paramref name="capacity"/> food: <see cref="ReturnThreshold(in BotProfile, MatchPhase, bool)"/>,
+        /// or the share of the beak that <see cref="BotProfile.ReturnAmount"/> food is, whichever is lower. A profile without an amount, or a beak
+        /// smaller than it, keeps the fraction (Maestro, 2026-11-25: the Warrior banks at 12 food however big its beak, so a bigger beak is
+        /// not more time carrying food that a rival can take).
+        /// </summary>
+        public static float ReturnThreshold(in BotProfile profile, MatchPhase phase, bool leading, float capacity)
+        {
+            float fraction = ReturnThreshold(profile, phase, leading);
+            if (profile.ReturnAmount <= 0f || capacity < profile.ReturnAmount) return fraction;
+            return Mathf.Min(fraction, profile.ReturnAmount / capacity);
+        }
+
+        // ---- Steal in passing ---------------------------------------------------
+
+        /// <summary>
+        /// Does a bot on its way home cast Steal now, where it stands? Only the Brawler (the Warrior) does; the rival must carry something to take, the
+        /// bot must have room for it, and the rival must be inside Steal's commit reach: the cast never moves the bot off its path (no detour, no chase).
+        /// </summary>
+        public static bool ShouldStealInPassing(in BotProfile profile, float ownRoom, float rivalStealable, float rivalDist, float stealReach) =>
+            profile.Strategy == BotStrategy.Brawler && ownRoom >= StealInPassingMinRoom && rivalStealable > 0f
+            && rivalDist <= stealReach * CommitReachFraction;
+
+        /// <summary>Free room below which a steal on the way home is not worth the cooldown (a steal moves whole food).</summary>
+        public const float StealInPassingMinRoom = 1f;
+
+        // ---- Death Mark follow-through ------------------------------------------
+
+        /// <summary>
+        /// True while a bot must bank before it may press a new Death Mark: it is loaded to its return threshold, or it is already
+        /// heading home with food in the beak (the return latch keeps banking until empty, so a drop below the threshold mid-deposit
+        /// is no licence to leave with food still carried).
+        /// </summary>
+        public static bool LoadedToBank(float cargo, float cargoFraction, float returnThreshold, bool returning) =>
+            cargoFraction >= returnThreshold || (returning && cargo > 0f);
+
+        /// <summary>How much of the stun a bot keeps beyond the arm: room for a tick of replication and the Kill press.</summary>
+        public const float StunLeadMargin = 0.25f;
+
+        /// <summary>
+        /// The Spoiler bot's hunt. A mark lands anywhere on the map, and the CastPlan ladder knows none of that: left to it, a
+        /// bot fires Ambush at whoever is near and walks where the FSM says, so the mark expires unpressed. The Kill needs the
+        /// stun live at the arm (3 s into a 5 s mark), so the stun goes out only once it will still run
+        /// <see cref="StunLeadMargin"/> past the arm, and while the window has more than that margin left.
+        /// </summary>
+        /// <param name="armRemaining">Seconds until the mark arms (0 once armed).</param>
+        /// <param name="windowRemaining">Seconds until the mark expires.</param>
+        /// <param name="stunInReach">A ready stun would land on the target now (and the target is neither shelled nor control-immune).</param>
+        /// <param name="stunSeconds">That stun's length on this target, after its passive (Bulwark 0.65, Relentless 0.75; Slippery leaves stuns whole since 2026-11-05).</param>
+        public static BotMarkStep NextMarkStep(bool marked, bool canKill, float armRemaining, float windowRemaining,
+            bool stunInReach, float stunSeconds)
+        {
+            if (!marked) return BotMarkStep.None;
+            if (canKill) return BotMarkStep.Kill;
+            bool lastsPastTheArm = armRemaining <= stunSeconds - StunLeadMargin;
+            return stunInReach && lastsPastTheArm && windowRemaining > StunLeadMargin ? BotMarkStep.Stun : BotMarkStep.Hunt;
+        }
+
         // ---- Steal guard (Phase 7 chunk D) ------------------------------------
 
         /// <summary>A rival with a steal ability this close is about to rob a loaded bot (Sneaky Steal's reach).</summary>
@@ -628,14 +644,14 @@ namespace CluckWars.Gameplay
         /// <summary>
         /// Does <paramref name="ability"/> take cargo off a rival? Snatch, Sneaky Steal, Scrap, Dive Bomb
         /// and Spine Coat declare a nominal steal amount; Death Mark's execute moves the whole load
-        /// (<c>RPC_TransferAllToBountyBag</c>), which has no nominal amount.
+        /// (<c>RPC_TransferAllToExecutor</c>), which has no nominal amount.
         /// </summary>
         public static bool IsStealer(AbilityBaseSO ability) =>
-            ability != null && (ability.NominalStealAmount > 0f || ability is MarkKillAbilitySO);
+            ability != null && (ability.NominalStealAmount > 0f || ability.Is(AbilityJob.DeathMark));
 
         /// <summary>Is <paramref name="ability"/> a steal-proof shell (Egg Shell, Turtle Mode)?</summary>
         public static bool IsStealShield(AbilityBaseSO ability) =>
-            ability is EggShellAbilitySO || ability is TurtleModeAbilitySO;
+            ability != null && ability.GrantsStealProof;
 
         /// <summary>
         /// Cast a shell when a loaded bot has a stealer in reach. <paramref name="nearestStealerDist"/>

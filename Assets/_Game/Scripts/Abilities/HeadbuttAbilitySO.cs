@@ -53,36 +53,30 @@ namespace CluckWars.Abilities
         public override float IndicatorRange => Reach;
         public override bool RequiresEnemyInRange => true;
 
-        public override AbilityAimShape AimShape => AbilityAimShape.Cone;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.Cone;
         public override float AimRadius => Reach;
-        public override float AimConeAngle => ConeAngle;
+        public override float AuthoredAimConeAngle => ConeAngle;
 
         // FEEDBACK.md §2.2 / §3.2 case 15. Knockback plus a stagger stun — both refused by Immovable, nothing left over.
         // See AbilityBaseSO.TargetEffectIsPurelyControl for why this is declared
         // rather than inferred from Category, and why a mixed ability stays false.
         public override bool TargetEffectIsPurelyControl => true;
 
+        public override float EmittedKnockback => KnockbackForce;
+
         public override ControlEmission EmittedControl => ControlEmission.Stun(StaggerSeconds);
 
         public override void OnActivate(AbilityContext ctx)
         {
             var caster = ctx.Controller;
-            var origin = caster.transform.position;
 
             GatherTargets(caster, _scratch);
             for (int i = 0; i < _scratch.Count; i++)
             {
-                var victim = _scratch[i];
-
-                var dir = victim.transform.position - origin;
-                dir.y = 0f;
-                if (dir.sqrMagnitude < 0.001f) dir = caster.transform.forward;
-
-                victim.RPC_ApplyKnockback(dir.normalized * KnockbackForce);
-                victim.RPC_ApplyStun(StaggerSeconds, caster.Id);
+                // Both halves name the caster and are judged alike on the victim's side: across a base wall neither lands.
+                caster.KnockAway(_scratch[i], KnockbackForce);
+                SendControl(caster, _scratch[i]);
             }
         }
-
-        public override void OnDeactivate(AbilityContext ctx) { }
     }
 }

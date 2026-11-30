@@ -182,24 +182,20 @@ slice left / right only. The leaderboard dots carry a cream ring too (P4 teal al
 
 ### Ability Accent Colors & Icons
 
-Each ability has a unique accent color (used on hex buttons, cooldown overlays, and VFX) and an **icon glyph**. The accent is authored per `AbilityBaseSO.AccentColor`; the glyph per `AbilityBaseSO.Icon` (blank falls back to the subclass `DefaultIcon`, surfaced via `ResolveIcon()`). 14 abilities across 4 categories (GDD §7.2). Cooldown tier: **S** = short 3–6 s, **M** = medium 8–12 s.
+Each active ability wears an accent colour (range guides, telegraphs, cast VFX; the hex button is tinted by **category**, `UI/AbilityPalette`) and an **icon glyph**. Since B1 (spec 2026-11-06 §12 D3a) an ability asset carries an `AccentKey` and `AbilityBaseSO.AccentColor` reads the palette; `AccentKey.Custom` (retired assets) keeps the asset's own `CustomAccentColor` literal. **The values live in `Assets/_Game/Data/FeedbackPalette.asset`** (`FeedbackPaletteSO`, bound by `ProjectInstaller`), together with the state colours (stun, slow, knock, no-effect grey, ink, cream) that `FeedbackTuning` exposes. The table mirrors the asset; the asset wins. Every accent stays >= 12 CIEDE2000 from every other accent, every state colour and the four player colours (`FeedbackPaletteTests`). The glyph is authored per `AbilityBaseSO.Icon` (blank falls back to the subclass `DefaultIcon`, surfaced via `ResolveIcon()`).
 
-| Category | Ability | Icon | Accent | Hex | CD |
-|---|---|---|---|---|---|
-| Damage  | Flying Peck   | 🪽 | Orange      | #FF7043 | S |
-| Damage  | Cluck Shock   | ⚡ | Deep Orange | #FF5722 | M |
-| Damage  | Peck          | 🐦 | Burnt Orange| #E64A19 | S |
-| Control | Roll & Push   | 🌀 | Light Purple| #AB47BC | S |
-| Control | Feather Trap  | 🪤 | Purple      | #9C27B0 | M |
-| Control | Feather Aura  | 💨 | Deep Purple | #8E24AA | M |
-| Control | Sticky Egg (was Root Egg; ShortLabel STKY) | 🌱 | Dark Purple | #7B1FA2 | M |
-| Defense | Egg Shell     | 🥚 | Light Green | #66BB6A | S |
-| Defense | Turtle Mode   | 🐢 | Green       | #4CAF50 | S |
-| Defense | Spine Coat    | 🦔 | Dark Green  | #43A047 | M |
-| Utility | Speed Burst   | 💨 | Cyan        | #26C6DA | S |
-| Utility | Invisibility  | 👻 | Light Blue  | #00ACC1 | M |
-| Utility | Doppelganger  | 👥 | Teal        | #0097A7 | M |
-| Utility | Sneaky Steal  | 🤏 | Cyan        | #00BCD4 | S |
+| AccentKey | Ability (asset) | Accent (RGB) | Hex | Note |
+|---|---|---|---|---|
+| Steal | Steal (`Snatch`) | (1, 0.3, 0.1) | #FF4C1A |  |
+| Stun | Stun (`WingSlam`) | (1, 0.85, 0.2) | #FFD933 | = the stun state colour |
+| Shove | Shove / Push (`CluckShock`) | (1, 0.55, 0.15) | #FF8C26 |  |
+| Slow | Slow (`FeatherAura`) | (0.3, 0.75, 1) | #4CBFFF | = the slow state colour |
+| Speed | Speed / Zoom (`SpeedBurst`) | (1, 0.93, 0.65) | #FFEDA6 | pale gold-white, kept off stun yellow |
+| Jump | Jump (`Shadowstep`) | (0.4, 0.2, 0.9) | #6633E6 |  |
+| EggShell | Egg Shell (`TurtleMode`) | (0.996, 0.961, 0.878) | #FEF5E0 | = the cream state colour (the egg's colour) |
+| Hide | Hide (`Invisibility`) | (0.6, 0.57, 0.78) | #9991C7 | violet-grey, kept off the no-effect grey |
+| Peck | Peck (`Peck`) | (0.92, 0.66, 0.2) | #EBA833 | warm straw, kept off stun yellow |
+| Hunt | Hunt / Death Mark (`MarkKill`) | (0.9, 0.1, 0.2) | #E61A33 |  |
 
 > **Note on glyph rendering:** the icons are stored on each ability asset and wired into the hex buttons and character-select cards in code. Color-emoji rendering needs a TMP sprite/emoji font (see §9 TBD #11); under the current legacy `UnityEngine.UI.Text` + built-in font, glyphs not in the base font fall back to the short label.
 
@@ -599,7 +595,7 @@ cooldown / drain clips are inset to match.
 | Cancel armed | cream X over the held hex; cream glow strip on the screen edge (`#EdgeGlow*`) |
 | Fizzle | 0.3 s cream slash flash with an ink border, the hex bump, an `Fx_Whiff` puff (scale 0.6 to 1.35 and fade) |
 
-The cluster is laid on a 270 px (about 115 dp) arc around slot 1 for thumb reach. The match board on
+The cluster is laid to the slot roles (2026-11-20; section 6.7 has the numbers) around slot 1 for thumb reach, nothing further than 125 dp from it. The match board on
 the touch layout shows the leader and you (all four on tap and in the last 10 s).
 
 ### 6.7 Touch Controls — MOBA Layout (Mobile)
@@ -620,9 +616,12 @@ Controls follow a **MOBA arc pattern** (Wild Rift / Mobile Legends style). There
 
 | Control | Shape | Size | Anchored pos (from bottom-right) | Notes |
 |---|---|---|---|---|
-| Ability 1 | Hexagon (glossy) | 150 | (−170, 170) | Primary thumb anchor. Slot badge `1`. Tinted with equipped `AccentColor`. |
-| Ability 2 | Hexagon (glossy) | 150 | (−210, 360) | Arc above-left. Slot badge `2`. Radial cooldown + seconds number. |
-| Ability 3 ★ | Hexagon (glossy) | 150 | (−410, 270) | **Assassin only** — hidden when slot 2 is empty. Gold `★` slot badge (Combo). |
+| Ability 1 | Hexagon (glossy) | 150 | (−170, 170) | Income slot, in the corner where the thumb rests. Slot badge `1`. Tinted with equipped `AccentColor`. |
+| Ability 2 | Hexagon (glossy) | 150 | (−188, 360) | Movement slot, above slot 1 and a touch left. Slot badge `2`. Radial cooldown + seconds number. |
+| Ability 3 | Hexagon (glossy) | 150 | (−377, 377) | Flex slot, ON the 45° diagonal through slot 1, furthest out (293 px, 124.6 dp). |
+| Ability 4 | Hexagon (glossy) | 150 | (−360, 188) | Main attack, the mirror image of slot 2 across that diagonal at the same distance (191 px, 5.4° off the horizontal axis). |
+
+Landscape centres are measured from the bottom-right corner (x leftwards, y up). The tilt is small on purpose: a bigger one pushes slot 3 past the 125 dp reach or into slots 2 and 4. **Portrait** is an exact 180 px grid, no tilt (the 749 px panel leaves no room): centres a1 (155,170), a4 (335,170), a2 (155,350), a3 (335,350), the a2 / a3 row at bottom 275 (5 px up so slots 2 and 4 are equidistant from slot 1). The old arc (270 px radius, 40° apart, slot 3 Assassin-only) is gone: every kit has four slots and the Peck hex never hides.
 
 **Left-hand joystick:**
 
@@ -645,22 +644,25 @@ not buttons.
 | Position | bottom centre of the screen |
 | Hexes | scale x0.75 (a 40 px badge becomes 30 px), `PickingMode.Ignore` (not clickable) |
 | Joystick | hidden |
-| Badges | RB / RT / LB / LT on pad = slots 1-4; Q / E / R / F on keyboard. Badge text is at least 28 px on the panel, derived from the real binding tables |
+| Layout | Scheme A (default) and pad: an inverted T, slot 2 on top, slots 4, 1, 3 along the bottom. Scheme B: one row Q W E R (slots 1, 2, 4, 3) |
+| Badges | Pad: A / Y / B / X = slots 1-4 (RB / RT / LB / LT also fire them). Keyboard Scheme A: arrows Down / Up / Right / Left, drawn as one rotated sprite (`Assets/_Game/Art/UI/Atoms/HudArrowUp.png`) because the HUD font has no arrow glyphs; Scheme B: Q / W / R / E. Badge text is at least 28 px on the panel, derived from the real binding tables |
+| Auto-Peck | an **AUTO** pill (cream with an ink rim, 28 px text, `.cw-hex-autotag`) across the bottom of the Peck hex while Auto-Peck is on, touch and strip alike |
 | Cooldown | a number on the hex, tenths of a second under 1 s |
 | In range | the same gold pip as on touch |
 | Held | a held key or trigger scales its hex like a touch hold |
-| Cancel | B on pad, Esc / right mouse on keyboard (no on-screen cancel control) |
-| Back | Start on pad (Esc on keyboard) opens the Leave sheet; with a move held it only cancels the move |
+| Cancel | L3 on pad, Esc / right mouse on keyboard (no on-screen cancel control) |
+| Back | Start on pad (Esc on keyboard) opens the Leave sheet; with a move held it only cancels the move. B on pad backs out of menus, the sheet and the podium only; in a match it is slot 3 |
 
 | Input | Action |
 |---|---|
 | Left stick | move |
-| Right stick | aim (dead zone 0.25, outer 0.95, 150 ms hold) |
-| RB / RT / LB / LT | slots 1 / 2 / 3 / 4: hold to aim, release to use |
-| B | cancel a held move |
+| Right stick | nothing (no aiming on any device since 2026-11-20) |
+| A / Y / B / X, also RB / RT / LB / LT | slots 1 / 2 / 3 / 4: hold to see the reach, release to use (a Peck slot: tap pecks, hold 0.5 s toggles Auto-Peck) |
+| L3 (left stick click) | cancel a held move |
 | Start | Back / Leave sheet |
+| B | menu back only (in a match it is slot 3) |
 
-Hold hint copy (shown for the first 5 holds, `UiText.csv` `hud.hint.hold.pad`): "Hold to see the reach · Let go to use it · B to cancel" Keyboard copy: "Hold to see the reach · Let go to use it · Esc to cancel" Menu navigation hint (`hint.console`): "←→ Select · A Confirm · LB/RB Tab".
+Hold hint copy (shown for the first 5 holds, `UiText.csv` `hud.hint.hold.pad`): "Hold to see the reach · Let go to use it · Click the left stick to cancel" Keyboard copy: "Hold to see the reach · Let go to use it · Esc to cancel" Menu navigation hint (`hint.console`): "←→ Select · A Confirm · LB/RB Tab".
 
 Not verified on a real gamepad yet (unit tests and fakes only).
 

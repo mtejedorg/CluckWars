@@ -102,15 +102,23 @@
             <ui:VisualElement name="ActiveDrain1" class="cw-hex-drain" picking-mode="Ignore">
                 <ui:VisualElement name="ActiveDrainFill1" class="cw-hex-drain-fill" picking-mode="Ignore" />
             </ui:VisualElement>
+            <ui:VisualElement name="PeckCast1" class="cw-hex-peckcast" picking-mode="Ignore">
+                <ui:VisualElement name="PeckCastFill1" class="cw-hex-peckcast-fill" picking-mode="Ignore" />
+            </ui:VisualElement>
             <ui:VisualElement name="Icon1" class="cw-hex-icon" picking-mode="Ignore" />
             <ui:Label name="Label1" text="" class="cw-hex-label" picking-mode="Ignore" />
             <ui:Label name="CooldownNum1" text="" class="cw-hex-cdnum" picking-mode="Ignore" />
+            <ui:Label name="KillText1" text="" class="cw-hex-killtext" picking-mode="Ignore" />
+            <ui:VisualElement name="HuntDot1" class="cw-hex-huntdot" picking-mode="Ignore" />
+            <ui:VisualElement name="HuntGlyph1" class="cw-hex-huntglyph" picking-mode="Ignore" />
+            <ui:Label name="HuntFar1" text="" class="cw-hex-huntfar" picking-mode="Ignore" />
             <ui:VisualElement name="StateGlyph1" class="cw-hex-state" picking-mode="Ignore">
                 <ui:VisualElement name="StateBarA1" class="cw-hex-state-bar cw-hex-state-bar--a" picking-mode="Ignore" />
                 <ui:VisualElement name="StateBarB1" class="cw-hex-state-bar cw-hex-state-bar--b" picking-mode="Ignore" />
             </ui:VisualElement>
             <ui:VisualElement name="Badge1" class="cw-hex-badge" picking-mode="Ignore">
                 <ui:Label name="BadgeText1" text="1" class="cw-hex-badge-text" picking-mode="Ignore" />
+                <ui:VisualElement name="BadgeArrow1" class="cw-hex-badge-arrow" picking-mode="Ignore" />
             </ui:VisualElement>
             <ui:VisualElement name="Pip1" class="cw-hex-pip" picking-mode="Ignore" />
         </ui:VisualElement>
@@ -124,15 +132,23 @@
             <ui:VisualElement name="ActiveDrain2" class="cw-hex-drain" picking-mode="Ignore">
                 <ui:VisualElement name="ActiveDrainFill2" class="cw-hex-drain-fill" picking-mode="Ignore" />
             </ui:VisualElement>
+            <ui:VisualElement name="PeckCast2" class="cw-hex-peckcast" picking-mode="Ignore">
+                <ui:VisualElement name="PeckCastFill2" class="cw-hex-peckcast-fill" picking-mode="Ignore" />
+            </ui:VisualElement>
             <ui:VisualElement name="Icon2" class="cw-hex-icon" picking-mode="Ignore" />
             <ui:Label name="Label2" text="" class="cw-hex-label" picking-mode="Ignore" />
             <ui:Label name="CooldownNum2" text="" class="cw-hex-cdnum" picking-mode="Ignore" />
+            <ui:Label name="KillText2" text="" class="cw-hex-killtext" picking-mode="Ignore" />
+            <ui:VisualElement name="HuntDot2" class="cw-hex-huntdot" picking-mode="Ignore" />
+            <ui:VisualElement name="HuntGlyph2" class="cw-hex-huntglyph" picking-mode="Ignore" />
+            <ui:Label name="HuntFar2" text="" class="cw-hex-huntfar" picking-mode="Ignore" />
             <ui:VisualElement name="StateGlyph2" class="cw-hex-state" picking-mode="Ignore">
                 <ui:VisualElement name="StateBarA2" class="cw-hex-state-bar cw-hex-state-bar--a" picking-mode="Ignore" />
                 <ui:VisualElement name="StateBarB2" class="cw-hex-state-bar cw-hex-state-bar--b" picking-mode="Ignore" />
             </ui:VisualElement>
             <ui:VisualElement name="Badge2" class="cw-hex-badge" picking-mode="Ignore">
                 <ui:Label name="BadgeText2" text="2" class="cw-hex-badge-text" picking-mode="Ignore" />
+                <ui:VisualElement name="BadgeArrow2" class="cw-hex-badge-arrow" picking-mode="Ignore" />
             </ui:VisualElement>
             <ui:VisualElement name="Pip2" class="cw-hex-pip" picking-mode="Ignore" />
         </ui:VisualElement>
@@ -148,15 +164,23 @@
             <ui:VisualElement name="ActiveDrain3" class="cw-hex-drain" picking-mode="Ignore">
                 <ui:VisualElement name="ActiveDrainFill3" class="cw-hex-drain-fill" picking-mode="Ignore" />
             </ui:VisualElement>
+            <ui:VisualElement name="PeckCast3" class="cw-hex-peckcast" picking-mode="Ignore">
+                <ui:VisualElement name="PeckCastFill3" class="cw-hex-peckcast-fill" picking-mode="Ignore" />
+            </ui:VisualElement>
             <ui:VisualElement name="Icon3" class="cw-hex-icon" picking-mode="Ignore" />
             <ui:Label name="Label3" text="" class="cw-hex-label" picking-mode="Ignore" />
             <ui:Label name="CooldownNum3" text="" class="cw-hex-cdnum" picking-mode="Ignore" />
+            <ui:Label name="KillText3" text="" class="cw-hex-killtext" picking-mode="Ignore" />
+            <ui:VisualElement name="HuntDot3" class="cw-hex-huntdot" picking-mode="Ignore" />
+            <ui:VisualElement name="HuntGlyph3" class="cw-hex-huntglyph" picking-mode="Ignore" />
+            <ui:Label name="HuntFar3" text="" class="cw-hex-huntfar" picking-mode="Ignore" />
             <ui:VisualElement name="StateGlyph3" class="cw-hex-state" picking-mode="Ignore">
                 <ui:VisualElement name="StateBarA3" class="cw-hex-state-bar cw-hex-state-bar--a" picking-mode="Ignore" />
                 <ui:VisualElement name="StateBarB3" class="cw-hex-state-bar cw-hex-state-bar--b" picking-mode="Ignore" />
             </ui:VisualElement>
             <ui:VisualElement name="Badge3" class="cw-hex-badge" picking-mode="Ignore">
                 <ui:Label name="BadgeText3" text="3" class="cw-hex-badge-text" picking-mode="Ignore" />
+                <ui:VisualElement name="BadgeArrow3" class="cw-hex-badge-arrow" picking-mode="Ignore" />
             </ui:VisualElement>
             <ui:VisualElement name="Pip3" class="cw-hex-pip" picking-mode="Ignore" />
         </ui:VisualElement>
@@ -171,15 +195,23 @@
             <ui:VisualElement name="ActiveDrain4" class="cw-hex-drain" picking-mode="Ignore">
                 <ui:VisualElement name="ActiveDrainFill4" class="cw-hex-drain-fill" picking-mode="Ignore" />
             </ui:VisualElement>
+            <ui:VisualElement name="PeckCast4" class="cw-hex-peckcast" picking-mode="Ignore">
+                <ui:VisualElement name="PeckCastFill4" class="cw-hex-peckcast-fill" picking-mode="Ignore" />
+            </ui:VisualElement>
             <ui:VisualElement name="Icon4" class="cw-hex-icon" picking-mode="Ignore" />
             <ui:Label name="Label4" text="" class="cw-hex-label" picking-mode="Ignore" />
             <ui:Label name="CooldownNum4" text="" class="cw-hex-cdnum" picking-mode="Ignore" />
+            <ui:Label name="KillText4" text="" class="cw-hex-killtext" picking-mode="Ignore" />
+            <ui:VisualElement name="HuntDot4" class="cw-hex-huntdot" picking-mode="Ignore" />
+            <ui:VisualElement name="HuntGlyph4" class="cw-hex-huntglyph" picking-mode="Ignore" />
+            <ui:Label name="HuntFar4" text="" class="cw-hex-huntfar" picking-mode="Ignore" />
             <ui:VisualElement name="StateGlyph4" class="cw-hex-state" picking-mode="Ignore">
                 <ui:VisualElement name="StateBarA4" class="cw-hex-state-bar cw-hex-state-bar--a" picking-mode="Ignore" />
                 <ui:VisualElement name="StateBarB4" class="cw-hex-state-bar cw-hex-state-bar--b" picking-mode="Ignore" />
             </ui:VisualElement>
             <ui:VisualElement name="Badge4" class="cw-hex-badge" picking-mode="Ignore">
                 <ui:Label name="BadgeText4" text="4" class="cw-hex-badge-text" picking-mode="Ignore" />
+                <ui:VisualElement name="BadgeArrow4" class="cw-hex-badge-arrow" picking-mode="Ignore" />
             </ui:VisualElement>
             <ui:VisualElement name="Pip4" class="cw-hex-pip" picking-mode="Ignore" />
         </ui:VisualElement>

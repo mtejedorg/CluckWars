@@ -1,3 +1,4 @@
+using CluckWars.Injection;
 using System.Collections.Generic;
 using CluckWars.Gameplay;
 using CluckWars.Logging;
@@ -98,9 +99,12 @@ namespace CluckWars.Visuals
         /// which asserts it against <c>InvisibilityAbilitySO.Opacity</c> rather than a literal.</summary>
         public static float MinVisibleOpacityForTests => MinVisibleOpacity;
 
+        /// <summary>Below this a rival counts as invisible (the Death Mark victim's red mood reads it too).</summary>
+        public static float VisibleOpacityThreshold => MinVisibleOpacity;
+
         /// <summary>Ring sits under the §5.1 control-state overlays (orders 2–5), which are
         /// transient and must win; the rival ring is permanent furniture.</summary>
-        private const int RingSortingOrder = 1;
+        public const int RingSortingOrder = 1;
 
         /// <summary>The chevron is screen furniture and must beat every piece of arena
         /// geometry and every world overlay it is drawn over.</summary>
@@ -134,6 +138,20 @@ namespace CluckWars.Visuals
         /// label then, and this indicator draws the chevron at the zone's edge instead (WP7).</summary>
         public bool HidesNameplate => _wasUnderHud;
 
+        /// <summary>This frame's "hidden from the clear viewport" verdict (off the frame or mostly under a HUD information zone):
+        /// exactly when this rival would get an arrow. False while no indicator is shown at all (cloaked, dead, the viewer).</summary>
+        public bool HiddenFromClearViewport { get; private set; }
+
+        /// <summary>Where this rival's edge chevron was last placed (viewport point and bearing), while it shows.</summary>
+        public bool TryGetChevronViewport(out Vector2 at, out Vector2 bearing)
+        {
+            at = _chevronAt;
+            bearing = _chevronBearing;
+            return _chevron != null && _chevron.gameObject.activeSelf;
+        }
+
+        private Vector2 _chevronAt, _chevronBearing;
+
         private SpriteRenderer _ring;
         private SpriteRenderer _ringEdge;      // D9 two-tone edge: ink band + cream rim (GroundRingStyle)
         private SpriteRenderer _ringGhost;     // D8: the arc hidden by a food-pile mound, drawn faint (RingGhost.mat)
@@ -160,8 +178,8 @@ namespace CluckWars.Visuals
                 return;
             }
 
-            // Self-injection per CONVENTIONS. Never gate on ProjectContext.HasInstance: it is false until .Instance is first read.
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            // Self-injection per CONVENTIONS.
+            SelfInject.Ensure(this, _log != null);
 
             _controller = GetComponent<ChickenController>();
             _body = GetComponent<CharacterController>();
@@ -177,6 +195,9 @@ namespace CluckWars.Visuals
 
             // The painted floor ring (decision 2a): created by the first indicator of the first match, before any LateUpdate offers.
             FloorRivalArrows.EnsureForMatch();
+            MarkFeedback.EnsureForMatch();
+            LootFeedback.EnsureForMatch();
+            WarriorFeedback.EnsureForMatch();
             BuildGeometry();
         }
 
@@ -340,7 +361,9 @@ namespace CluckWars.Visuals
             var cam = MatchCamera.Instance != null ? MatchCamera.Instance.Camera : null;
             if (cam == null) cam = Camera.main;
 
-            if (!ShouldShow(cam, out float opacity))
+            HiddenFromClearViewport = false;
+            UpdateMarkCircle(cam);
+            if (!ShouldShow(cam, out float opacity, out bool forcedHunter))
             {
                 _wasOnScreen = false;
                 _wasUnderHud = false;
@@ -348,6 +371,9 @@ namespace CluckWars.Visuals
                 return;
             }
 
+            // The local Assassin's mark (K5r): outside the floor circle its floor arrow carries the hunt marker, forced on even
+            // while the bird is in view and emphasised; inside the circle it has no arrow (the marker is over its head).
+            bool marked = MarkFeedback.IsMarkedByLocal(_controller);
             var tint = TintFor(_controller.HomeCornerIndex);
 
             // On screen = ANY part of the body in frame (with hysteresis on the way out), not just the feet: a bird whose feet
@@ -379,21 +405,82 @@ namespace CluckWars.Visuals
                     out clamped, out bearing);
                 target = chevron ? ScreenEdgeProjection.TargetViewport(cam, transform.position) : default;
             }
+            HiddenFromClearViewport = chevron;
 
-            // Dev prototype (-cw_floorarrows): a rival that would get a chevron is offered to the floor ring round the local
-            // chicken first; if it is represented there, its chevron is suppressed. Off (production): returns false at once.
-            if (chevron && FloorRivalArrows.TryRepresent(GetInstanceID(), transform.position, tint, opacity))
+            if (forcedHunter && !chevron)
             {
-                HideChevron(_wasUnderHud, tint, opacity);
+                // The Death Mark victim's invisible hunter, on screen but beyond the inner circle: direction only. Its floor arrow
+                // (never a ring under a bird the viewer must not see); nothing at all if the floor ring declines.
+                FloorRivalArrows.TryRepresent(GetInstanceID(), transform.position, tint, opacity);
+                HideChevron(false, tint, opacity);
+            }
+            else if (marked && ApplyMarkedArrow(chevron, tint, opacity))
+            {
+                // Handled: the emphasised floor arrow, or none inside the circle.
+            }
+            // A rival that would get a chevron is offered to the floor ring round the local chicken first; if it is represented
+            // there, its chevron is suppressed (decision 2a). Edge-arrow dev builds: returns false at once.
+            else if (chevron && FloorRivalArrows.TryRepresent(GetInstanceID(), transform.position, tint, opacity))
+            {
+                HideChevron(_wasUnderHud && !forcedHunter, tint, opacity);
             }
             else if (chevron)
             {
-                ShowChevron(cam, clamped, bearing, tint, opacity, keepRing: _wasUnderHud);
+                ShowChevron(cam, clamped, bearing, tint, opacity, keepRing: _wasUnderHud && !forcedHunter);
                 QueueForSpread(cam, clamped, target);
             }
             else
             {
                 ShowRing(tint, opacity);
+            }
+        }
+
+        private bool _markInside;
+
+        /// <summary>K5r: whether this rival, as the local hunter's mark, counts as inside the floor circle round the hunter's own
+        /// bird (<see cref="HuntRules.InsideCircle"/>, with its hysteresis). The one value the marker's anchor and the arrow decision
+        /// both read, so the two can never disagree. False for any rival that is not the marked one.</summary>
+        public bool MarkInsideCircle => _markInside;
+
+        /// <summary>The rival ring's outer radius in WORLD metres (the authored root-local radius times the class scale the ground
+        /// anchor inherits). Read-only: the hunter's ground brackets (<see cref="HuntBrackets"/>) stand outside it.</summary>
+        public float RingWorldRadius => _ringRadius * transform.lossyScale.x;
+
+        private void UpdateMarkCircle(Camera cam)
+        {
+            var local = MatchCamera.Instance != null ? MatchCamera.Instance.LocalChicken : null;
+            if (_controller == null || local == null || !MarkFeedback.IsMarkedByLocal(_controller))
+            {
+                _markInside = false;
+                return;
+            }
+            float distance = FloorArrowRules.PlanarDistance(local.transform.position, transform.position);
+            _markInside = HuntRules.InsideCircle(distance, FloorRivalArrows.RingRadiusFor(cam), _markInside);
+        }
+
+        /// <summary>The marked target's arrow (<see cref="MarkedTargetArrowRules"/>): offers the emphasised floor arrow when it is
+        /// outside the circle. True when handled here; false lets the ordinary chevron / ring rule run (floor ring declined).</summary>
+        private bool ApplyMarkedArrow(bool hiddenFromClearViewport, Color tint, float opacity)
+        {
+            bool outside = !_markInside;
+            bool accepted = MarkedTargetArrowRules.OffersFloorArrow(true, outside) &&
+                            FloorRivalArrows.TryRepresentEmphasised(GetInstanceID(), transform.position, MarkFeedback.MarkArrowTint(), opacity);
+            // A concealed bird (Hide) never gets a ring or a chevron here: only its floor arrow, or nothing.
+            bool concealed = _controller.VisualOpacity < MinVisibleOpacity;
+            switch (MarkedTargetArrowRules.Decide(true, outside, hiddenFromClearViewport, accepted))
+            {
+                case MarkedArrowDecision.FloorArrow:
+                    // Off the frame: just the arrow (the ring only under a HUD zone). In view: the ground ring stays too.
+                    if (hiddenFromClearViewport || concealed) HideChevron(!concealed && _wasUnderHud, tint, opacity);
+                    else ShowRing(tint, opacity);
+                    return true;
+                case MarkedArrowDecision.NoArrow:
+                    HideChevron(!concealed && _wasUnderHud, tint, opacity);
+                    return true;
+                default:
+                    if (!concealed) return false;
+                    HideChevron(false, tint, opacity);
+                    return true;
             }
         }
 
@@ -451,9 +538,10 @@ namespace CluckWars.Visuals
         /// valid ability target by Maestro's 2026-08-02 call, so an indicator that quietly
         /// skipped decoys would hand every player a free tell for spotting the fake.
         /// </remarks>
-        private bool ShouldShow(Camera cam, out float opacity)
+        private bool ShouldShow(Camera cam, out float opacity, out bool forcedHunter)
         {
             opacity = 0f;
+            forcedHunter = false;
             if (cam == null) return false;
 
             var obj = _controller.Object;
@@ -463,7 +551,13 @@ namespace CluckWars.Visuals
             var combat = _controller.Combat;
             if (combat != null && combat.IsDead) return false;
 
-            opacity = Mathf.Clamp01(_controller.VisualOpacity);
+            // The Death Mark victim's hunter, invisible beyond the inner circle, still shows its arrow (direction only):
+            // the model decides (MarkPresentationModel.ForceShowHunter). Everyone else: Invisibility hides the indicator.
+            forcedHunter = MarkFeedback.ForcesArrowFor(_controller);
+            // The local hunter's marked target keeps its arrow while hidden (Hide): the marker already tracks it, so the arrow tells
+            // nothing new, and a marker with no arrow would fall back to a full-size edge pin. Direction only, never a ring
+            // (ApplyMarkedArrow).
+            opacity = forcedHunter || MarkFeedback.IsMarkedByLocal(_controller) ? 1f : Mathf.Clamp01(_controller.VisualOpacity);
             return opacity >= MinVisibleOpacity;
         }
 
@@ -512,6 +606,8 @@ namespace CluckWars.Visuals
         /// <paramref name="bearing"/> (viewport axes). Shared by the LateUpdate placement and the spread pass.</summary>
         private void PlaceChevron(Camera cam, Vector2 at, Vector2 bearing)
         {
+            _chevronAt = at;
+            _chevronBearing = bearing;
             float depth = cam.nearClipPlane + FeedbackTuning.RivalChevronDepthOffset;
             var t = _chevron.transform;
             t.position = cam.ViewportToWorldPoint(new Vector3(at.x, at.y, depth));

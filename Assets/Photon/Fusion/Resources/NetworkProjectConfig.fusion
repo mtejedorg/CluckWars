@@ -67,7 +67,11 @@
         "Assembly-CSharp",
         "Assembly-CSharp-firstpass",
         "Fusion.Addons.Physics",
-        "Fusion.Addons.FSM"
+        "Fusion.Addons.FSM",
+        "CluckWars.Gameplay",
+        "CluckWars.Presentation",
+        "CluckWars.Diagnostics",
+        "CluckWars.App"
     ],
     "UseSerializableDictionary": true,
     "NullChecksForNetworkedProperties": true,

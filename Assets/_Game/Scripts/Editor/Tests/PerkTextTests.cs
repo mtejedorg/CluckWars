@@ -20,6 +20,7 @@ namespace CluckWars.Tests
         [TearDown] public void TearDown() => UiText.Reset();
 
         private static int Pct(double fraction) => (int)Math.Round(fraction * 100.0, MidpointRounding.AwayFromZero);
+        private static string N(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 
         /// <summary>(line, detail) the spec's wording table gives for this passive's CURRENT field values.</summary>
         private static (string line, string detail) Expected(PassiveAbilitySO p, MatchConfigSO cfg)
@@ -27,28 +28,44 @@ namespace CluckWars.Tests
             switch (p)
             {
                 case RelentlessPassiveSO r:
-                    return ($"Moves recharge {Pct(1.0 - r.CooldownMultiplier)}% faster.",
-                            "Applies to every move except Peck.");
+                    return ($"Your stuns and slows last {Pct(r.OutgoingDurationMultiplier - 1.0)}% longer.",
+                            $"Your stuns and slows last {Pct(r.OutgoingDurationMultiplier - 1.0)}% longer. " +
+                            $"Stuns, getting stuck and timed slows on you end {Pct(1.0 - r.DurationMultiplier)}% sooner.");
                 case BullyPassiveSO b:
-                    string bully = $"Steal {Pct(b.StealMultiplier - 1.0)}% more, carry {(int)Math.Round(b.BonusCapacity, MidpointRounding.AwayFromZero)} more.";
-                    return (bully, bully);
+                    string bFaster = $"Moves recharge {Pct(1.0 - b.CooldownMultiplier)}% faster, except Peck, which is {Pct(b.PeckCooldownMultiplier - 1.0)}% slower.";
+                    return ($"{bFaster} A stun takes {N(b.HitStealStun)} food, a shove {N(b.HitStealShove)}.",
+                            $"{bFaster} A stun that lands takes {N(b.HitStealStun)} food from that rival, a shove that moves it takes {N(b.HitStealShove)}. " +
+                            $"The same rival can only be hit for food every {N(b.HitStealLockSeconds)} seconds.");
+                case EnforcerPassiveSO e:
+                    return ($"Hit a bird and it owes you. Each debt makes your Steal take {N(e.DebtSteal)} more food.",
+                            "Every stun or shove that lands makes that bird owe you one debt. " +
+                            $"Hit a bird that is pecking, or pecked food up in the last {N(e.FreshSeconds)} seconds, and it owes one more. " +
+                            $"Each debt makes your Steal take {N(e.DebtSteal)} more food, up to {e.DebtCap} debts. " +
+                            $"Debts go away after {N(e.DebtSeconds)} seconds with no new one. Your Peck is {Pct(e.PeckCooldownMultiplier - 1.0)}% slower.");
                 case ThiefPassiveSO t:
-                    string thief = $"Every steal grabs {Pct(t.StealMultiplier - 1.0)}% more.";
-                    return (thief, thief);
+                    int tCap = (int)Math.Round(t.MinimumCapacity, MidpointRounding.AwayFromZero);
+                    return ($"Rob the bird with your loot bag for {t.LootBounty} extra food. {t.ClockPrize} extra food if time runs out. Carry {tCap} food.",
+                            $"One rival carries your loot bag, and only you and that bird can see it. Rob that bird: you grab the food it holds, and {t.LootBounty} new food drops into your beak, as far as it fits. " +
+                            $"A new bag shows up just before your Steal is ready again. If time runs out before anyone reaches {cfg.FoodTargetToWin}, you get {t.ClockPrize} extra food at home. You carry up to {tCap} food.");
                 case SlipperyPassiveSO s:
-                    return ($"Stuns, getting stuck and timed slows end {Pct(1.0 - s.DurationMultiplier)}% sooner.",
-                            "Zone, aura, pile and bump slows still apply in full.");
+                    return ($"Ability slows on you are {Pct(1.0 - s.Resist)}% weaker and end {Pct(1.0 - s.Resist)}% sooner.",
+                            "Stuns still land in full. Pile and bump slows still apply.");
                 case BulwarkPassiveSO w:
                     return ("Barely budges when shoved.",
                             $"Knockback cut by {Pct(1.0 - w.KnockbackMultiplier)}%. Stuns, getting stuck and timed slows end {Pct(1.0 - w.DurationMultiplier)}% sooner.");
                 case HoarderPassiveSO h:
                     int cap = (int)Math.Round(h.MinimumCapacity, MidpointRounding.AwayFromZero);
                     return ($"Carry {cap} food in one trip.", $"Carries at least {cap} food.");
-                case FeatherfootPassiveSO _:
-                    return ("Piles and bumps never slow you.", "Food piles and bumping into rivals never slow you down.");
+                case FeatherfootPassiveSO f:
+                    return ($"Bank {Pct(f.DepositRateMultiplier - 1.0)}% faster. Piles and bumps never slow you.",
+                            $"You bank food {Pct(f.DepositRateMultiplier - 1.0)}% faster, and food piles and bumping into rivals never slow you down.");
                 case SpoilerPassiveSO sp:
-                    return ($"+{sp.BonusFood} food if time runs out.",
-                            $"If nobody reaches {cfg.FoodTargetToWin} before time's up, you bank {sp.BonusFood} bonus food first.");
+                    int spCap = (int)Math.Round(sp.MinimumCapacity, MidpointRounding.AwayFromZero);
+                    // The pull is the Hunt's own number, read here from the Hunt asset the registry holds.
+                    var hunt = TestAssets.Load<AbilityRegistrySO>(TestAssets.AbilityRegistryPath).All.OfType<MarkKillAbilitySO>().Single();
+                    string pull = hunt.LeaderPickWeight.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+                    return ($"Your Hunt goes after the bird with the most food {pull} times more often. Carry {spCap} food.",
+                            $"The bird with the most food at home is {pull} times as likely to be hunted. A kill fills your beak with food: you carry up to {spCap} food.");
                 default:
                     Assert.Fail($"{p.name} ({p.GetType().Name}) has no perk-text expectation. A new passive needs " +
                                 "a perk.*.line template in UiText.csv, PerkLineKey/PerkArgs on the class, and a row here.");
@@ -69,7 +86,9 @@ namespace CluckWars.Tests
         /// ModifyControlDuration only shortens TIMED effects (stuns, roots, Dust Kick's slow).
         /// Presence slows (zones, Feather Aura, the pile and collision slows) have no duration and
         /// get no reduction (balance proposal 2026-10 §1.1), so "Slows ... end N% sooner" promised
-        /// coverage of one slow in five. Any slow claim must say "timed slows".
+        /// coverage of one slow in five. Any slow claim must say "timed slows" — or "ability slows"
+        /// for Slippery, which since 2026-11-05 also cuts zone / aura slows short (its zone window)
+        /// but never the pile or bump slow.
         /// </summary>
         private static void AssertNoBlanketSlowClaim(string text, string who)
         {
@@ -77,7 +96,8 @@ namespace CluckWars.Tests
             Assert.IsFalse(lower.StartsWith("slows") || lower.Contains(" slows, stuns") || lower.Contains("covers slows"),
                 $"{who}: '{text}' claims every slow is shortened; only timed slows are.");
             if (lower.Contains("slows") && lower.Contains("sooner"))
-                StringAssert.Contains("timed slows", lower, $"{who}: a 'sooner' claim about slows must say 'timed slows'.");
+                Assert.IsTrue(lower.Contains("timed slows") || lower.Contains("ability slows"),
+                    $"{who}: a 'sooner' claim about slows must say 'timed slows' or 'ability slows'.");
         }
 
         [Test]
@@ -85,7 +105,7 @@ namespace CluckWars.Tests
         {
             foreach (var p in ShippedPassives(out var cfg))
             {
-                if (!(p is SlipperyPassiveSO) && !(p is BulwarkPassiveSO)) continue;
+                if (!(p is SlipperyPassiveSO) && !(p is BulwarkPassiveSO) && !(p is RelentlessPassiveSO)) continue;
                 AssertNoBlanketSlowClaim(p.PerkLine(cfg), p.name + " line");
                 AssertNoBlanketSlowClaim(p.PerkDetail(cfg), p.name + " detail");
                 AssertNoBlanketSlowClaim(p.Description, p.name + " description");
@@ -125,16 +145,30 @@ namespace CluckWars.Tests
         {
             // The point of templating: a balance edit can never leave stale prose behind.
             var relentless = ScriptableObject.CreateInstance<RelentlessPassiveSO>();
+            var bully = ScriptableObject.CreateInstance<BullyPassiveSO>();
+            var enforcer = ScriptableObject.CreateInstance<EnforcerPassiveSO>();
             var bulwark = ScriptableObject.CreateInstance<BulwarkPassiveSO>();
             var hoarder = ScriptableObject.CreateInstance<HoarderPassiveSO>();
             try
             {
-                relentless.CooldownMultiplier = 0.5f;
+                bully.CooldownMultiplier = 0.5f;
+                bully.PeckCooldownMultiplier = 1.5f;
+                bully.HitStealStun = 3f;
+                bully.HitStealShove = 1.5f;
+                enforcer.DebtSteal = 4f;
+                enforcer.DebtCap = 2;
+                enforcer.FreshSeconds = 2f;
+                relentless.OutgoingDurationMultiplier = 1.5f;
+                relentless.DurationMultiplier = 0.6f;
                 bulwark.DurationMultiplier = 0.5f;
                 bulwark.KnockbackMultiplier = 0.1f;
                 hoarder.MinimumCapacity = 55f;
 
-                Assert.AreEqual("Moves recharge 50% faster.", relentless.PerkLine());
+                Assert.AreEqual("Moves recharge 50% faster, except Peck, which is 50% slower. A stun takes 3 food, a shove 1.5.", bully.PerkLine());
+                StringAssert.Contains("take 4 more food, up to 2 debts", enforcer.PerkDetail());
+                StringAssert.Contains("in the last 2 seconds", enforcer.PerkDetail());
+                Assert.AreEqual("Your stuns and slows last 50% longer. Stuns, getting stuck and timed slows on you end 40% sooner.",
+                    relentless.PerkDetail());
                 Assert.AreEqual("Knockback cut by 90%. Stuns, getting stuck and timed slows end 50% sooner.", bulwark.PerkDetail());
                 Assert.AreEqual("Carry 55 food in one trip.", hoarder.PerkLine(),
                     "The Hoarder line must carry {cap} from MinimumCapacity, not a fixed phrase.");
@@ -142,6 +176,8 @@ namespace CluckWars.Tests
             finally
             {
                 UnityEngine.Object.DestroyImmediate(relentless);
+                UnityEngine.Object.DestroyImmediate(bully);
+                UnityEngine.Object.DestroyImmediate(enforcer);
                 UnityEngine.Object.DestroyImmediate(bulwark);
                 UnityEngine.Object.DestroyImmediate(hoarder);
             }
@@ -155,39 +191,76 @@ namespace CluckWars.Tests
             foreach (var p in ShippedPassives(out var cfg))
             {
                 if (!(p is SpoilerPassiveSO sp)) continue;
-                Assert.AreEqual($"If nobody reaches {cfg.FoodTargetToWin} before time's up, you bank {sp.BonusFood} bonus food first.",
-                    sp.Description);
+                Assert.AreEqual(Expected(sp, cfg).detail, sp.Description);
                 return;
             }
             Assert.Fail("No Spoiler in the ability registry.");
         }
 
         [Test]
-        public void RelentlessAsset_Description_IsTheLinePlusTheDetail_WithTheCurrentNumbers()
+        public void ThiefAsset_Description_IsTheLineTemplate_WithTheCurrentNumbers()
         {
-            // Round-4 finding 18: the asset said "Every move except Peck recharges 25% faster." while the menu line said
-            // "Moves recharge 25% faster." Pinned like Spoiler: the stored text is the two templates, joined.
             foreach (var p in ShippedPassives(out var cfg))
             {
-                if (!(p is RelentlessPassiveSO r)) continue;
-                Assert.AreEqual($"Moves recharge {Pct(1.0 - r.CooldownMultiplier)}% faster. Applies to every move except Peck.", r.Description);
-                Assert.AreEqual(r.PerkLine(cfg) + " " + r.PerkDetail(cfg), r.Description);
+                if (!(p is ThiefPassiveSO t)) continue;
+                Assert.AreEqual(Expected(t, cfg).line, t.Description, "the stored text is the line template (the detail is too long for the ability strip: 140 characters)");
                 return;
             }
-            Assert.Fail("No Relentless in the ability registry.");
+            Assert.Fail("No Thief in the ability registry.");
         }
 
         [Test]
-        public void SpoilerDetail_WithoutAMatchConfig_IsLoudNotBlank()
+        public void BullyAsset_Description_IsTheLinePlusTheDetail_WithTheCurrentNumbers()
         {
-            var spoiler = ScriptableObject.CreateInstance<SpoilerPassiveSO>();
+            // Round-4 finding 18 (then on Relentless, whose cooldown cut moved to Bully on 2026-11-05): the asset and the
+            // menu line must not drift. Pinned like Thief: the stored text is the line template (line plus detail is past the strip's 140 characters
+            // since the hit-steal and the slower Peck joined the text, 2026-11-25).
+            foreach (var p in ShippedPassives(out var cfg))
+            {
+                if (!(p is BullyPassiveSO b)) continue;
+                Assert.AreEqual(Expected(b, cfg).line, b.Description);
+                Assert.AreEqual(b.PerkLine(cfg), b.Description);
+                return;
+            }
+            Assert.Fail("No Bully in the ability registry.");
+        }
+
+        [Test]
+        public void RelentlessAsset_Description_IsTheDetail_WithTheCurrentNumbers()
+        {
+            // Relentless is shelved (out of the registry, 2026-11-25) but its asset and text are kept for a possible return.
+            var r = (RelentlessPassiveSO)WarriorPassiveDataTests.ShelvedRelentless();
+            var cfg = TestAssets.Load<MatchConfigSO>(TestAssets.MatchConfigPath);
+            Assert.AreEqual($"Your stuns and slows last {Pct(r.OutgoingDurationMultiplier - 1.0)}% longer. " +
+                            $"Stuns, getting stuck and timed slows on you end {Pct(1.0 - r.DurationMultiplier)}% sooner.", r.Description);
+            Assert.AreEqual(r.PerkDetail(cfg), r.Description);
+        }
+
+        [Test]
+        public void EnforcerAsset_Description_IsTheLineTemplate_WithTheCurrentNumbers()
+        {
+            foreach (var p in ShippedPassives(out var cfg))
+            {
+                if (!(p is EnforcerPassiveSO e)) continue;
+                Assert.AreEqual(Expected(e, cfg).line, e.Description, "the stored text is the line template (the detail is too long for the ability strip: 140 characters)");
+                Assert.LessOrEqual(e.Description.Length, 140);
+                StringAssert.DoesNotContain("extortion", (e.PerkLine(cfg) + e.PerkDetail(cfg)).ToLowerInvariant(), "kids' game wording");
+                return;
+            }
+            Assert.Fail("No Enforcer in the ability registry.");
+        }
+
+        [Test]
+        public void ThiefDetail_WithoutAMatchConfig_IsLoudNotBlank()
+        {
+            var thief = ScriptableObject.CreateInstance<ThiefPassiveSO>();
             try
             {
-                StringAssert.Contains("#goal#", spoiler.PerkDetail(null),
+                StringAssert.Contains("#goal#", thief.PerkDetail(null),
                     "With no MatchConfig, {goal} must render as a visible marker, not vanish.");
                 Assert.IsNotEmpty(UiText.Problems, "The missing {goal} argument must be reported.");
             }
-            finally { UnityEngine.Object.DestroyImmediate(spoiler); }
+            finally { UnityEngine.Object.DestroyImmediate(thief); }
         }
 
         [Test]
@@ -202,12 +275,17 @@ namespace CluckWars.Tests
                 switch (p)
                 {
                     case RelentlessPassiveSO r:
-                        StringAssert.Contains($"{Pct(1.0 - r.CooldownMultiplier)}%", r.Description);
-                        StringAssert.Contains("except Peck", r.Description);
+                        StringAssert.Contains($"{Pct(r.OutgoingDurationMultiplier - 1.0)}% longer", r.Description);
+                        StringAssert.Contains($"{Pct(1.0 - r.DurationMultiplier)}% sooner", r.Description);
+                        AssertNoBlanketSlowClaim(r.Description, r.name);
+                        break;
+                    case EnforcerPassiveSO e:
+                        StringAssert.Contains($"{N(e.DebtSteal)} more food", e.Description);
                         break;
                     case SlipperyPassiveSO s:
-                        StringAssert.Contains($"{Pct(1.0 - s.DurationMultiplier)}%", s.Description);
+                        StringAssert.Contains($"{Pct(1.0 - s.Resist)}%", s.Description);
                         AssertNoBlanketSlowClaim(s.Description, s.name);
+                        Assert.AreEqual(s.PerkLine(null), s.Description, "the stored text is the line template");
                         break;
                     case BulwarkPassiveSO w:
                         StringAssert.Contains($"{Pct(1.0 - w.KnockbackMultiplier)}%", w.Description);
@@ -215,20 +293,28 @@ namespace CluckWars.Tests
                         AssertNoBlanketSlowClaim(w.Description, w.name);
                         break;
                     case BullyPassiveSO b:
-                        StringAssert.Contains($"{Pct(b.StealMultiplier - 1.0)}%", b.Description);
-                        StringAssert.Contains($"carry {(int)Math.Round(b.BonusCapacity, MidpointRounding.AwayFromZero)} more", b.Description);
+                        StringAssert.Contains($"{Pct(1.0 - b.CooldownMultiplier)}%", b.Description);
+                        StringAssert.Contains("except Peck", b.Description);
+                        StringAssert.Contains($"{Pct(b.PeckCooldownMultiplier - 1.0)}% slower", b.Description);
+                        StringAssert.Contains($"takes {N(b.HitStealStun)} food", b.Description);
                         break;
                     case ThiefPassiveSO t:
-                        StringAssert.Contains($"{Pct(t.StealMultiplier - 1.0)}%", t.Description);
+                        StringAssert.Contains($"for {t.LootBounty} extra food", t.Description);
+                        StringAssert.Contains($"{t.ClockPrize} extra food if time runs out", t.Description);
+                        StringAssert.Contains($"Carry {(int)Math.Round(t.MinimumCapacity, MidpointRounding.AwayFromZero)} food", t.Description);
+                        StringAssert.DoesNotContain("more", t.Description, "the 1.6x on every steal is gone: no text may still promise a bigger steal");
                         break;
                     case HoarderPassiveSO h:
                         StringAssert.Contains($"{(int)Math.Round(h.MinimumCapacity, MidpointRounding.AwayFromZero)} food", h.Description);
                         break;
                     case SpoilerPassiveSO sp:
-                        StringAssert.Contains($"{sp.BonusFood} bonus food", sp.Description);
+                        StringAssert.DoesNotContain("bonus food", sp.Description, "the Spoiler's end-of-clock prize is gone: no text may still promise it");
+                        StringAssert.Contains($"carry up to {(int)Math.Round(sp.MinimumCapacity, MidpointRounding.AwayFromZero)} food", sp.Description);
                         break;
                     case FeatherfootPassiveSO f:
                         StringAssert.Contains("never slow", f.Description);
+                        StringAssert.Contains($"bank food {Pct(f.DepositRateMultiplier - 1.0)}% faster", f.Description);
+                        Assert.AreEqual(f.PerkDetail(null), f.Description, "the stored text is the detail template");
                         // A6: the text must name both slows the passive ignores.
                         Assert.IsTrue(f.IgnoresPileSlow(null) && f.IgnoresCollisionSlow(null),
                             "Featherfoot ignores the pile slow and the collision slow (A6).");

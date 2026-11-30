@@ -1,7 +1,7 @@
+using CluckWars.Injection;
 using System.Collections.Generic;
 using CluckWars.Abilities;
 using CluckWars.Logging;
-using CluckWars.Visuals;
 using Fusion;
 using UnityEngine;
 using Zenject;
@@ -67,7 +67,20 @@ namespace CluckWars.Gameplay
         /// All currently alive AbilityZones on this peer. Read by
         /// <see cref="ChickenController"/> to apply slow sources without RPCs.
         /// </summary>
-        public static readonly List<AbilityZone> ActiveZones = new List<AbilityZone>();
+        private static readonly System.Collections.Generic.List<AbilityZone> s_activeZones = new System.Collections.Generic.List<AbilityZone>();
+
+        /// <summary>
+        /// Every live zone on this peer, in registration order. Read-only: only AbilityZone adds and removes itself
+        /// (Spawned / Despawned), so nothing else can leave a stale or foreign entry. Iterate by index (a
+        /// <c>foreach</c> over the interface boxes its enumerator).
+        /// </summary>
+        public static System.Collections.Generic.IReadOnlyList<AbilityZone> ActiveZones { get; } = s_activeZones.AsReadOnly();
+
+        private static void Register(AbilityZone item) => s_activeZones.Add(item);
+        private static void Unregister(AbilityZone item) => s_activeZones.Remove(item);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRegistry() => s_activeZones.Clear();
 
         // ---- Serialized tunables ----------------------------------------------
 
@@ -249,7 +262,7 @@ namespace CluckWars.Gameplay
             {
                 // The zone and its caster reach this peer in the same snapshot, so the caster has moved at most its
                 // drift over the zone authority's latency (0 on the authority, which spawns inside the caster's tick).
-                float latency = HasStateAuthority ? 0f : ExecuteRules.RemoteLatency((float)Runner.GetPlayerRtt(Object.StateAuthority));
+                float latency = HasStateAuthority ? 0f : ChickenCombat.PeerLatency(Runner, Object.StateAuthority);
                 _seen.HasCasterAtSpawn = true;
                 _seen.CasterAtSpawn = caster.transform.position;
                 _seen.CasterDriftSpeed = ChickenCargo.DriftSpeed(caster);
@@ -327,10 +340,15 @@ namespace CluckWars.Gameplay
         /// centre where the caster stood when this peer first saw it, inside its authored life, the radius clamped to the
         /// pool's authored one, and the position sample (<paramref name="sampleTime"/>) recorded no earlier than this peer first saw
         /// the zone. Read by <c>ChickenController</c>'s root-claim check.
+        ///
+        /// The evidence and the wall from one loop, so no zone can be read without passing the same filters: only a zone that
+        /// vouches for this sample has a say. History vouches (<paramref name="point"/>, blink and lag tolerance), but the zone
+        /// clears the wall only if it is on the victim's side both at that sample and now (<paramref name="current"/>).
         /// </summary>
-        public static bool ContainsRootOf(ChickenController caster, Vector3 point, float sampleTime, float margin, in ControlClaimRules.Ceiling ceiling)
+        public static ControlClaimRules.RootZoneScan ScanRootZonesOf(ChickenController caster, Vector3 point, Vector3 current, float sampleTime, float margin, in ControlClaimRules.Ceiling ceiling)
         {
-            if (caster == null || caster.Object == null || !caster.Object.IsValid) return false;
+            var scan = default(ControlClaimRules.RootZoneScan);
+            if (caster == null || caster.Object == null || !caster.Object.IsValid) return scan;
             var owner = caster.Id;
             var authority = caster.Object.StateAuthority;
             float now = Time.realtimeSinceStartup;
@@ -339,20 +357,20 @@ namespace CluckWars.Gameplay
             {
                 var z = ActiveZones[i];
                 if (z == null || !z._seenAsRoot || z._seen.Owner != owner) continue;
-                if (!ControlClaimRules.SampleCountsForZone(sampleTime, z._seen.FirstSeenAt)) continue;
-                if (ControlClaimRules.RootZoneVouches(Evidence(z._seen, authority, now), point, margin, ceiling))
-                    return true;
+                ControlClaimRules.AddRootZone(ref scan, Evidence(z._seen, authority, now),
+                    ControlClaimRules.SampleCountsForZone(sampleTime, z._seen.FirstSeenAt), point, margin, ceiling,
+                    PlayerBase.WallBetween(z._seen.Center, point) || PlayerBase.WallBetween(z._seen.Center, current));
             }
 
             for (int i = 0; i < _recentRoots.Count; i++)
             {
                 var r = _recentRoots[i];
                 if (r.Owner != owner || now - r.DespawnedAt > RecentRootWindowSeconds) continue;
-                if (!ControlClaimRules.SampleCountsForZone(sampleTime, r.FirstSeenAt)) continue;
-                if (ControlClaimRules.RootZoneVouches(Evidence(r, authority, now), point, margin, ceiling))
-                    return true;
+                ControlClaimRules.AddRootZone(ref scan, Evidence(r, authority, now),
+                    ControlClaimRules.SampleCountsForZone(sampleTime, r.FirstSeenAt), point, margin, ceiling,
+                    PlayerBase.WallBetween(r.Center, point) || PlayerBase.WallBetween(r.Center, current));
             }
-            return false;
+            return scan;
         }
 
         private ILogService _log;
@@ -406,9 +424,9 @@ namespace CluckWars.Gameplay
 
         public override void Spawned()
         {
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            SelfInject.Ensure(this, _log != null);
 
-            ActiveZones.Add(this);
+            Register(this);
             LocalJoinClock.Note(Runner);   // a zone in a joiner's first snapshot can be the first thing it sees
 
             if (HasStateAuthority && !HasSpawnPosition)
@@ -443,7 +461,7 @@ namespace CluckWars.Gameplay
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             MatchSignals.RoundReset -= OnRoundReset;
-            ActiveZones.Remove(this);
+            Unregister(this);
             // From the local snapshot, never gated on hasState (W1): see ObserveRootEvidence.
             if (_seenAsRoot) RememberDespawnedRoot(_seen);
             _seenAsRoot = false;   // pooled: the next life observes its own
@@ -531,12 +549,14 @@ namespace CluckWars.Gameplay
                 if (AreaEffectRules.IgnoresChicken(chicken.Id == OwnerChicken, chicken.IsDecoy)) continue;
                 if (chicken.Combat != null && chicken.Combat.IsRemoved) continue;
                 if (!AreaEffectRules.IsInside(center, radius, chicken.transform.position)) continue;
+                // Zone centre against victim: the egg stays armed for whoever walks in on this side of the wall.
+                if (PlayerBase.WallBetween(center, chicken.transform.position)) continue;
                 if (!_entered.Add(chicken.Id)) continue;   // already fired on this chicken in this life
 
                 // Names the caster, not this zone: the victim's authority checks the sender against the
                 // caster's state authority (the zone's own), and may never have seen this zone at all
                 // when it is consumed in its first ticks (F4, see ContainsRootOf).
-                chicken.RPC_ApplyRoot(RootDuration, OwnerChicken);
+                ChickenController.SendControlFrom(OwnerChicken, null, chicken, ControlEmission.Root(RootDuration));
                 _log?.Debug(Source, $"Root applied to {chicken.name}.");
 
                 // No hit-attribution push here, deliberately: this method is behind
@@ -639,7 +659,7 @@ namespace CluckWars.Gameplay
             {
                 var chicken = all[i];
                 if (!IsCaught(chicken, center, radius) || !_confirmed.Add(chicken.Id)) continue;
-                chicken.GetComponent<HitFeedback>()?.NotifyAttacker(center);   // missing component: see NotifyCaughtVictims
+                chicken.LocalEvents.RaiseAttackerNamed(center);   // nobody listening: see NotifyCaughtVictims
                 caughtSomeone = true;
             }
             if (caughtSomeone) NotifyOwnerZoneTriggered(Runner);
@@ -690,10 +710,10 @@ namespace CluckWars.Gameplay
                 var chicken = all[i];
                 if (!IsCaught(chicken, center, radius)) continue;
 
-                // Same lookup NotifyOwnerZoneTriggered uses. A missing component is already
-                // reported loudly there once per zone; staying quiet here avoids one warning
-                // per victim per frame for the same prefab fault.
-                chicken.GetComponent<HitFeedback>()?.NotifyAttacker(center);
+                // A local event the victim's presentation listens to (HitFeedback draws the bearing). Nobody
+                // listening is the prefab fault NotifyOwnerZoneTriggered reports once per zone; staying quiet
+                // here avoids one warning per victim per frame for the same fault.
+                chicken.LocalEvents.RaiseAttackerNamed(center);
             }
         }
 
@@ -723,6 +743,8 @@ namespace CluckWars.Gameplay
 
             var obj = chicken.Object;
             if (obj == null || !obj.IsValid) return false;
+            // A confirmation must not show a hit that did nothing (BaseWallRules, zone centre against victim).
+            if (PlayerBase.WallBetween(center, chicken.transform.position)) return false;
 
             return AreaEffectRules.IsInside(center, radius, chicken.transform.position);
         }
@@ -747,15 +769,12 @@ namespace CluckWars.Gameplay
                 return;
             }
 
-            var feedback = owner.GetComponent<HitFeedback>();
-            if (feedback == null)
+            // A local event the caster's presentation listens to (HitFeedback draws the confirmation).
+            if (!owner.LocalEvents.RaiseZoneTriggered())
             {
-                _log?.Warn(Source, $"Zone owner '{owner.name}' has no HitFeedback component — " +
-                    "placed-zone cast confirmation dropped. Check the Chicken prefab.");
-                return;
+                _log?.Warn(Source, $"Zone owner '{owner.name}' has nothing listening for the zone confirmation " +
+                    "(no HitFeedback component?) — placed-zone cast confirmation dropped. Check the Chicken prefab.");
             }
-
-            feedback.NotifyZoneTriggered();
         }
     }
 }

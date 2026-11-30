@@ -1,3 +1,4 @@
+using CluckWars.Injection;
 using CluckWars.Logging;
 using Fusion;
 using UnityEngine;
@@ -145,7 +146,20 @@ namespace CluckWars.Gameplay
         [Min(0f)]
         [SerializeField] private float _permanentRegenPerSecond = 0.5f;
 
-        public static readonly System.Collections.Generic.List<FoodPile> ActivePiles = new System.Collections.Generic.List<FoodPile>();
+        private static readonly System.Collections.Generic.List<FoodPile> s_activePiles = new System.Collections.Generic.List<FoodPile>();
+
+        /// <summary>
+        /// Every live food pile on this peer, in registration order. Read-only: only FoodPile adds and removes itself
+        /// (Spawned / Despawned), so nothing else can leave a stale or foreign entry. Iterate by index (a
+        /// <c>foreach</c> over the interface boxes its enumerator).
+        /// </summary>
+        public static System.Collections.Generic.IReadOnlyList<FoodPile> ActivePiles { get; } = s_activePiles.AsReadOnly();
+
+        private static void Register(FoodPile item) => s_activePiles.Add(item);
+        private static void Unregister(FoodPile item) => s_activePiles.Remove(item);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRegistry() => s_activePiles.Clear();
 
         [Networked] public float Amount { get; set; }
         [Networked] public float MaxAmount { get; set; }
@@ -250,6 +264,13 @@ namespace CluckWars.Gameplay
             PileFootprintShape.DistanceToSurfaceXZ(worldPos, transform.position, transform.eulerAngles.y, CurrentFootprint);
 
         /// <summary>
+        /// <see cref="DistanceToSurface"/> against the FULL footprint: the largest surface any peer's replica of this pile
+        /// can show, so never further than the distance a requester measured on its own (possibly staler) replica.
+        /// </summary>
+        private float DistanceToFullSurface(Vector3 worldPos) =>
+            PileFootprintShape.DistanceToSurfaceXZ(worldPos, transform.position, transform.eulerAngles.y, FullFootprint);
+
+        /// <summary>
         /// True when a chicken standing at <paramref name="worldPos"/> is close enough to
         /// the pile's SURFACE to drain it. Replaces the old centre-distance test, which
         /// silently stopped firing as soon as a pile grew wider than its collect radius.
@@ -275,8 +296,8 @@ namespace CluckWars.Gameplay
 
         public override void Spawned()
         {
-            ActivePiles.Add(this);
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            Register(this);
+            SelfInject.Ensure(this, _log != null);
 
             // Every peer applies the stamped yaw (and, off the authority, the stamped position) itself — the root has no
             // NetworkTransform, and the collider, carve and visuals all hang off this one transform.
@@ -314,7 +335,7 @@ namespace CluckWars.Gameplay
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             _placed = false;   // pooled: the next life re-applies its own stamp
-            ActivePiles.Remove(this);
+            Unregister(this);
         }
 
         /// <summary>
@@ -443,29 +464,56 @@ namespace CluckWars.Gameplay
         }
 
         /// <summary>
-        /// Asks the pile's state authority to remove up to <paramref name="amount"/> food.
-        /// Caller is expected to have already credited their own cargo for the same amount;
-        /// any over-request (pile empty / under-supplied) just clamps to whatever's left
-        /// above <see cref="DrainFloor"/>.
+        /// Asks the pile's state authority to remove up to <paramref name="amount"/> food for the chicken whose
+        /// cargo is <paramref name="peckerCargoId"/> (<c>ChickenCargo.RequestPeck</c>). The pecker has credited
+        /// nothing: the pile removes what is really left above <see cref="DrainFloor"/> and reports that amount
+        /// back (<c>ChickenCargo.RPC_SettlePeck</c>), zero included, so two peckers on the last grain share it.
         /// </summary>
+        /// <remarks>
+        /// Nothing is drained for a cargo that does not resolve or that the sender does not own: the report would
+        /// have nobody to credit, and the food would simply vanish. For a cargo the sender does own, the request is
+        /// held to one bite of that chicken's class and to a chicken standing at the pile
+        /// (<see cref="FoodTransferRules.ServePeck"/>), so one client cannot empty every pile from its spawn; a
+        /// refusal still reports zero for <paramref name="requestId"/>, which closes the pecker's request.
+        /// </remarks>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_Drain(float amount)
+        public void RPC_Drain(float amount, NetworkBehaviourId peckerCargoId, ushort requestId, RpcInfo info = default)
         {
-            if (amount <= 0f) return;
-
-            float before = Amount;
-            float next = FoodPileMath.Drain(before, MaxAmount, FloorFraction, amount);
-            if (Mathf.Approximately(next, before)) return;
-
-            Amount = next;
-
-            float actual = before - next;
-            float floor = DrainFloor;
-
-            if (_log != null && _log.IsEnabled(Logging.LogLevel.Verbose))
+            if (Runner == null || !Runner.TryFindBehaviour(peckerCargoId, out ChickenCargo pecker) ||
+                !RpcClaim.SenderSpeaksFor(pecker, info))
             {
-                _log.Verbose(Source, $"{name}: drained {actual:0.00} → {Amount:0.0}/{MaxAmount} (floor {floor:0.0}).");
+                _log?.Warn(Source, $"{name}: rejected RPC_Drain({amount:0.00}) from {info.Source} - {peckerCargoId} is not a chicken it speaks for.");
+                return;
             }
+
+            // The pecker passed PeckAbilitySO.FindPile on its own peer, on its own position and its own replica of this
+            // pile. This peer may be looking at an older position (a remote chicken's proxy is still arriving) and at a
+            // footprint that has shrunk since, so the bound is never tighter than that check: the floored latency for a
+            // remote sender (its measured RTT reads 0 in Shared Mode), none for a local one, and the full footprint.
+            float latency = ChickenCombat.SenderLatency(Runner, info);
+            float driftSpeed = ChickenCargo.DriftSpeed(pecker.GetComponent<ChickenController>());
+            float distance = DistanceToFullSurface(pecker.transform.position);
+            bool inReach = FoodTransferRules.IsWithinPeckReach(distance, _collectReach, driftSpeed, latency);
+
+            float actual = FoodTransferRules.ServePeck(amount, pecker.MaxPeck, inReach, Amount, MaxAmount, FloorFraction, out float next);
+            if (actual > 0f)
+            {
+                Amount = next;
+                if (_log != null && _log.IsEnabled(Logging.LogLevel.Verbose))
+                {
+                    _log.Verbose(Source, $"{name}: drained {actual:0.00} → {Amount:0.0}/{MaxAmount} (floor {DrainFloor:0.0}).");
+                }
+            }
+            else if (!inReach && DrainRejectionLimiter.Allow(info.Source, out string held))
+            {
+                _log?.Warn(Source, $"{name}: rejected RPC_Drain({amount:0.00}) from {info.Source} - {pecker.name} is {distance:0.0} m from the pile, " +
+                    $"past its {_collectReach:0.0} m reach plus {StealRules.RangeMargin(driftSpeed, latency):0.00} m of drift." + held);
+            }
+
+            pecker.RPC_SettlePeck(actual, Id, requestId);
         }
+
+        // One out-of-reach line per sender per 2 s, shared by every pile.
+        private static readonly RpcRejectionLimiter DrainRejectionLimiter = new RpcRejectionLimiter();
     }
 }

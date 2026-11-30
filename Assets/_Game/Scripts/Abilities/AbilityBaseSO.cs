@@ -4,6 +4,7 @@ using System.Globalization;
 using CluckWars.Gameplay;
 using CluckWars.Localization;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace CluckWars.Abilities
 {
@@ -38,7 +39,7 @@ namespace CluckWars.Abilities
     /// <summary>
     /// How the bot AI should use this ability.
     /// <c>Auto</c> derives the role from <see cref="AbilityCategory"/>:
-    /// Damage→Offense, Control→Control, Defense→Defense, Utility→Escape.
+    /// Steal→Steal, Control→Control, Defense→Defense, Utility→Escape.
     /// Override only when Auto would be wrong (e.g. Sneaky Steal = Steal).
     /// </summary>
     public enum BotRole : byte
@@ -66,6 +67,30 @@ namespace CluckWars.Abilities
     /// <c>ChickenController</c> hooks (<c>MoveSpeedMultiplier</c>, <c>MovementLocked</c>,
     /// <c>DamageImmune</c>, …) which the StateAuthority reads each tick.
     /// </remarks>
+    /// <summary>How an ability's class name reads in a log line. Pure.</summary>
+    public static class AbilityLogNames
+    {
+        private const string Suffix = "AbilitySO";
+
+        /// <summary><c>FeatherTrapAbilitySO</c> becomes <c>FeatherTrap</c>.</summary>
+        public static string Source(string typeName) =>
+            typeName != null && typeName.EndsWith(Suffix, StringComparison.Ordinal) ? typeName.Substring(0, typeName.Length - Suffix.Length) : typeName;
+
+        /// <summary><c>FeatherTrapAbilitySO</c> becomes <c>Feather Trap</c>.</summary>
+        public static string Words(string typeName)
+        {
+            string source = Source(typeName);
+            if (string.IsNullOrEmpty(source)) return source;
+            var sb = new System.Text.StringBuilder(source.Length + 4);
+            for (int i = 0; i < source.Length; i++)
+            {
+                if (i > 0 && char.IsUpper(source[i])) sb.Append(' ');
+                sb.Append(source[i]);
+            }
+            return sb.ToString();
+        }
+    }
+
     public abstract class AbilityBaseSO : ScriptableObject
     {
         [Header("Identity")]
@@ -75,8 +100,15 @@ namespace CluckWars.Abilities
         [Tooltip("One-line effect text for the character-select preview and the ability pick cards. " +
                  "Say what the ability does to the player, not how it is implemented.")]
         [TextArea(2, 4)] public string Description;
-        [Tooltip("Accent color for VFX / UI highlight. Phase 6 uses it for the cooldown overlay tint.")]
-        public Color AccentColor = new Color(0.45f, 0.7f, 1f, 1f);
+        [Tooltip("Which FeedbackPalette accent this ability wears (spec D3a). Custom = use Custom Accent Color below " +
+                 "(retired abilities keep their literal).")]
+        public AccentKey AccentKey = AccentKey.Custom;
+        [Tooltip("Accent used only when Accent Key is Custom.")]
+        [FormerlySerializedAs("AccentColor")]
+        public Color CustomAccentColor = new Color(0.45f, 0.7f, 1f, 1f);
+
+        // The colour itself is presentation's to resolve: AbilityAccent.AccentColor(this AbilityBaseSO) in Visuals
+        // (the palette accent for AccentKey, or CustomAccentColor when the key is Custom).
         [Tooltip("GDD §7.2 category. Used by the character-select ability grid to group abilities.")]
         public AbilityCategory Category = AbilityCategory.Utility;
 
@@ -126,13 +158,6 @@ namespace CluckWars.Abilities
                  "the caster (Feather Aura). Data, not code (decisions B1-B3): the tuned numbers stay in the ability's " +
                  "own fields, read through TryGetAreaEffect.")]
         public AreaEffectKind AreaKind = AreaEffectKind.None;
-
-        [Header("Physics Scans")]
-        [Tooltip("Legacy layer mask from the Stage G Physics.OverlapSphere scans. No longer used to find " +
-                 "chicken targets — every ability's OnActivate now scans ChickenController.ActiveControllers " +
-                 "via GatherTargets (see AbilityAimTests' 'no stray scans' regression lock). Kept in case a " +
-                 "future ability needs a real physics query (e.g. line-of-sight); not currently read.")]
-        public LayerMask SearchMask = 256; // 1 << 8 (Chickens layer)
 
         // ---- Player-facing description (templated from this ability's own fields) ----
         // Every move that is shown to a player carries a UiText template and supplies the named
@@ -257,8 +282,8 @@ namespace CluckWars.Abilities
             }
         }
 
-        /// <summary>A number as it reads in a description: at most two decimals, no trailing zeros (1.5, 5.4, 2).</summary>
-        protected static string Num(float value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+        /// <summary>A number as it reads in a description: at most one decimal, no trailing zero (1.5, 5.2, 2).</summary>
+        protected static string Num(float value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 
         /// <summary>A 0..1 fraction as a whole percent (0.55 becomes 55).</summary>
         protected static string Pct(float fraction) => Mathf.RoundToInt(fraction * 100f).ToString(CultureInfo.InvariantCulture);
@@ -266,7 +291,7 @@ namespace CluckWars.Abilities
         /// <summary>
         /// Returns the effective <see cref="BotRole"/> for this ability.
         /// When <see cref="BotRole"/> is <c>Auto</c>, derives from
-        /// <see cref="Category"/>: Damage→Offense, Control→Control,
+        /// <see cref="Category"/>: Steal→Steal, Control→Control,
         /// Defense→Defense, Utility→Escape.
         /// </summary>
         public BotRole ResolveBotRole() => BotRole switch
@@ -290,6 +315,55 @@ namespace CluckWars.Abilities
         /// override this to expose it — no asset re-authoring needed.
         /// </summary>
         public virtual float IndicatorRange => 0f;
+
+        /// <summary>
+        /// Seconds this ability stays on cooldown after GO at the start of every round (first round and every PLAY AGAIN);
+        /// 0 = ready at GO, the default. Applied by <c>AbilityController</c> on the caster's state authority
+        /// (<c>RoundStartCooldownRules</c>). Death Mark overrides it from its asset.
+        /// </summary>
+        public virtual float RoundStartCooldown => 0f;
+
+        /// <summary>
+        /// A press while this ability runs is a phase change (Turtle Mode's lock), not a refused re-cast: the slot reads as
+        /// ready for it (no cooldown refusal; a stun still refuses, as for any cast), and <see cref="OnPressWhileActive"/> runs
+        /// instead of a new activation. Nothing else changes: the cooldown keeps running from the first press.
+        /// </summary>
+        public virtual bool AcceptsPressWhileActive => false;
+
+        /// <summary>
+        /// Bots fire one ability at a time (<c>AbilityController.BotTryActivate</c>). True exempts this one: it is the
+        /// follow-through of a move the bot is still running (Death Mark's Kill lands during the stun of the bot's own Ambush,
+        /// whose run time IS the stun). Players are never gated.
+        /// </summary>
+        public virtual bool BotIgnoresOneAtATime => false;
+
+        /// <summary>A press while active (<see cref="AcceptsPressWhileActive"/>), on the caster's state authority. Returns the
+        /// seconds the ability now runs from this tick, or 0 or less to end it now.</summary>
+        public virtual float OnPressWhileActive(AbilityContext ctx) => 0f;
+
+        /// <summary>
+        /// True for an ability whose run has a timed second phase that the run itself starts (the Shield's egg after its
+        /// walk). <c>AbilityController</c> then calls <see cref="OnActiveTick"/> every authority tick while the slot runs,
+        /// and <see cref="OnOtherCast"/> when another move is cast, until the follow-up is cancelled.
+        /// </summary>
+        public virtual bool HasFollowUpPhase => false;
+
+        /// <summary>
+        /// Every authority tick while the slot runs and its follow-up has not been cancelled, with the run's remaining
+        /// seconds. Returns true when it changed effects the other peers must see (the caller then syncs them).
+        /// </summary>
+        public virtual bool OnActiveTick(AbilityContext ctx, float remainingSeconds) => false;
+
+        /// <summary>
+        /// Another move was successfully cast while this slot runs: the follow-up phase is cancelled for the rest of the
+        /// run (the caller stops ticking it). Returns the seconds the run continues from now, or 0 or less to end it now.
+        /// </summary>
+        public virtual float OnOtherCast(AbilityContext ctx, float remainingSeconds) => 0f;
+
+        /// <summary>Retired from the pool (not registered, not pickable, in no kit) but kept in the repo; the roster checks
+        /// treat it as retired, not broken.</summary>
+        [Tooltip("Retired: kept in the repo, out of the registry, every kit and the free pool.")]
+        public bool Retired;
 
         /// <summary>
         /// True when activating without an enemy inside <see cref="IndicatorRange"/>
@@ -342,7 +416,7 @@ namespace CluckWars.Abilities
         /// <summary>
         /// How much cargo <paramref name="caster"/> actually takes for a nominal
         /// <paramref name="baseAmount"/>, after its class specialization has had a say
-        /// (Bully, Thief). The single chokepoint every stealing ability calls, so a passive
+        /// (Thief). The single chokepoint every stealing ability calls, so a passive
         /// that scales steals cannot apply to some of them and miss others.
         /// </summary>
         protected static float ResolveStealAmount(float baseAmount, Gameplay.ChickenController caster)
@@ -350,6 +424,81 @@ namespace CluckWars.Abilities
             var passive = caster != null ? caster.Passive : null;
             return passive != null ? passive.ModifyStealAmount(baseAmount, caster) : baseAmount;
         }
+
+        /// <summary>
+        /// The one steal an ability makes (A20): <paramref name="thief"/> tries to take <paramref name="nominalAmount"/>
+        /// (scaled by its passive, <see cref="ResolveStealAmount"/>) from <paramref name="victim"/> through
+        /// <c>ChickenCargo.StealFrom</c>, which gates on a shell, clamps to the thief's free room and the victim's
+        /// load, and sends the request. Returns what was asked for; 0 when nothing was.
+        /// </summary>
+        protected static float StealFrom(Gameplay.ChickenController thief, Gameplay.ChickenController victim, float nominalAmount)
+        {
+            var cargo = thief != null ? thief.Cargo : null;
+            return cargo != null ? cargo.StealFrom(victim, ResolveStealAmount(nominalAmount, thief)) : 0f;
+        }
+
+        /// <summary>
+        /// <see cref="StealFrom(Gameplay.ChickenController, Gameplay.ChickenController, float)"/> for a thief that may hold debts on its victim (the Enforcer's):
+        /// asks the amount <see cref="Gameplay.EnforcerDebts.StealAmountOn"/> inflates by the debts on that victim, and stages the count the ask used so the
+        /// victim's answer can cash it. With no debts component, or a passive without debt facts, it asks exactly what the plain overload asks.
+        /// </summary>
+        protected static float StealFrom(Gameplay.ChickenController thief, Gameplay.ChickenController victim, float nominalAmount, Gameplay.EnforcerDebts debts)
+        {
+            var cargo = thief != null ? thief.Cargo : null;
+            if (cargo == null) return 0f;
+            float resolved = ResolveStealAmount(nominalAmount, thief);
+            if (debts == null) return cargo.StealFrom(victim, resolved);
+
+            int consumed = debts.CountOn(victim);
+            debts.BeginAsk(consumed);   // the cargo tells the debts which request this is before it sends it (a local victim answers inside the send)
+            try { return cargo.StealFrom(victim, debts.StealAmountOn(victim, resolved)); }
+            finally { debts.EndAsk(); }
+        }
+
+        /// <summary>
+        /// Tells the caster's hit-pricing behaviours (the Bully's hit-steal) that this ability just went at <paramref name="victim"/>, with the caster's
+        /// prediction that it affected him (design 2026-11-25, 16.3). Called by the Stun, Shove and Slow abilities right after the effect is sent.
+        /// </summary>
+        protected static void ReportHit(Gameplay.ChickenController caster, Gameplay.ChickenController victim, AbilityJob job, bool affected) =>
+            caster?.ReportHit(victim, job, affected);
+
+        /// <summary>
+        /// Sends this ability's declared control effect (<see cref="EmittedControl"/>) from <paramref name="caster"/>
+        /// to <paramref name="victim"/> (A20). The caster's passive is applied by the sender itself
+        /// (<c>ChickenController.SendControl</c>), and what is sent is what the receiver's ceiling was derived from.
+        /// </summary>
+        protected void SendControl(Gameplay.ChickenController caster, Gameplay.ChickenController victim) =>
+            caster.SendControl(victim, EmittedControl);
+
+        /// <summary>
+        /// How long a stun or slow <paramref name="caster"/> sends actually lasts before the victim's passive has its
+        /// say: the authored <paramref name="baseSeconds"/> times the caster's
+        /// <see cref="PassiveAbilitySO.OutgoingControlMultiplier"/> (Relentless). Applied to a sent effect by
+        /// <c>ChickenController.SendControl</c> (<c>ControlClaimRules.OutgoingSeconds</c>), never by an ability; read
+        /// directly only where a duration is predicted or where the run time IS the control (the Slow aura: before
+        /// the zone and the slot's run time are set; see <see cref="ResolveActiveDuration"/>).
+        /// </summary>
+        public static float ResolveOutgoingControlSeconds(float baseSeconds, Gameplay.ChickenController caster) =>
+            ResolveOutgoingControlSeconds(baseSeconds, caster != null ? caster.Passive : null);
+
+        /// <summary>Pure form of <see cref="ResolveOutgoingControlSeconds(float, Gameplay.ChickenController)"/>, for EditMode.</summary>
+        public static float ResolveOutgoingControlSeconds(float baseSeconds, PassiveAbilitySO casterPassive) =>
+            casterPassive != null ? baseSeconds * casterPassive.OutgoingControlMultiplier : baseSeconds;
+
+        /// <summary>
+        /// True when this ability's run time IS the crowd control it inflicts, so the caster's outgoing-control
+        /// factor lengthens the run itself (the Slow aura: the zone ends with the slot). False for everything else.
+        /// </summary>
+        public virtual bool ActiveDurationIsOutgoingControl => false;
+
+        /// <summary>
+        /// How long <paramref name="caster"/>'s slot runs when this ability is cast: <see cref="Duration"/>, scaled by
+        /// <see cref="ResolveOutgoingControlSeconds(float, Gameplay.ChickenController)"/> when
+        /// <see cref="ActiveDurationIsOutgoingControl"/>. Read by <c>AbilityController</c> for the run timer and the
+        /// ring drain, so the two always agree. The cooldown is not affected and still starts at the cast.
+        /// </summary>
+        public virtual float ResolveActiveDuration(Gameplay.ChickenController caster) =>
+            ActiveDurationIsOutgoingControl ? ResolveOutgoingControlSeconds(Duration, caster) : Duration;
 
         /// <summary>
         /// Cargo this ability takes off a rival per hit, before <see cref="ResolveStealAmount"/>
@@ -370,6 +519,9 @@ namespace CluckWars.Abilities
         /// </remarks>
         public virtual float NominalStealAmount => 0f;
 
+        /// <summary>The numbers the balance oracle reads off this ability (zero where the ability does not own them).</summary>
+        public virtual AbilityOracleFacts OracleFacts => default;
+
         /// <summary>
         /// The stun, root or timed slow this ability sends its victims through
         /// <c>ChickenController.RPC_ApplyStun</c> / <c>RPC_ApplyRoot</c> / <c>RPC_ApplyAbilitySlow</c>,
@@ -385,6 +537,19 @@ namespace CluckWars.Abilities
         /// against this override. Root Egg declares its root although the zone sends it.
         /// </remarks>
         public virtual Gameplay.ControlEmission EmittedControl => Gameplay.ControlEmission.None;
+
+        /// <summary>
+        /// The strength of the knockback this ability sends its victims through
+        /// <c>ChickenController.RPC_ApplyKnockbackFrom</c>, as authored. 0 for every ability that shoves nobody.
+        /// </summary>
+        /// <remarks>
+        /// Declared for the same reason as <see cref="EmittedControl"/>: the receiver-side bound on that RPC is the
+        /// maximum of this across the shipped registry (<c>ControlClaimRules.KnockbackCeiling</c>, A19), so an
+        /// ability that shoves without declaring it contributes nothing and a shove stronger than the rest of the
+        /// pool is refused at the victim. <c>KnockbackClaimTests</c> pins every ability whose source sends a
+        /// knockback against this override.
+        /// </remarks>
+        public virtual float EmittedKnockback => 0f;
 
         // ---- Aim descriptor (FEEDBACK.md §4 / §8) ------------------------------
         // One declarative shape per ability, used by every consumer that needs to
@@ -405,11 +570,33 @@ namespace CluckWars.Abilities
         /// for its decoy-spawn teleport but is a pure self-buff with no target area
         /// (AffectsSelf below), so an implicit "JumpTier != None ⇒ Jump" default
         /// would have silently mis-classified it as an offensive ability.
+        /// <para>
+        /// <b>Authored, not resolved.</b> Every consumer reads <see cref="AimShape"/>, which is this shape after the project's
+        /// <see cref="AbilityTargeting.Mode"/>: under <see cref="TargetingMode.RangeOnly"/> a victim-picking shape collapses
+        /// to a caster-centred circle of <see cref="AimRadius"/>.
+        /// </para>
         /// </summary>
-        public virtual AbilityAimShape AimShape => AbilityAimShape.None;
+        public virtual AbilityAimShape AuthoredAimShape => AbilityAimShape.None;
+
+        /// <summary>True when the live <see cref="AbilityTargeting.Mode"/> turns this ability's authored shape into a plain
+        /// circle round the caster (<see cref="AbilityTargeting.Collapses"/>).</summary>
+        public bool IsRangeOnlyCollapsed => AbilityTargeting.Collapses(AuthoredAimShape, PlacesZone, AbilityTargeting.Mode);
+
+        /// <summary>The shape every consumer reads: <see cref="AuthoredAimShape"/>, or <see cref="AbilityAimShape.SelfCircle"/>
+        /// when <see cref="IsRangeOnlyCollapsed"/>.</summary>
+        public AbilityAimShape AimShape => IsRangeOnlyCollapsed ? AbilityAimShape.SelfCircle : AuthoredAimShape;
 
         /// <summary>Radius of the circle/cone/landing ring. Falls back to <see cref="IndicatorRange"/> so most abilities need only one override.</summary>
         public virtual float AimRadius => IndicatorRange;
+
+        /// <summary>
+        /// The name of the serialized float behind <see cref="AimRadius"/>, or null where none may be tuned. The balance solver names a
+        /// value by asset and field; this lets it do so without naming a concrete ability type.
+        /// </summary>
+        public virtual string AimRadiusField => null;
+
+        /// <summary>The serialized floats that are this ability's cooldowns (<see cref="Cooldown"/> unless the ability keeps others).</summary>
+        public virtual string[] CooldownFields => new[] { nameof(Cooldown) };
 
         /// <summary>
         /// How far along the caster's forward the shape's <i>defining point</i> sits, in
@@ -424,12 +611,20 @@ namespace CluckWars.Abilities
         ///   shape always touches the caster, because the near cap is centred on them.</item>
         /// </list>
         /// Under both readings total forward reach is <c>AimForwardOffset + AimRadius</c>.
-        /// Ignored by the caster-centred shapes.
+        /// Ignored by the caster-centred shapes. 0 when <see cref="IsRangeOnlyCollapsed"/>; authored in
+        /// <see cref="AuthoredAimForwardOffset"/>.
         /// </summary>
-        public virtual float AimForwardOffset => 0f;
+        public float AimForwardOffset => IsRangeOnlyCollapsed ? 0f : AuthoredAimForwardOffset;
 
-        /// <summary>Full arc in degrees for <see cref="AbilityAimShape.Cone"/>. 360 degenerates to a full circle.</summary>
-        public virtual float AimConeAngle => 360f;
+        /// <summary>The authored <see cref="AimForwardOffset"/>, before the targeting mode.</summary>
+        public virtual float AuthoredAimForwardOffset => 0f;
+
+        /// <summary>Full arc in degrees for <see cref="AbilityAimShape.Cone"/>. 360 degenerates to a full circle; always 360 when
+        /// <see cref="IsRangeOnlyCollapsed"/>. Authored in <see cref="AuthoredAimConeAngle"/>.</summary>
+        public float AimConeAngle => IsRangeOnlyCollapsed ? 360f : AuthoredAimConeAngle;
+
+        /// <summary>The authored <see cref="AimConeAngle"/>, before the targeting mode.</summary>
+        public virtual float AuthoredAimConeAngle => 360f;
 
         /// <summary>
         /// Must this ability's aim shape be resolved from the caster's pose <i>before</i>
@@ -468,8 +663,7 @@ namespace CluckWars.Abilities
         /// <summary>
         /// Does aiming this ability mean aiming a <i>direction</i>? True for every shape
         /// whose footprint moves when the caster turns, which is what
-        /// <c>ChickenController.AimRotatingAbility</c> uses to convert the movement stick into
-        /// facing during a hold (FEEDBACK.md §2.3).
+        /// the soft-lock preview and the bots turn the bird for before a cast (FEEDBACK.md §2.3).
         /// </summary>
         /// <remarks>
         /// Written as an exclusion list rather than an inclusion list on purpose: this used
@@ -495,7 +689,7 @@ namespace CluckWars.Abilities
         /// </summary>
         public virtual bool FollowsMovementNotAim => false;
 
-        /// <summary>Does the aim (mouse / right stick / pad magnetism / touch soft-lock) steer this move? Directional shapes
+        /// <summary>Does the aim (explicit aim byte / pad magnetism / touch soft-lock) steer this move? Directional shapes
         /// and single-target picks do; self shapes, auras and <see cref="FollowsMovementNotAim"/> moves do not.</summary>
         public bool UsesAim => !FollowsMovementNotAim && AimShape switch
         {
@@ -594,7 +788,8 @@ namespace CluckWars.Abilities
         /// <remarks>
         /// <b>What actually overrides this today</b> — a cargo requirement (Snatch, Sneaky
         /// Steal, Scrap, Roll Trample all reject an empty-handed rival), Dust Kick's rear-arc
-        /// restriction, and Mark/Kill's isolation + rival rules. That is the complete list.
+        /// restriction, and Sneaky Steal's per-victim lock. That is the complete list. (The base wall sits in
+        /// <see cref="WouldAffect"/> itself, for every ability.)
         ///
         /// <b>Immunity is deliberately NOT one of them, and must not become one.</b> A control
         /// -immune chicken (Immovable) is still <i>eligible</i>: it is gathered, it counts
@@ -625,10 +820,9 @@ namespace CluckWars.Abilities
         /// control is removed may set this true.
         ///
         /// <b>Placed zones are false too</b>, for a different reason: a zone's slow and root
-        /// reach the victim through <c>ChickenController.CheckAbilityZoneSlow</c>
-        /// (auras included, WP4), which calls <c>ApplySlow</c> directly rather than routing
-        /// through <c>ApplyPassiveControlDuration</c> — so immunity does not stop them, and
-        /// claiming it would grey out a bracket for an effect that lands.
+        /// reach the victim later, through <c>ChickenController.CheckAbilityZoneSlow</c>
+        /// (auras included, WP4), not at the cast, so there is no cast-time hit to grey out.
+        /// (Since 2026-11-05 that check also refuses a control-immune chicken.)
         /// </remarks>
         public virtual bool TargetEffectIsPurelyControl => false;
 
@@ -664,6 +858,9 @@ namespace CluckWars.Abilities
         public bool IsEffectNullified(Gameplay.ChickenController caster, Gameplay.ChickenController candidate)
         {
             if (candidate == null || candidate == caster) return false;
+            // A2: a slow-only effect is refused by the narrower slow immunity (the Shield's walk), which a
+            // control-immunity window implies; checked first so the walker reads grey too.
+            if (TargetEffectIsOnlySlow) return candidate.IsSlowImmune;
             if (TargetEffectIsPurelyControl) return candidate.IsControlImmune;
             if (!TargetEffectIncludesSteal) return false;
             return candidate.IsStealProof && (!TargetEffectIncludesControl || candidate.IsControlImmune);
@@ -675,6 +872,19 @@ namespace CluckWars.Abilities
         /// target (Egg Shell, Turtle Mode) refuses it.
         /// </summary>
         public virtual bool TargetEffectIncludesSteal => false;
+
+        /// <summary>
+        /// Is a slow the whole of this ability's effect on a target? Derived from what the ability already
+        /// authors, so it cannot drift: a slow zone or aura (<see cref="TryGetAreaEffect"/> with
+        /// <see cref="ZoneEffect.Slow"/>; Feather Aura, Feather Trap, Smoke Roost) or a pure-control cast whose
+        /// emission is a timed slow (Dust Kick). Exactly the effects <c>ChickenController.IsSlowImmune</c> refuses
+        /// (<c>RPC_ApplyAbilitySlow</c> and <c>CheckAbilityZoneSlow</c>), so <see cref="IsEffectNullified"/> asks
+        /// that window for them. Presentation only: eligibility and resolution never read it.
+        /// </summary>
+        public bool TargetEffectIsOnlySlow =>
+            TryGetAreaEffect(out var spec)
+                ? spec.Effect == ZoneEffect.Slow
+                : TargetEffectIsPurelyControl && EmittedControl.Kind == ControlKind.Slow;
 
         /// <summary>
         /// Does the effect on a target ALSO include a control effect (knockback / stun / root / slow)
@@ -714,6 +924,8 @@ namespace CluckWars.Abilities
         /// and is what lets the telegraph's grey "in the area, no effect" overlay be the
         /// exact gap between the two.
         ///
+        /// A claimed base's wall between caster and candidate refuses here too (<see cref="Gameplay.BaseWallRules"/>).
+        ///
         /// <b>Eligibility is not selection.</b> For a shape that hits everything it covers
         /// the two coincide, but a <see cref="AbilityAimShape.SingleTarget"/> ability has
         /// several eligible candidates and hits one. <see cref="GatherTargets"/> owns that
@@ -752,6 +964,10 @@ namespace CluckWars.Abilities
             if (candidate.Combat != null && candidate.Combat.IsDead) return false;
 
             if (!IsInAimShape(caster, candidate, forward)) return false;
+
+            // No ability crosses a base wall (BaseWallRules). After the shape, so a walled rival is the grey
+            // "in the area, no effect" gap, and every consumer of this one predicate refuses it alike.
+            if (!isSelf && Gameplay.PlayerBase.WallBetween(caster.transform.position, candidate.transform.position)) return false;
 
             return ExtraTargetFilter(caster, candidate);
         }
@@ -801,7 +1017,7 @@ namespace CluckWars.Abilities
             buffer.Clear();
             if (caster == null) return 0;
 
-            aimDirection.y = 0f;
+            aimDirection = Planar.Flat(aimDirection);
             bool aimed = UsesAim && aimDirection.sqrMagnitude > 1e-6f;
             Vector3 forward = aimed && RotatesToAim ? aimDirection.normalized : caster.transform.forward;
 
@@ -813,11 +1029,11 @@ namespace CluckWars.Abilities
                 var candidate = all[i];
                 if (candidate == null || !WouldAffect(caster, candidate, forward)) continue;
 
-                float distSqr = PlanarSqrDistance(center, candidate.transform.position);
+                float distSqr = Planar.SqrDistance(center, candidate.transform.position);
                 int insertAt = buffer.Count;
                 for (int j = 0; j < buffer.Count; j++)
                 {
-                    if (PlanarSqrDistance(center, buffer[j].transform.position) > distSqr) { insertAt = j; break; }
+                    if (Planar.SqrDistance(center, buffer[j].transform.position) > distSqr) { insertAt = j; break; }
                 }
                 buffer.Insert(insertAt, candidate);
             }
@@ -828,7 +1044,7 @@ namespace CluckWars.Abilities
             // OnActivate implementations that already rely on it.
             if (AimShape == AbilityAimShape.SingleTarget && buffer.Count > 1)
             {
-                // With an explicit aim (mouse / right stick) the pick is the target nearest the aim DIRECTION; the
+                // With an explicit aim byte (no current client sends one) the pick is the target nearest the aim DIRECTION; the
                 // nearest-first order above is the tie-break, so aim 0 and equal angles keep today's behaviour.
                 int keep = aimed ? SmallestAngleIndex(caster, buffer, aimDirection) : 0;
                 if (keep > 0) buffer[0] = buffer[keep];
@@ -872,13 +1088,6 @@ namespace CluckWars.Abilities
             return best < 0 ? 0 : best;
         }
 
-        private static float PlanarSqrDistance(Vector3 a, Vector3 b)
-        {
-            float dx = a.x - b.x;
-            float dz = a.z - b.z;
-            return dx * dx + dz * dz;
-        }
-
         /// <summary>
         /// Pre-commitment gate: is this ability wired up well enough to run at all? Checked
         /// once per press, immediately before <c>AbilityController.TryActivate</c> commits
@@ -903,7 +1112,35 @@ namespace CluckWars.Abilities
         /// caller only has to return. Returning false silently would reintroduce exactly the
         /// failure this gate exists to surface.
         /// </remarks>
-        public virtual bool CanActivate(AbilityContext ctx) => true;
+        /// <para>
+        /// <b>Default (A20):</b> an ability that declares a lasting area (<see cref="PlacesZone"/>) needs the zone
+        /// prefab chain, so the base asks <see cref="AbilityContext.CanSpawnZone"/> for it; everything else is always
+        /// wired. An override adds its own checks on top of <c>base.CanActivate(ctx)</c>.
+        /// </para>
+        public virtual bool CanActivate(AbilityContext ctx) => !PlacesZone || ctx.CanSpawnZone(LogSource, LogName);
+
+        /// <summary>Log source tag of this ability: its class name without the suffix (<c>FeatherTrap</c>).</summary>
+        protected string LogSource => AbilityLogNames.Source(GetType().Name);
+
+        /// <summary>The ability's name as a log line spells it: the class name in words (<c>Feather Trap</c>).</summary>
+        protected string LogName => AbilityLogNames.Words(GetType().Name);
+
+        /// <summary>
+        /// Spawns the lasting area this ability declares (<see cref="TryGetAreaEffect"/>) where the caster stands and
+        /// faces. The one spawn call of every zone ability (A20); false when nothing was spawned (logged).
+        /// </summary>
+        protected bool SpawnArea(AbilityContext ctx)
+        {
+            TryGetAreaEffect(out var spec);
+            return SpawnArea(ctx, spec);
+        }
+
+        /// <summary><see cref="SpawnArea(AbilityContext)"/> with a spec the ability adjusted for this cast (the Slow aura's run time).</summary>
+        protected bool SpawnArea(AbilityContext ctx, in AreaEffectSpec spec)
+        {
+            var caster = ctx.Controller.transform;
+            return AreaEffectSpawner.Spawn(ctx, spec, AreaEffectSpawner.Placement(caster.position, caster.forward, spec), LogSource, LogName);
+        }
 
         /// <summary>
         /// True for stealth effects (Invisibility, Smoke Roost's fade): they fade the caster through
@@ -919,7 +1156,44 @@ namespace CluckWars.Abilities
         /// </summary>
         public virtual bool EndsOnNextMove => IsStealth;
 
+        /// <summary>
+        /// True when a RUNNING cast has nothing left to act on, so the controller cuts it (no landing, cooldown stays
+        /// spent). Asked every authority tick while the slot runs. Default false: only a cast with a target that others can
+        /// remove (Peck's pile) overrides it. The answer is read from this peer's replicated view, so it can lag one round trip.
+        /// </summary>
+        public virtual bool HasLostItsTarget(Gameplay.ChickenController caster) => false;
+
+        // ---- Declared traits (A15) -------------------------------------------------------------------------------
+        // Code outside this folder asks an ability what it does, never which class it is: no "is XxxAbilitySO"
+        // anywhere else (AbilityTraitTests). A new ability answers these and every bot, kit rule, HUD and effect
+        // that keys on the answer picks it up with no edit.
+
+        /// <summary>
+        /// Which of the shipped jobs this ability does (<see cref="AbilityJob"/>), or None. Declared by the class.
+        /// Presentation keys its job-specific beats on it (the shell, the speed streaks, the grab lines), bots and
+        /// kits their rules (a kit needs a Peck; Death Mark needs a stun source).
+        /// </summary>
+        public virtual AbilityJob Job => AbilityJob.None;
+
+        /// <summary>True for a shell that makes the caster steal-proof while it runs (Shield, Egg Shell): a bot raises
+        /// it when a thief closes in.</summary>
+        public virtual bool GrantsStealProof => false;
+
+        /// <summary>For an ability with a timed second phase (<see cref="HasFollowUpPhase"/>): how long that phase
+        /// lasts (the Shield's egg). 0 for everything else.</summary>
+        public virtual float FollowUpPhaseSeconds => 0f;
+
+        /// <summary>
+        /// The stable id of this ability's icon: the key of <c>AbilityIconStyle</c>'s table and of its sprite file
+        /// (<c>Icon_&lt;IconId&gt;.png</c>). The class name by default; a class that is renamed overrides this with
+        /// its old id, and a variant that shares another ability's art returns that ability's id.
+        /// </summary>
+        public virtual string IconId => GetType().Name;
+
         public abstract void OnActivate(AbilityContext ctx);
-        public abstract void OnDeactivate(AbilityContext ctx);
+
+        /// <summary>The end of the active window. Nothing by default: most abilities are a one-shot at activation.
+        /// Override to undo what <see cref="OnActivate"/> switched on (a speed modifier, a shell, a fade).</summary>
+        public virtual void OnDeactivate(AbilityContext ctx) { }
     }
 }

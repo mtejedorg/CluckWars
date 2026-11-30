@@ -41,6 +41,8 @@ namespace CluckWars.Settings
     /// A setup that no longer exists (renamed ability, removed perk), is illegal for its class, or
     /// has the wrong slot count is "no last setup" - never a crash and never an illegal loadout.
     /// Pure (takes the ability list, touches no scene), so the menu and tests share it.
+    /// In <see cref="LoadoutMode.Fixed"/> the stored ability names are ignored: class, perk and mode restore and the slots come
+    /// from the perk's kit, so a record saved under Free still counts as a last setup.
     /// </summary>
     public static class LastSetupResolver
     {
@@ -60,8 +62,9 @@ namespace CluckWars.Settings
 
         /// <param name="all">The registry's <c>All</c> list (abilities and passives).</param>
         /// <param name="problem">Why the record was rejected; null when it resolved.</param>
+        /// <param name="loadoutMode"><c>MatchConfigSO.LoadoutMode</c>. A malformed kit falls back to the Free checks, as at spawn.</param>
         public static bool TryResolve(LastSetupRecord rec, IEnumerable<AbilityBaseSO> all,
-            out ResolvedLastSetup result, out string problem)
+            LoadoutMode loadoutMode, out ResolvedLastSetup result, out string problem)
         {
             result = default;
             problem = null;
@@ -90,12 +93,18 @@ namespace CluckWars.Settings
             if (!AbilityRegistrySO.IsAllowedFor(passive, cls) || passive.Subclass.ClassOf() != cls)
             { problem = $"perk '{passive.name}' does not belong to {cls}"; return false; }
 
+            if (FixedKit.TryResolve(loadoutMode, passive, out var kit, out _))
+            {
+                result = new ResolvedLastSetup(cls, passive, kit, mode);
+                return true;
+            }
+
             // Loadout: exactly one name per slot, each a real, distinct, legal active ability.
             if (rec.Abilities == null || rec.Abilities.Length != AbilityController.SlotCount)
             { problem = $"expected {AbilityController.SlotCount} loadout slots, found {rec.Abilities?.Length ?? 0}"; return false; }
 
             AbilityBaseSO plainPeck = null;
-            foreach (var a in abilities) if (a is PeckAbilitySO) { plainPeck = a; break; }
+            foreach (var a in abilities) if (a.Is(AbilityJob.Peck)) { plainPeck = a; break; }
             PreEquippedLoadout.Resolve(cls, passive, abilities, plainPeck, out var peckSlot, out var signature);
 
             var slots = new AbilityBaseSO[AbilityController.SlotCount];
@@ -112,7 +121,7 @@ namespace CluckWars.Settings
                 // Legal = hand-pickable by this class (never a Peck: that is pre-equip-only), or the
                 // perk's own pre-equip, which is legal by design even when AllowedClasses is None.
                 bool preEquip = found == peckSlot || found == signature;
-                bool pickable = !(found is PeckAbilitySO) && AbilityRegistrySO.IsAllowedFor(found, cls);
+                bool pickable = !(found.Is(AbilityJob.Peck)) && AbilityRegistrySO.IsAllowedFor(found, cls);
                 if (!preEquip && !pickable) { problem = $"slot {i}: '{name}' is not legal for {cls}"; return false; }
                 slots[i] = found;
             }

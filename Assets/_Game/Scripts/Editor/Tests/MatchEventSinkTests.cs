@@ -667,49 +667,92 @@ namespace CluckWars.Tests
         // ==== Emit sites (source level) ====================================================
 
         [Test]
-        public void EmitSite_FlushBaseDeposit_AnnouncesBanked_OnlyWhenSent_AfterTheFlushStateIsReset()
+        public void EmitSite_RpcSettleDeposit_AnnouncesBanked_OnlyWhatTheBaseBanked_BesideTheDepositStat()
         {
-            var body = SourceScan.MethodBody(ChickenCargoPath, "void FlushBaseDeposit(");
-            const string Where = "FlushBaseDeposit";
+            const string Where = "ChickenCargo.RPC_SettleDeposit";
+            var body = SourceScan.MethodBody(ChickenCargoPath, "void RPC_SettleDeposit(");
 
-            // The amount is captured before the reset, under a name the emit then uses.
-            var capture = body.Select(l => Regex.Match(l.Code, @"^float\s+(\w+)\s*=\s*_pendingBaseFood\s*;$"))
-                              .FirstOrDefault(m => m.Success);
-            Assert.IsNotNull(capture, $"{Where} must capture 'float <name> = _pendingBaseFood;' before resetting the flush state.");
-            string capturedName = capture.Groups[1].Value;
-            int captured = body.FindIndex(l => Regex.IsMatch(l.Code, $@"^float\s+{capturedName}\s*=\s*_pendingBaseFood\s*;$"));
+            // The confirmation point: the base's answer says "banked", and the amount is the settled one, not the flush.
+            int stat   = SourceScan.IndexOf(body, "stats.RecordDeposit(settled.Banked)", Where);
+            int banked = SourceScan.IndexOf(body, "ResourceBanked(", Where);
+            Assert.Greater(banked, stat, $"{Where}: ResourceBanked must be announced after the deposit stat, at the same confirmation point.");
+            StringAssert.IsMatch(@"ResourceBanked\(.*,\s*settled\.Banked\s*\)", body[banked].Code,
+                $"{Where} must announce settled.Banked, the amount the base actually banked.");
+            Assert.IsTrue(body[banked - 1].Code.Contains("Runner.IsForward"),
+                $"{Where}: ResourceBanked must be guarded by Runner.IsForward on the line before it.");
 
-            int rpc     = SourceScan.IndexOf(body, "RPC_AddDeposit(", Where);
-            int zeroed  = SourceScan.IndexOf(body, "_pendingBaseFood = 0f", Where);
-            int cleared = SourceScan.IndexOf(body, "_activeBaseTarget = null", Where);
-            int ticks   = SourceScan.IndexOf(body, "_baseDepositTicks = 0", Where);
-            int banked  = SourceScan.IndexOf(body, "ResourceBanked(", Where);
+            // A bounced flush (banked == false) must never reach it: the emit sits inside the 'if (banked)' block,
+            // which is the block that counts the deposit stat.
+            var block = SourceScan.EnclosingBlock(body, banked);
+            Assert.IsTrue(block.Any(l => l.Code.Contains("stats.RecordDeposit(")),
+                $"{Where}: ResourceBanked must sit in the banked-only branch, with the deposit stat.");
 
-            Assert.Less(captured, rpc, $"{Where} must capture the amount before sending it.");
-            Assert.Greater(banked, zeroed,  $"{Where}: ResourceBanked must come after '_pendingBaseFood = 0f'.");
-            Assert.Greater(banked, cleared, $"{Where}: ResourceBanked must come after '_activeBaseTarget = null'.");
-            Assert.Greater(banked, ticks,   $"{Where}: ResourceBanked must come after '_baseDepositTicks = 0'. " +
-                "The flush state is fully reset before any external call, so no listener can observe or re-enter a half-flushed batch.");
+            // The optimistic flush announces nothing: the base may still bounce it.
+            var flush = SourceScan.MethodBody(ChickenCargoPath, "void FlushBaseDeposit(");
+            Assert.IsFalse(flush.Any(l => l.Code.Contains("ResourceBanked(")),
+                "FlushBaseDeposit only sends the deposit; the base can bounce it, so the announcement belongs to RPC_SettleDeposit.");
+        }
 
-            StringAssert.IsMatch($@"ResourceBanked\(.*,\s*{capturedName}\s*\)", body[banked].Code,
-                $"{Where} must announce the captured amount '{capturedName}', not the already-zeroed _pendingBaseFood.");
+        /// <summary>
+        /// The three thief-side settlements are the only places a steal is announced, each with the amount that
+        /// landed in the thief's own cargo, after the credit. The request side announces nothing: the victim's authority
+        /// may still refuse it.
+        /// </summary>
+        [TestCase("void RPC_SettleSteal(",       @"AnnounceStolen\(victim,\s*settled\.ToCargo\s*\)")]
+        [TestCase("void RPC_SettleMarkedSteal(", @"AnnounceStolen\(victim,\s*settled\.Take\s*\)")]
+        [TestCase("void RPC_CreditExecuteLoot(", @"AnnounceStolen\(victim,\s*gained\s*\)")]
+        public void EmitSite_StealSettlement_AnnouncesTheLandedAmount_AfterTheCredit(string signature, string expectedCall)
+        {
+            var body = SourceScan.MethodBody(ChickenCargoPath, signature);
+            Assert.AreEqual(1, body.Count(l => l.Code.Contains("AnnounceStolen(")), $"{signature}: announce exactly once.");
+            int announce = SourceScan.IndexOf(body, "AnnounceStolen(", signature);
+            StringAssert.IsMatch(expectedCall, body[announce].Code, $"{signature} announces the wrong amount or victim.");
 
-            // Only when the deposit was actually sent: a flag is raised in the RPC_AddDeposit block
-            // and the emit is conditioned on it.
-            var sentFlag = SourceScan.EnclosingBlock(body, rpc)
-                .Select(l => Regex.Match(l.Code, @"^(\w+)\s*=\s*true\s*;$")).FirstOrDefault(m => m.Success);
-            Assert.IsNotNull(sentFlag, $"{Where} must raise a 'sent' flag in the block that calls RPC_AddDeposit.");
-            string guardAndEmit = (banked > 0 ? body[banked - 1].Code + " " : "") + body[banked].Code;
-            StringAssert.IsMatch($@"\b{sentFlag.Groups[1].Value}\b", guardAndEmit,
-                $"{Where} must announce ResourceBanked only when the flush was actually sent (conditioned on '{sentFlag.Groups[1].Value}').");
+            int credit = body.FindLastIndex(announce, l => Regex.IsMatch(l.Code, @"\bCargo\s*\+="));
+            Assert.GreaterOrEqual(credit, 0, $"{signature}: the announcement must come after the 'Cargo +=' that credits the thief.");
+        }
+
+        [TestCase("float StealFrom(")]
+        [TestCase("void RequestSteal(")]
+        [TestCase("bool RequestMarkedSteal(")]
+        [TestCase("void ExpectExecuteLoot(")]
+        [TestCase("float CreditExecuteBounty(")]
+        public void EmitSite_RequestsAndIncome_AnnounceNoSteal(string signature)
+        {
+            var body = SourceScan.MethodBody(ChickenCargoPath, signature);
+            Assert.IsFalse(body.Any(l => l.Code.Contains("ResourceStolen(") || l.Code.Contains("AnnounceStolen(")),
+                $"{signature} must not announce a steal: a request can still be refused by the victim, and the " +
+                "execute bounty is income. Steals are announced only at the thief-side settlements.");
         }
 
         [Test]
-        public void EmitSite_ReceiveStolen_AnnouncesStolen()
+        public void EmitSite_AnnounceStolen_IsAnnounceOnly_Positive_AndForwardOnly()
         {
-            var body = SourceScan.MethodBody(ChickenCargoPath, "void ReceiveStolen(");
-            Assert.IsTrue(body.Any(l => l.Code.Contains("ResourceStolen(")),
-                "ChickenCargo.ReceiveStolen is the steal chokepoint and must announce ResourceStolen.");
+            const string Where = "ChickenCargo.AnnounceStolen";
+            var body = SourceScan.MethodBody(ChickenCargoPath, "void AnnounceStolen(");
+            Assert.IsTrue(body.Any(l => l.Code.Contains("ResourceStolen(")), $"{Where} must announce ResourceStolen.");
+            Assert.IsTrue(body.Any(l => l.Code.Contains("Runner.IsForward")), $"{Where} must be guarded by Runner.IsForward.");
+            Assert.IsTrue(body.Any(l => Regex.IsMatch(l.Code, @"!\(amount\s*>\s*0f\)")),
+                $"{Where}: a settlement that landed nothing robs nothing and must not be announced (NaN is not positive either).");
+            Assert.IsFalse(body.Any(l => Regex.IsMatch(l.Code, @"\bCargo\s*[-+]?=(?!=)")),
+                $"{Where} is announce-only: the settlement writes the cargo.");
+        }
+
+        [Test]
+        public void EmitSite_ResourceStolen_IsAnnouncedOnlyByChickenCargo_ThroughAnnounceStolen()
+        {
+            var callers = SourceScan.AllRuntimeScripts()
+                .Where(p => !p.Contains("/Progression/"))
+                .Where(p => SourceScan.CodeLines(p).Any(l => l.Code.Contains(".ResourceStolen(")))
+                .ToArray();
+            CollectionAssert.AreEquivalent(new[] { ChickenCargoPath }, callers,
+                "Only ChickenCargo.AnnounceStolen may announce ResourceStolen; a second site would double-count or count an unconfirmed steal.");
+
+            var cargoLines = SourceScan.CodeLines(ChickenCargoPath);
+            Assert.AreEqual(1, cargoLines.Count(l => l.Code.Contains(".ResourceStolen(")),
+                "ChickenCargo must announce ResourceStolen in exactly one place, AnnounceStolen.");
+            Assert.AreEqual(4, cargoLines.Count(l => l.Code.Contains("AnnounceStolen(")),
+                "AnnounceStolen is its own declaration plus the three settlements (steal, marked steal, execute loot). A new steal path must be pinned here.");
         }
 
         [Test]
@@ -764,81 +807,18 @@ namespace CluckWars.Tests
                 "instead. The one allowed detector reads ResetTickRaw only.");
         }
 
-        // ==== ReceiveStolen credits exactly what the raw write did =========================
+        // ==== Every steal path settles through ChickenCargo ================================
 
         [Test]
-        public void ReceiveStolen_CreditsFirst_Unconditionally()
+        public void StealPaths_DoNotUseTheRetiredCreditMethods()
         {
-            var body = SourceScan.MethodBody(ChickenCargoPath, "void ReceiveStolen(");
-            Assert.AreEqual("Cargo += amount;", body[0].Code,
-                "ReceiveStolen's first statement must be the unconditional credit 'Cargo += amount;' — " +
-                "exactly the raw write it replaced. No clamp, guard or return may precede it.");
-            Assert.AreEqual(0, body[0].Depth, "The credit must sit at the method's top level, not inside a condition.");
-            Assert.IsFalse(body.Any(l => Regex.IsMatch(l.Code, @"\breturn\b")),
-                "ReceiveStolen must not return early; the credit is the whole of its gameplay effect.");
-        }
-
-        /// <summary>
-        /// The five steal sites. Each must pass <c>ReceiveStolen</c> the same amount variable its
-        /// adjacent <c>RPC_DrainStolen</c> uses, on the same side of it as the raw write was
-        /// (credit-then-drain for the four abilities, drain-then-credit for Spine Coat), and must name
-        /// as the victim exactly the chicken whose cargo is being drained. For Spine Coat the defender
-        /// is the thief, so the victim is the attacker, <c>other</c>.
-        /// </summary>
-        private static readonly (string Path, string Victim, string Amount)[] StealSites =
-        {
-            (AbilitiesDir + "/SnatchAbilitySO.cs",       "targetCargo", "stolen"),
-            (AbilitiesDir + "/SneakyStealAbilitySO.cs",  "target",      "take"),
-            (AbilitiesDir + "/ScrapAbilitySO.cs",        "victim",      "take"),
-            (AbilitiesDir + "/RollTrampleAbilitySO.cs",  "targetCargo", "stolen"),
-            (ChickenControllerPath,                      "other.Cargo", "stolen"), // Spine Coat steal-back
-        };
-
-        /// <summary>Any call to CreditStealAndDrain, whatever its arguments - used to find callers.</summary>
-        private static readonly Regex AnyCreditCall = new Regex(@"\.CreditStealAndDrain\(");
-        /// <summary>x.CreditStealAndDrain(victimCargo, amount): group 1 = victim cargo expression, group 2 = amount.</summary>
-        private static readonly Regex CreditCall = new Regex(@"\.CreditStealAndDrain\(\s*([\w\.]+)\s*,\s*(\w+)\s*\)");
-
-        [Test]
-        public void StealSites_CreditTheDrainedAmount_ToTheDrainedVictim()
-        {
-            foreach (var (path, victim, amount) in StealSites)
+            // Abilities and the controller only ask (ChickenCargo.StealFrom); the credit and its announcement are
+            // ChickenCargo's. ProgressionBoundaryTests scans every runtime script for a raw '.Cargo +='.
+            foreach (var path in SourceScan.AllRuntimeScripts().Where(p => !p.Contains("/Progression/")))
             {
-                var lines = SourceScan.CodeLines(path);
-                var credits = lines.Where(l => AnyCreditCall.IsMatch(l.Code)).ToList();
-                Assert.AreEqual(1, credits.Count, $"{path}: expected exactly one CreditStealAndDrain call.");
-
-                var call = CreditCall.Match(credits[0].Code);
-                Assert.IsTrue(call.Success,
-                    $"{path}:{credits[0].Number}: expected CreditStealAndDrain(victimCargo, amount) with simple arguments, got: {credits[0].Code}");
-                Assert.AreEqual(victim, call.Groups[1].Value,
-                    $"{path}:{credits[0].Number}: CreditStealAndDrain must name '{victim}' as the robbed cargo; the announced victim is its owner.");
-                Assert.AreEqual(amount, call.Groups[2].Value,
-                    $"{path}:{credits[0].Number}: the thief must be credited the amount variable '{amount}' that was clamped for this steal.");
+                Assert.IsFalse(SourceScan.CodeLines(path).Any(l => l.Code.Contains(".CreditStealAndDrain(") || l.Code.Contains(".ReceiveStolen(") || l.Code.Contains(".AnnounceExecuteSteal(")),
+                    $"{path} calls a retired steal-credit method; steals are requested with ChickenCargo.StealFrom and credited and announced at settlement.");
             }
-        }
-
-        [Test]
-        public void CreditStealAndDrain_CreditsThroughReceiveStolen_SoEveryStealIsAnnounced()
-        {
-            var body = SourceScan.MethodBody(ChickenCargoPath, "void CreditStealAndDrain(");
-            Assert.IsTrue(body.Any(l => l.Code.Contains("ReceiveStolen(")),
-                "CreditStealAndDrain must credit through ReceiveStolen, the one place that announces ResourceStolen.");
-            Assert.IsFalse(body.Any(l => Regex.IsMatch(l.Code, @"Cargo\s*\+=")),
-                "CreditStealAndDrain must not credit cargo by hand; that would skip the ResourceStolen announcement.");
-        }
-
-        [Test]
-        public void StealSites_AreExactlyTheFivePinnedOnes()
-        {
-            var callers = SourceScan.AllRuntimeScripts()
-                .Where(p => !p.EndsWith("/ChickenCargo.cs"))
-                .Where(p => SourceScan.CodeLines(p).Any(l => AnyCreditCall.IsMatch(l.Code)))
-                .OrderBy(p => p)
-                .ToArray();
-
-            CollectionAssert.AreEquivalent(StealSites.Select(s => s.Path).ToArray(), callers,
-                "A new CreditStealAndDrain caller must be added to StealSites here, with its victim and amount pinned.");
         }
 
         // ==== The sink binding resolves ======================================================
@@ -917,80 +897,25 @@ namespace CluckWars.Tests
             }
         }
 
-        // ==== The Assassin execute: the sixth steal site ===================================
+        // ==== The Assassin execute ========================================================
 
         private const string AssassinExecutePath = GameplayDir + "/AssassinExecute.cs";
 
-        /// <summary>AnnounceExecuteSteal(amount, victim) with simple arguments.</summary>
-        private static readonly Regex ExecuteAnnounceCall = new Regex(@"\bAnnounceExecuteSteal\(\s*(\w+)\s*,\s*(\w+)\s*\)");
-
         /// <summary>
-        /// Maestro's ruling (2026-09-12): the execute counts as a steal of the cargo actually transferred,
-        /// excluding <c>ExecuteBounty</c>. The transfer RPC runs on the <b>victim's</b> authority, so the
-        /// announcement must come from <c>Press</c>, on the assassin's — with the victim's cargo read
-        /// <b>before</b> the RPC, which in solo invokes locally and synchronously and zeroes it.
+        /// The execute counts as a steal of the victim's cargo, excluding <c>ExecuteBounty</c> (Maestro, 2026-09-12). With the
+        /// confirmed loot flow it is announced where the loot lands in the assassin's cargo
+        /// (<c>RPC_CreditExecuteLoot</c>, pinned above), so <c>Press</c> announces nothing: at press time the victim's
+        /// authority has not yet agreed to hand anything over.
         /// </summary>
         [Test]
-        public void StealSite_AssassinExecute_AnnouncesTheCapturedVictimCargo_BeforeTheTransfer_NeverTheBounty()
+        public void AssassinExecute_Press_AnnouncesNothing_TheLootSettlementDoes()
         {
-            const string Where = "AssassinExecute.Press";
             var body = SourceScan.MethodBody(AssassinExecutePath, "bool Press(");
-            int announce = SourceScan.IndexOf(body, "AnnounceExecuteSteal(", Where);
-            int transfer = SourceScan.IndexOf(body, "RPC_TransferAllToBountyBag(", Where);
-
-            Assert.Less(announce, transfer,
-                $"{Where} must announce before RPC_TransferAllToBountyBag: in solo the RPC runs synchronously and zeroes the victim's cargo.");
-
-            var call = ExecuteAnnounceCall.Match(body[announce].Code);
-            Assert.IsTrue(call.Success, $"{Where}: expected AnnounceExecuteSteal(amount, victim) with simple arguments, got: {body[announce].Code}");
-            string amount = call.Groups[1].Value;
-            Assert.AreEqual("target", call.Groups[2].Value, $"{Where}: the announced victim must be the executed target.");
-            StringAssert.DoesNotMatch("(?i)bounty", body[announce].Code, $"{Where}: ExecuteBounty is income, never a steal.");
-            StringAssert.IsMatch(@"\b_cargo\.AnnounceExecuteSteal\(", body[announce].Code,
-                $"{Where}: the assassin's own ChickenCargo announces, on the assassin's authority.");
-            StringAssert.DoesNotContain("?.AnnounceExecuteSteal", body[announce].Code,
-                $"{Where}: a missing ChickenCargo is a wiring Error (silent-failure rule), not a silent '?.' skip.");
-            // The execute path refuses up front when a sibling is missing (an Error naming ChickenCargo, then a
-            // return), so by the time it announces, _cargo is known to exist.
-            int guard = body.FindIndex(l => l.Code.Contains("_cargo == null"));
-            int missingCargo = guard < 0 ? -1 : body.FindIndex(guard, l => l.Code.Contains("_log?.Error("));
-            Assert.IsTrue(guard >= 0 && missingCargo > guard && missingCargo < announce,
-                $"{Where}: when the assassin has no ChickenCargo, an Error naming it must be logged (and the execute refused) before the announcement.");
-
-            int capture = body.FindIndex(l => Regex.IsMatch(l.Code, $@"^float\s+{Regex.Escape(amount)}\s*=\s*target\.Cargo\.Cargo\s*;$"));
-            Assert.GreaterOrEqual(capture, 0, $"{Where}: '{amount}' must be a local read from target.Cargo.Cargo (the victim's replicated cargo).");
-            Assert.Less(capture, announce, $"{Where}: the victim's cargo must be read before it is announced.");
-            for (int i = capture + 1; i <= transfer; i++)
-            {
-                StringAssert.DoesNotMatch($@"\b{Regex.Escape(amount)}\s*([-+*/]?=)(?!=)", body[i].Code,
-                    $"{Where}: '{amount}' must not be reassigned between the read and the transfer.");
-            }
-            Assert.IsFalse(body.Any(l => Regex.IsMatch(l.Code, $@"\b{Regex.Escape(amount)}\b") && Regex.IsMatch(l.Code, @"(?i)bounty")),
-                $"{Where}: the bounty must never flow into the announced amount.");
-        }
-
-        [Test]
-        public void AnnounceExecuteSteal_AnnouncesOnlyAPositiveAmount_OnForwardTicks_AndWritesNoCargo()
-        {
-            const string Where = "ChickenCargo.AnnounceExecuteSteal";
-            var body = SourceScan.MethodBody(ChickenCargoPath, "void AnnounceExecuteSteal(");
-            Assert.IsTrue(body.Any(l => l.Code.Contains("ResourceStolen(")), $"{Where} must announce ResourceStolen.");
-            Assert.IsTrue(body.Any(l => l.Code.Contains("Runner.IsForward")), $"{Where} must be guarded by Runner.IsForward, like ReceiveStolen.");
-            Assert.IsTrue(body.Any(l => Regex.IsMatch(l.Code, @"\bamount\s*>\s*0f")),
-                $"{Where}: an execute on an empty-handed rival robs nothing and must not be announced.");
-            Assert.IsFalse(body.Any(l => Regex.IsMatch(l.Code, @"\b(Cargo|BountyBag)\s*[-+]?=(?!=)")),
-                $"{Where} is announce-only: the transfer is RPC_TransferAllToBountyBag on the victim's authority.");
-        }
-
-        [Test]
-        public void AnnounceExecuteSteal_IsCalledOnlyByTheExecute()
-        {
-            var callers = SourceScan.AllRuntimeScripts()
-                .Where(p => !p.EndsWith("/ChickenCargo.cs"))
-                .Where(p => SourceScan.CodeLines(p).Any(l => l.Code.Contains("AnnounceExecuteSteal(")))
-                .ToArray();
-            CollectionAssert.AreEquivalent(new[] { AssassinExecutePath }, callers,
-                "AnnounceExecuteSteal credits a steal without moving cargo; only the Assassin execute may call it.");
+            Assert.IsFalse(body.Any(l => l.Code.Contains("ResourceStolen(") || l.Code.Contains("AnnounceStolen(") || l.Code.Contains("AnnounceExecuteSteal(")),
+                "AssassinExecute.Press must not announce the steal: a refused or empty transfer would be counted as food nobody took.");
+            int expect = SourceScan.IndexOf(body, "ExpectExecuteLoot(", "Press");
+            int transfer = SourceScan.IndexOf(body, "RPC_TransferAllToExecutor(", "Press");
+            Assert.Less(expect, transfer, "The loot expectation must be recorded before the transfer is requested (solo settles synchronously).");
         }
 
         [TestCase(typeof(ChickenCargo))]

@@ -14,11 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.RampStepSO
   DisplayName: Your Loadout
   ObjectiveDescription: Steal 5 from rivals.
-  AbilityKeysGranted:
-  - ability.scrap
-  - ability.cluck_shock
-  - ability.wing_slam
-  - ability.ruffle
-  - ability.dive_bomb
+  AbilityKeysGranted: []
   RoleKeysGranted: []
   GrantRolesSequentially: 0

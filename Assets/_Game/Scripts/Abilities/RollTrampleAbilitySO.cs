@@ -65,13 +65,13 @@ namespace CluckWars.Abilities
         /// put the hit lane 5 m past the press point — the ability flew over everything it
         /// was aimed at and hit whatever happened to be at the far end.
         /// </summary>
-        public override AbilityAimShape AimShape => AbilityAimShape.Capsule;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.Capsule;
 
         /// <summary>A movement ability: its direction follows where the player moves, never the aim
         /// (Phase 6 chunk 5, A7).</summary>
         public override bool FollowsMovementNotAim => true;
         public override float AimRadius => SweepRadius;
-        public override float AimForwardOffset => ForwardOffset;
+        public override float AuthoredAimForwardOffset => ForwardOffset;
 
         /// <summary>
         /// <inheritdoc cref="AbilityBaseSO.NominalStealAmount"/>
@@ -90,7 +90,7 @@ namespace CluckWars.Abilities
         protected override bool ExtraTargetFilter(ChickenController caster, ChickenController candidate)
         {
             var cargo = candidate.Cargo;
-            return cargo != null && cargo.Cargo > 0f;
+            return cargo != null && cargo.Stealable > 0f;
         }
 
         public override void OnActivate(AbilityContext ctx)
@@ -105,22 +105,11 @@ namespace CluckWars.Abilities
             if (_scratch.Count == 0) return;
 
             // Nearest target stays the telegraphed target: steal-proof means no steal, no fallback.
-            if (!StealRules.CanStealFrom(_scratch[0])) return;
-            var targetCargo = _scratch[0].Cargo;
-            if (targetCargo == null) return;
-
-            float freeSpace = thiefCargo.Capacity - thiefCargo.Cargo;
-            float stolen = StealMath.Clamp(ResolveStealAmount(StealAmount, thief), freeSpace, targetCargo.Cargo);
-            if (stolen > 0f)
-            {
-                // The jump has NOT happened yet — AbilityController.TryActivate defers it until
-                // after OnActivate for a Capsule shape. By the time the victim's authority
-                // applies this the thief will be a jump further on, which is what
-                // StealRules.Reach's CastPoseIsUnreconstructable allowance pays for.
-                thiefCargo.CreditStealAndDrain(targetCargo, stolen);
-            }
+            // The jump has NOT happened yet — AbilityController.TryActivate defers it until
+            // after OnActivate for a Capsule shape. By the time the victim's authority
+            // applies this the thief will be a jump further on, which is what
+            // StealRules.Reach's CastPoseIsUnreconstructable allowance pays for.
+            StealFrom(thief, _scratch[0], StealAmount);
         }
-
-        public override void OnDeactivate(AbilityContext ctx) { }
     }
 }

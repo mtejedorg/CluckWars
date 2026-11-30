@@ -55,18 +55,20 @@ namespace CluckWars.Abilities
         /// point-blank (and slightly behind), and the long thin axis matches what a roll
         /// actually does: plough a line, not detonate a circle.
         /// </summary>
-        public override AbilityAimShape AimShape => AbilityAimShape.Capsule;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.Capsule;
 
         /// <summary>A movement ability: its direction follows where the player moves, never the aim
         /// (Phase 6 chunk 5, A7).</summary>
         public override bool FollowsMovementNotAim => true;
         public override float AimRadius => PushRadius;
-        public override float AimForwardOffset => ForwardOffset;
+        public override float AuthoredAimForwardOffset => ForwardOffset;
 
         // FEEDBACK.md §2.2 / §3.2 case 15. The only thing a target receives is the shove; the roll speed-up is the caster's own.
         // See AbilityBaseSO.TargetEffectIsPurelyControl for why this is declared
         // rather than inferred from Category, and why a mixed ability stays false.
         public override bool TargetEffectIsPurelyControl => true;
+
+        public override float EmittedKnockback => PushStrength;
 
         public override void OnActivate(AbilityContext ctx)
         {
@@ -78,13 +80,7 @@ namespace CluckWars.Abilities
             // Push everyone in the forward sweep.
             GatherTargets(caster, _scratch);
             for (int i = 0; i < _scratch.Count; i++)
-            {
-                var targetCtrl = _scratch[i];
-                var dir = (targetCtrl.transform.position - caster.transform.position);
-                dir.y = 0f;
-                if (dir.sqrMagnitude < 0.001f) dir = caster.transform.forward;
-                targetCtrl.RPC_ApplyKnockback(dir.normalized * PushStrength);
-            }
+                caster.KnockAway(_scratch[i], PushStrength);
         }
 
         public override void OnDeactivate(AbilityContext ctx)

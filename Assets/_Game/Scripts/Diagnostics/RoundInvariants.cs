@@ -11,7 +11,8 @@ namespace CluckWars.Diagnostics
         public int Home;
         public Vector2 Position;
         public float Cargo;
-        /// <summary>Longest remaining cooldown over its ability slots (s).</summary>
+        /// <summary>Longest cooldown left over from the last round over its ability slots (s): see
+        /// <see cref="RoundInvariants.CooldownLeftover"/>.</summary>
         public float MaxCooldown;
         /// <summary>Any control state other than Free (slowed, rooted, stunned).</summary>
         public bool ControlActive;
@@ -43,7 +44,37 @@ namespace CluckWars.Diagnostics
         public const float TimerToleranceSeconds = 0.75f;
         public const int ExpectedSoloBots = 3;
 
+        /// <summary>
+        /// The part of a slot's cooldown at round start that the round did not ask for: the whole remaining time, except for an
+        /// ability that opens each round on a cooldown (<c>AbilityBaseSO.RoundStartCooldown</c>, Death Mark), whose slot must hold
+        /// exactly that many seconds after GO (the intro still to run plus the cooldown); the distance from that is the leftover.
+        /// </summary>
+        public static float CooldownLeftover(float remaining, float roundStartCooldown, float introRemaining) =>
+            roundStartCooldown > 0f ? Mathf.Abs(remaining - (introRemaining + roundStartCooldown)) : remaining;
+
+        /// <summary>
+        /// <see cref="CooldownLeftover"/> for a slot whose ability this peer cannot name: an empty slot (until audit A03
+        /// replicated loadouts this was every remote slot, so a proxy did not know which one held Death Mark). The slot
+        /// may hold nothing (0) or exactly the opening
+        /// cooldown of any registered ability that has one (<paramref name="knownRoundStartCooldown"/>, the registry's
+        /// largest); the leftover is the distance to the nearer of the two, so a stale cooldown is still reported.
+        /// </summary>
+        public static float CooldownLeftoverUnknownSlot(float remaining, float knownRoundStartCooldown, float introRemaining) =>
+            knownRoundStartCooldown > 0f
+                ? Mathf.Min(remaining, CooldownLeftover(remaining, knownRoundStartCooldown, introRemaining))
+                : remaining;
+
         private static string F(float v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// Whether a round start is worth checking in this scene (BL-146). Every check in <see cref="CheckRoundStart"/> -
+        /// home corner, cargo zero, the timer, the bot count - describes a match, and a live <c>PlayerBase</c> is what says
+        /// one exists: <c>GameManager</c> resets four of them before the round goes Active, while the Ability Lab
+        /// deliberately spawns none (<c>AbilityLabBootstrapper</c>: "no PlayerBase is ever spawned", which is what keeps
+        /// its held match inert). A positive condition rather than a scene-name blacklist, so any future lab or harness
+        /// without a match is covered without being named.
+        /// </summary>
+        public static bool RoundStartIsCheckable(int liveBaseCount) => liveBaseCount > 0;
 
         /// <summary>
         /// Round start (+0.5 s): every chicken near its home corner, no cargo, no cooldowns, no control state, no running
@@ -228,7 +259,43 @@ namespace CluckWars.Diagnostics
             /// <summary>The victim is deep inside right now, since <see cref="RunStart"/> (local seconds).</summary>
             public bool InRun;
             public float RunStart;
+            /// <summary>Settled frames excused as <see cref="AuraExcuse.SlowImmune"/>: counted, never judged.</summary>
+            public int ImmuneSamples;
+            /// <summary>Settled frames excused as <see cref="AuraExcuse.BaseWall"/>: counted, never judged.</summary>
+            public int WalledSamples;
+
+            /// <summary>Settled frames the slow was legitimately refused on, so they are no evidence either way.</summary>
+            public int Excused => ImmuneSamples + WalledSamples;
         }
+
+        /// <summary>
+        /// Why a settled frame proves nothing about the aura. Each case mirrors a refusal that
+        /// <c>ChickenController.CheckAbilityZoneSlow</c> actually makes, so the probe excuses exactly what the game
+        /// refuses — never more (BL-145).
+        /// </summary>
+        public enum AuraExcuse
+        {
+            /// <summary>Nothing stopped the slow: this frame is evidence.</summary>
+            None,
+            /// <summary>The victim's slow-immunity window was open (Egg Shell's egg, the Shield's walk): the slow does not land.</summary>
+            SlowImmune,
+            /// <summary>A claimed base's wall stands between the aura's centre and the victim: the slow does not reach.</summary>
+            BaseWall,
+        }
+
+        /// <summary>
+        /// The exclusion rule (BL-145), pure. <paramref name="slowImmune"/> is the victim's <c>IsSlowImmune</c> — which
+        /// already covers a full control-immunity window — and <paramref name="baseWallBetween"/> is
+        /// <c>PlayerBase.WallBetween(auraCentre, victim)</c>. Both are read on the sampling peer from replicated state.
+        /// </summary>
+        /// <remarks>
+        /// Resistances are deliberately NOT excused. Slippery weakens an ability slow to 1-(1-0.55)x0.6 = 0.73, still far
+        /// below <c>ChickenController.SlowVfxFlagThreshold</c> (0.92), so a resisted victim must still read Snared;
+        /// Featherfoot ignores only the pile and bump slows and never an aura. A probe that under-reports is worse than one
+        /// that over-reports, so only an outright refusal in the production path belongs here.
+        /// </remarks>
+        public static AuraExcuse ExcuseAuraSlow(bool slowImmune, bool baseWallBetween) =>
+            slowImmune ? AuraExcuse.SlowImmune : baseWallBetween ? AuraExcuse.BaseWall : AuraExcuse.None;
 
         /// <summary>
         /// "Deep inside": within this fraction of the radius. The observer sees the caster and the victim where IT
@@ -254,14 +321,33 @@ namespace CluckWars.Diagnostics
 
         public enum AuraVerdict { TooFew, Ok, NotSnared }
 
+        /// <summary>
+        /// How far past the keep-out radius a chicken must be to count as inside a rival base. Its own authority clamps it after every
+        /// tick, so anything this deep is a clamp that did not run (the render pose only interpolates between clamped ticks).
+        /// </summary>
+        public const float BaseIntrusionDepth = 0.15f;
+
+        /// <summary>The wall may lag a tick or two in a real hit (a blink resolves in the tick it lands); longer is a broken wall.</summary>
+        public const float BaseIntrusionSeconds = 0.25f;
+
+        public static bool IsBaseIntrusion(float planarDistance, float keepOutRadius) =>
+            keepOutRadius > 0f && planarDistance < keepOutRadius - BaseIntrusionDepth;
+
         public static bool IsDeepInsideAura(float planarDistance, float radius) => planarDistance <= radius * AuraDeepFraction;
 
-        /// <summary>One frame of one victim: leaving the deep core ends the run; a frame counts once the run has settled.</summary>
-        public static AuraVictimTally SampleAuraVictim(AuraVictimTally t, bool deep, bool snared, float now)
+        /// <summary>
+        /// One frame of one victim: leaving the deep core ends the run; a frame counts once the run has settled. A settled
+        /// frame the game itself refused the slow on (<paramref name="excuse"/>) is counted under that excuse and kept out
+        /// of <see cref="AuraVictimTally.Deep"/>, so it neither passes nor fails the invariant — but it is still printed.
+        /// </summary>
+        public static AuraVictimTally SampleAuraVictim(AuraVictimTally t, bool deep, bool snared, AuraExcuse excuse, float now)
         {
             if (!deep) { t.InRun = false; return t; }
             if (!t.InRun) { t.InRun = true; t.RunStart = now; return t; }
             if (now - t.RunStart < AuraSettleSeconds) return t;
+            // Still deep inside, so the run continues; only the evidence is set aside.
+            if (excuse == AuraExcuse.SlowImmune) { t.ImmuneSamples++; return t; }
+            if (excuse == AuraExcuse.BaseWall) { t.WalledSamples++; return t; }
             t.Deep++;
             if (snared) t.Snared++;
             return t;
@@ -281,9 +367,14 @@ namespace CluckWars.Diagnostics
         /// <c>Invariant FAIL aura-victim-snared</c>, Error). <paramref name="remote"/>: the victim's state authority is not
         /// the aura's, i.e. the victim's own peer had to see a zone another peer spawned (CW-217).
         /// </summary>
+        /// <remarks>
+        /// The excused counts are appended AFTER <c>round=</c> so merge.ps1's existing
+        /// <c>deep= snared= verdict=</c> pattern keeps matching unchanged.
+        /// </remarks>
         public static string AuraVictimLine(string owner, string victim, bool remote, in AuraVictimTally t, int round) =>
             "Invariant aura owner=" + owner + " victim=" + victim + " remote=" + (remote ? 1 : 0) + " deep=" + t.Deep +
-            " snared=" + t.Snared + " verdict=" + VerdictName(JudgeAuraVictim(t)) + " round=" + round;
+            " snared=" + t.Snared + " verdict=" + VerdictName(JudgeAuraVictim(t)) + " round=" + round +
+            " excused=" + t.Excused + " immune=" + t.ImmuneSamples + " wall=" + t.WalledSamples;
 
         private static uint Fnv(uint h, string s)
         {

@@ -65,12 +65,12 @@ namespace CluckWars.Tests
         /// </summary>
         private static void Register(params ChickenController[] chickens)
         {
-            foreach (var c in chickens) ChickenController.ActiveControllers.Add(c);
+            foreach (var c in chickens) RegistryTestAccess.Register(c);
         }
 
         private static void Unregister(params ChickenController[] chickens)
         {
-            foreach (var c in chickens) ChickenController.ActiveControllers.Remove(c);
+            foreach (var c in chickens) RegistryTestAccess.Unregister(c);
         }
 
         // ---- Pure geometry: AbilityAim.InShape -----------------------------
@@ -409,7 +409,6 @@ namespace CluckWars.Tests
                     case FeatherTrapAbilitySO x: Assert.AreEqual(x.ZoneRadius, x.AimRadius, tol, $"{a.name}: AimRadius must mirror ZoneRadius."); break;
                     case RootEggAbilitySO x: Assert.AreEqual(x.EggRadius, x.AimRadius, tol, $"{a.name}: AimRadius must mirror EggRadius."); break;
                     case FeatherAuraAbilitySO x: Assert.AreEqual(x.AuraRadius, x.AimRadius, tol, $"{a.name}: AimRadius must mirror AuraRadius."); break;
-                    case MarkKillAbilitySO x: Assert.AreEqual(AssassinExecute.MaxMarkRange, x.AimRadius, tol, $"{a.name}: AimRadius must mirror AssassinExecute.MaxMarkRange."); break;
                     case ShadowstepAbilitySO x: Assert.AreEqual(AbilityBaseSO.JumpLandingRadius, x.AimRadius, tol, $"{a.name}: AimRadius must mirror the shared JumpLandingRadius."); break;
                 }
 
@@ -429,18 +428,18 @@ namespace CluckWars.Tests
             {
                 switch (a)
                 {
-                    case RollPushAbilitySO x: Assert.AreEqual(x.ForwardOffset, x.AimForwardOffset, tol, $"{a.name}"); break;
-                    case RollTrampleAbilitySO x: Assert.AreEqual(x.ForwardOffset, x.AimForwardOffset, tol, $"{a.name}"); break;
-                    case FeatherTrapAbilitySO x: Assert.AreEqual(x.ForwardOffset, x.AimForwardOffset, tol, $"{a.name}"); break;
+                    case RollPushAbilitySO x: Assert.AreEqual(x.ForwardOffset, x.AuthoredAimForwardOffset, tol, $"{a.name}"); break;
+                    case RollTrampleAbilitySO x: Assert.AreEqual(x.ForwardOffset, x.AuthoredAimForwardOffset, tol, $"{a.name}"); break;
+                    case FeatherTrapAbilitySO x: Assert.AreEqual(x.ForwardOffset, x.AuthoredAimForwardOffset, tol, $"{a.name}"); break;
                     case RootEggAbilitySO x: Assert.AreEqual(0f, x.AimForwardOffset, tol, $"{a.name}: Root Egg spawns at the caster's own feet — no offset."); break;
                 }
 
                 // A capsule reads AimForwardOffset as its AXIS LENGTH, not as a detached
                 // centre. A negative length would clamp to 0 and silently collapse the lane
                 // into a circle on the caster; a zero radius would make it a zero-width line.
-                if (a.AimShape == AbilityAimShape.Capsule)
+                if (a.AuthoredAimShape == AbilityAimShape.Capsule)
                 {
-                    Assert.GreaterOrEqual(a.AimForwardOffset, 0f,
+                    Assert.GreaterOrEqual(a.AuthoredAimForwardOffset, 0f,
                         $"{a.name}: a Capsule's AimForwardOffset is its axis length and must not be negative — " +
                         "it would clamp to 0 and degenerate the lane to a SelfCircle.");
                     Assert.Greater(a.AimRadius, 0f,
@@ -458,11 +457,11 @@ namespace CluckWars.Tests
             // telegraph marked three and OnActivate acted on _scratch[0] — one. GatherTargets
             // now owns the resolution, so the marks and the hit agree.
             //
-            // Mark/Kill is the subject because it is the SingleTarget ability whose filter can
-            // be satisfied by bare probe chickens. The positions are chosen so BOTH candidates
-            // stay isolated: they are 9 m apart (> the 8 m IsolationRadius) while both sit
-            // inside the caster's 8 m mark range.
-            var probe = ScriptableObject.CreateInstance<MarkKillAbilitySO>();
+            // A plain SingleTarget probe: the shipped ones all filter on cargo, which bare probe chickens lack.
+            // Shaped only: under RangeOnly (2026-11-05) a SingleTarget collapses to "every rival in range".
+            var savedMode = AbilityTargeting.Mode;
+            AbilityTargeting.Mode = TargetingMode.Shaped;
+            var probe = ScriptableObject.CreateInstance<SingleTargetProbeSO>();
             var caster = NewProbeChicken(Vector3.zero, Vector3.forward);
             var near   = NewProbeChicken(new Vector3(4f, 0f, 0f), Vector3.forward);
             var far    = NewProbeChicken(new Vector3(-5f, 0f, 0f), Vector3.forward);
@@ -484,10 +483,19 @@ namespace CluckWars.Tests
             }
             finally
             {
+                AbilityTargeting.Mode = savedMode;
                 Unregister(caster, near, far);
                 Destroy(near); Destroy(far); Destroy(caster);
                 UnityEngine.Object.DestroyImmediate(probe);
             }
+        }
+
+        private sealed class SingleTargetProbeSO : AbilityBaseSO
+        {
+            public override AbilityAimShape AuthoredAimShape => AbilityAimShape.SingleTarget;
+            public override float AimRadius => 8f;
+            public override void OnActivate(AbilityContext ctx) { }
+            public override void OnDeactivate(AbilityContext ctx) { }
         }
 
         [Test]
@@ -635,6 +643,8 @@ namespace CluckWars.Tests
                 nameof(FeintAbilitySO),
                 nameof(QuickDropAbilitySO),
                 nameof(ImmovableAbilitySO),
+                // Death Mark picks its target anywhere on the map; a shape would imply a range it does not have.
+                nameof(MarkKillAbilitySO),
                 // Peck is not a self-buff, but it belongs here for the same reason: its
                 // target is a FoodPile, and the aim-shape system describes areas that
                 // contain CHICKENS. There is no rival to preview, mark, or whiff against,
@@ -692,6 +702,7 @@ namespace CluckWars.Tests
                 nameof(FeintAbilitySO),
                 nameof(QuickDropAbilitySO),
                 nameof(ImmovableAbilitySO),
+                nameof(MarkKillAbilitySO),   // no shape: the target is chosen anywhere, and the mark feedback confirms it
                 // Placed zones.
                 nameof(SmokeRoostAbilitySO),
                 nameof(FeatherTrapAbilitySO),
@@ -751,7 +762,6 @@ namespace CluckWars.Tests
                 // Pure "do something TO a rival" abilities. No rival, no effect at all.
                 nameof(SnatchAbilitySO),        // steals cargo off a specific victim
                 nameof(SneakyStealAbilitySO),   // ditto, from behind
-                nameof(MarkKillAbilitySO),      // marks a specific victim
                 nameof(CluckShockAbilitySO),    // AoE burst; firing into empty air does nothing
                 // Stun bursts are AoE-around-SELF (StunBurstAbilitySO: AimShape.SelfCircle).
                 // They are NOT gap-closers despite sitting near them in the pools — they move
@@ -759,6 +769,7 @@ namespace CluckWars.Tests
                 // traversal. Both subclasses inherit the gate from the shared base.
                 nameof(AmbushAbilitySO),
                 nameof(WingSlamAbilitySO),
+                nameof(SlowAbilitySO),          // the instant slow (2026-11-13): an AoE burst around self, like the stun bursts
                 // Warrior/Fatty additions, gated for the same reason as their stronger
                 // counterparts: a shove, a grab or a stomp with nobody in reach spends the
                 // cooldown and produces literally nothing. None of them relocates the caster,

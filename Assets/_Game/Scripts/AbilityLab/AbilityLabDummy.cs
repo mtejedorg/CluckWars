@@ -1,4 +1,5 @@
 using CluckWars.Gameplay;
+using CluckWars.Injection;
 using CluckWars.Logging;
 using UnityEngine;
 using Zenject;
@@ -94,7 +95,7 @@ namespace CluckWars.AbilityLab
 
         private void Awake()
         {
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            SelfInject.Ensure(this, _log != null);
         }
 
         /// <summary>
@@ -130,7 +131,14 @@ namespace CluckWars.AbilityLab
         private void FixedUpdate()
         {
             if (_controller == null || !_controller.HasStateAuthority) return;
-            if (Frozen || !Patrol) return;
+
+            // A dummy has no input, so nothing ticks its movement and a shove would never slide it (the lab could not show a
+            // knockback). Let a live knockback integrate and decay exactly as on a real bird; a still dummy stays put.
+            if (Frozen || !Patrol)
+            {
+                if (_controller.ExternalDisplacement.sqrMagnitude > 0.001f) _controller.BotTick(Vector2.zero, Time.fixedDeltaTime);
+                return;
+            }
 
             // Flip at the ends of the line. Compared along world X because the patrol line
             // is authored as "left and right of the mark" from the player's fixed viewpoint.
@@ -170,12 +178,13 @@ namespace CluckWars.AbilityLab
 
         /// <summary>
         /// Refills the dummy's cargo to <see cref="CargoStock"/>, clamped to what it can
-        /// actually hold. Runs after the cargo reset, which zeroes it.
+        /// actually hold. Runs after the cargo reset, which zeroes it. Silent: a refill is lab
+        /// housekeeping, and announcing it painted a green <c>+n</c> over a freshly robbed victim.
         /// </summary>
         private void Restock()
         {
             if (_cargo == null || !_cargo.HasStateAuthority) return;
-            _cargo.Cargo = Mathf.Clamp(CargoStock, 0f, _cargo.Capacity);
+            _cargo.SetCargoWithoutPop(Mathf.Clamp(CargoStock, 0f, _cargo.Capacity));
         }
     }
 }

@@ -12,8 +12,8 @@ namespace CluckWars.Abilities
     /// despawns automatically.
     /// </summary>
     /// <remarks>
-    /// Speedy's Slippery passive reduces the root duration applied to the target
-    /// (handled inside <see cref="ChickenController.RPC_ApplyRoot"/>).
+    /// Speedy's Slippery passive does <em>not</em> shorten roots (Maestro 2026-11-05: it resists
+    /// ability slows only); Bulwark and Relentless do, inside <see cref="ChickenController.RPC_ApplyRoot"/>.
     ///
     /// Cooldown tier: Medium. Requires <see cref="PrefabRegistrySO.AbilityZone"/>
     /// to be assigned.
@@ -26,12 +26,11 @@ namespace CluckWars.Abilities
         public override (string name, object value)[] DescriptionArgs() =>
             new (string, object)[] { ("secs", Num(RootDuration)) };
 
-        private const string Source = "RootEgg";
 
         [Tooltip("Seconds before the egg despawns if no chicken triggers it.")]
         [Min(0.5f)] public float EggLifetime = 8.0f;
 
-        [Tooltip("How long the triggered chicken is rooted (seconds, before Slippery reduction).")]
+        [Tooltip("How long the triggered chicken is rooted (seconds, before a Bulwark / Relentless victim shortens it).")]
         [Min(0.1f)] public float RootDuration = 2.0f;
 
         [Tooltip("Trigger radius within which a chicken activates the root.")]
@@ -40,9 +39,9 @@ namespace CluckWars.Abilities
         // Placed zone, not a direct hit — no GatherTargets loop in OnActivate, same
         // as Feather Trap. The egg spawns at the caster's own feet (offset 0); the
         // descriptor describes that placement rather than inventing a tuned offset.
-        public override AbilityAimShape AimShape => AbilityAimShape.ForwardCircle;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.ForwardCircle;
         public override float AimRadius => EggRadius;
-        public override float AimForwardOffset => 0f;
+        public override float AuthoredAimForwardOffset => 0f;
 
         // The cast never hits anyone — the egg does, later, in AbilityZone's own tick. With
         // AimForwardOffset 0 and AffectsSelf false the caster is the only chicken inside the
@@ -66,15 +65,11 @@ namespace CluckWars.Abilities
         // lands before the cast and its cooldown are committed. The logger reaches an ability
         // through AbilityContext because SOs are assets Zenject cannot inject; read
         // AbilityContext.Log before reaching for anything shorter.
-        public override bool CanActivate(AbilityContext ctx) => ctx.CanSpawnZone(Source, "Root Egg");
+        // CanActivate: the base default (it declares an area, so the zone prefab chain is checked before the cast).
 
         public override void OnActivate(AbilityContext ctx)
         {
-            var caster = ctx.Controller.transform;
-            TryGetAreaEffect(out var spec);   // offset 0: at the caster's feet
-            AreaEffectSpawner.Spawn(ctx, spec, AreaEffectSpawner.Placement(caster.position, caster.forward, spec), Source, "Root Egg");
+            SpawnArea(ctx);   // offset 0: at the caster's feet
         }
-
-        public override void OnDeactivate(AbilityContext ctx) { }
     }
 }

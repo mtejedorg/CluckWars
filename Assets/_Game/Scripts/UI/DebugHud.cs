@@ -1,3 +1,4 @@
+using CluckWars.Injection;
 using System.Text;
 using CluckWars.Abilities;
 using CluckWars.Diagnostics;
@@ -52,6 +53,8 @@ namespace CluckWars.UI
         private readonly CornerTapDetector _cornerTaps = new CornerTapDetector();
 
         private readonly StringBuilder _sb        = new StringBuilder(1024);
+        // Rich-text copy of the label style, used only while a balance mismatch line (yellow) is in the panel.
+        private GUIStyle _richLabel;
         private readonly StringBuilder _balanceSb = new StringBuilder(1024);
 
         [Inject]
@@ -59,13 +62,7 @@ namespace CluckWars.UI
 
         private void Awake()
         {
-            if (_network == null)
-            {
-                // INetworkService is scene-scoped (GameInstaller): SceneContext first (CONVENTIONS "Self-injection").
-                var sceneCtx = FindFirstObjectByType<SceneContext>();
-                if (sceneCtx != null) sceneCtx.Container.Inject(this);
-                else ProjectContext.Instance.Container.Inject(this);
-            }
+            SelfInject.Ensure(this, _network != null);
             // Only GUI.Box / Label / Button are used: skipping IMGUI's layout pass keeps the hidden overlay's per-frame
             // cost down now that a dev-tools build also puts it into every Game scene (perf numbers stay representative).
             useGUILayout = false;
@@ -195,7 +192,13 @@ namespace CluckWars.UI
                 float y = PanelTop;
 
                 GUI.Box(new Rect(x, y, width, height), "Debug (F1)");
-                GUI.Label(new Rect(x + 10, y + 24, width - 20, height - PanelChrome), _sb.ToString());
+                var labelRect = new Rect(x + 10, y + 24, width - 20, height - PanelChrome);
+                if (DiagnosticsReadout.BalanceMismatch != null)
+                {
+                    _richLabel ??= new GUIStyle(GUI.skin.label) { richText = true };
+                    GUI.Label(labelRect, _sb.ToString(), _richLabel);
+                }
+                else GUI.Label(labelRect, _sb.ToString());
                 // In the title strip (top-right), so it is on screen whenever the panel's top is: asks VisualProbe for a
                 // scan, same as F9 or a three-finger tap.
                 if (DevTools.Available && GUI.Button(new Rect(x + width - 128, y + 2, 124, 20), "Scan visuals (F9)"))
@@ -294,6 +297,7 @@ namespace CluckWars.UI
         {
             sb.Append("FPS ").AppendLine(_fps.ToString("0"));
             AppendDiagnostics(sb);
+            AppendBalance(sb);
 
             // --- Network ---
             sb.AppendLine();
@@ -316,7 +320,7 @@ namespace CluckWars.UI
             // --- GameManager ---
             sb.AppendLine();
             sb.AppendLine("[Match]");
-            var gm = FindFirstObjectByType<GameManager>();
+            var gm = GameManager.Instance;
             if (gm == null || gm.Object == null || !gm.Object.IsValid)
             {
                 sb.AppendLine("GameManager: (none)");
@@ -337,17 +341,7 @@ namespace CluckWars.UI
             // --- Local chicken ---
             sb.AppendLine();
             sb.AppendLine("[Local Chicken]");
-            ChickenController localCtrl = null;
-            var ctrls = FindObjectsByType<ChickenController>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            for (int i = 0; i < ctrls.Length; i++)
-            {
-                var c = ctrls[i];
-                if (c.Object != null && c.Object.IsValid && c.HasInputAuthority)
-                {
-                    localCtrl = c;
-                    break;
-                }
-            }
+            ChickenController localCtrl = ChickenController.Local;
             if (localCtrl == null)
             {
                 sb.AppendLine("(not spawned)");
@@ -376,8 +370,8 @@ namespace CluckWars.UI
             // --- World ---
             sb.AppendLine();
             sb.AppendLine("[World]");
-            var bases = FindObjectsByType<PlayerBase>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            for (int i = 0; i < bases.Length; i++)
+            var bases = PlayerBase.ActiveBases;
+            for (int i = 0; i < bases.Count; i++)
             {
                 var b = bases[i];
                 if (b == null) continue;
@@ -402,13 +396,27 @@ namespace CluckWars.UI
               .Append("  loss ").AppendLine(DiagnosticsReadout.NetLoss);
         }
 
+        /// <summary>
+        /// The live-ops balance in force (<c>bal=</c> of the Session line) and, in yellow, a lobby mismatch with the host:
+        /// warn-only (D3c), the two peers are playing different numbers.
+        /// </summary>
+        private static void AppendBalance(StringBuilder sb)
+        {
+            sb.Append("Balance ").Append(DiagnosticsReadout.BalanceHash)
+              .Append(" (").Append(DiagnosticsReadout.BalanceOrigin).Append(")  proto ").AppendLine(DiagnosticsReadout.ProtocolVersion.ToString());
+            var mismatch = DiagnosticsReadout.BalanceMismatch;
+            if (mismatch != null) sb.Append("<color=yellow>BALANCE MISMATCH ").Append(mismatch).AppendLine("</color>");
+        }
+
         // ---- Balance report (F2) -------------------------------------------------
 
         private void BuildBalanceReport(StringBuilder sb)
         {
             // ── Classes ─────────────────────────────────────────────────────────
             sb.AppendLine("[Classes]");
-            sb.AppendLine("Name          Spd  Turn  Passive       Cap  Rate");
+            sb.Append("Name".PadRight(13)).Append("Spd".PadLeft(6)).Append("Turn".PadLeft(6))
+              .Append("  Passive".PadRight(14)).Append("Cap".PadLeft(5))
+              .Append("Peck".PadLeft(6)).Append("CD".PadLeft(6)).AppendLine("Cast".PadLeft(6));
 
             if (_classRegistry != null)
             {
@@ -424,6 +432,7 @@ namespace CluckWars.UI
                       .Append(s.CargoCapacity.ToString().PadLeft(5))
                       .Append(s.PeckAmount.ToString("0.#").PadLeft(6))
                       .Append(s.PeckCooldown.ToString("0.00").PadLeft(6))
+                      .Append(s.PeckCastSeconds.ToString("0.00").PadLeft(6))
                       .AppendLine();
                 }
             }
@@ -436,18 +445,7 @@ namespace CluckWars.UI
             sb.AppendLine();
             sb.AppendLine("[Local Abilities]");
 
-            ChickenController localCtrl = null;
-            var ctrls = FindObjectsByType<ChickenController>(
-                FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            for (int i = 0; i < ctrls.Length; i++)
-            {
-                var c = ctrls[i];
-                if (c.Object != null && c.Object.IsValid && c.HasInputAuthority)
-                {
-                    localCtrl = c;
-                    break;
-                }
-            }
+            ChickenController localCtrl = ChickenController.Local;
 
             if (localCtrl == null || localCtrl.Abilities == null)
             {
@@ -457,8 +455,8 @@ namespace CluckWars.UI
 
             var a = localCtrl.Abilities;
             sb.AppendLine("Slot  Ability              Duration  Cooldown");
-            AppendAbilityLine(sb, 0, a.Slot0);
-            AppendAbilityLine(sb, 1, a.Slot1);
+            AppendAbilityLine(sb, 0, a.Slot0, localCtrl);
+            AppendAbilityLine(sb, 1, a.Slot1, localCtrl);
 
             AppendActiveSlots(sb, a, "  Active slot ");
         }
@@ -470,7 +468,7 @@ namespace CluckWars.UI
                 if (a.IsSlotActive(i)) sb.Append(prefix).AppendLine(i.ToString());
         }
 
-        private static void AppendAbilityLine(StringBuilder sb, int slot, AbilityBaseSO ability)
+        private static void AppendAbilityLine(StringBuilder sb, int slot, AbilityBaseSO ability, ChickenController caster)
         {
             if (ability == null)
             {
@@ -479,7 +477,7 @@ namespace CluckWars.UI
             }
             sb.Append("  ").Append(slot).Append("    ")
               .Append(ability.DisplayName.PadRight(20))
-              .Append(ability.Duration.ToString("0.00").PadLeft(6))
+              .Append(ability.ResolveActiveDuration(caster).ToString("0.00").PadLeft(6))   // Peck: the class cast seconds
               .Append("s")
               .Append(ability.Cooldown.ToString("0.0").PadLeft(9))
               .AppendLine("s");

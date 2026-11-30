@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cluck Wars: Tech</title>
 <meta name="description" content="How Cluck Wars is built: Unity 6, Photon Fusion 2 in Shared Mode, Zenject, services behind interfaces, ScriptableObject data and the Balance Oracle.">
 <link rel="icon" href="data:,">
@@ -21,7 +21,7 @@
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" data-build-section-nav>
   <div class="hero">
     <h1>Tech</h1>
     <p class="lede">The stack, the rules that keep it replaceable, and how multiplayer authority works in Photon's Shared Mode.</p>
@@ -46,7 +46,7 @@
           <!-- Source: .claude/CLAUDE.md ("UXML/USS only for menu UI"), docs/ART.md (USS styles) -->
           <tr><td>Menu UI</td><td>UI Toolkit (UXML and USS)</td></tr>
           <!-- Source: docs/TDD.md §9.1 -->
-          <tr><td>Platforms</td><td>Windows (primary development target) and Android. iOS after the demo.</td></tr>
+          <tr><td>Platforms</td><td>Windows (primary development target) and Android. An iOS Xcode export is supported but switched off for now.</td></tr>
         </tbody>
       </table>
     </div>
@@ -55,7 +55,7 @@
   </section>
 
   <section id="interfaces">
-    <h2>Everything external sits behind an interface</h2>
+    <h2 data-short="Interfaces">Everything external sits behind an interface</h2>
     <!-- Source: docs/TDD.md §1, §3.1, §3.3, §4.2, §7, §8, §10 -->
     <p>Gameplay code never calls Fusion, UGS, Unity's input or the audio system directly. It talks to <code>INetworkService</code>, <code>IUGSService</code>, <code>IAudioService</code>, <code>IInputProvider</code> and <code>ILogService</code>. Zenject binds the implementations in a <code>ProjectInstaller</code> that lives on a prefab in <code>Resources</code>, so swapping one is a change to a single <code>To&lt;&gt;()</code> line and no other code.</p>
     <p>Null implementations exist for UGS, which the <code>UGS_DISABLED</code> define forces, and for audio, where <code>NullAudioService</code> is a silent no-op for testing. Even the offline path goes through Fusion, in its single-player mode, so there is no separate local networking class and no fork between solo and multiplayer spawn logic.</p>
@@ -65,19 +65,19 @@
     <h2>Self-injection for networked objects</h2>
     <!-- Source: docs/TDD.md §3.4 -->
     <p>Two kinds of object skip Zenject's normal scene injection. The Bootstrap scene has no scene context, and Fusion's <code>Runner.Spawn</code> creates networked objects outside Zenject's lifecycle. Both inject themselves from the project context:</p>
-    <pre><code>if (_log == null) ProjectContext.Instance.Container.Inject(this);</code></pre>
+    <pre><code>SelfInject.Ensure(this, _log != null);</code></pre>
     <p>The guard must not check <code>ProjectContext.HasInstance</code>. That property is false until something reads <code>.Instance</code> for the first time, and reading <code>.Instance</code> is what loads it.</p>
   </section>
 
   <section id="data">
-    <h2>ScriptableObject data and the Balance Oracle</h2>
+    <h2 data-short="Data &amp; Oracle">ScriptableObject data and the Balance Oracle</h2>
     <!-- Source: docs/TDD.md §6.3, §6.6 -->
     <p>Abilities are ScriptableObject assets derived from <code>AbilityBaseSO</code>. Class stats and match settings are ScriptableObjects too, in <code>Assets/_Game/Data/</code>, and every such type carries the <code>SO</code> suffix.</p>
     <!-- Source: docs/GDD.md §2.1, §13 -->
-    <p>Class stats are not tuned by hand. Each is solved against a Solo Clear Time target, and the Balance Oracle checks it. The Oracle is a pure-C# simulator. It runs a greedy farming policy on the real pile coordinates, takes reach into account when it measures each leg of a trip, and asserts that every class lands within tolerance of its target from all four seats. It is covered by EditMode tests. The mechanics page explains the axiom and its tolerance bands.</p>
+    <p>Class stats are not guessed. Each is measured by the Balance Oracle, which guides the designer's tuning and learns from it. The Oracle is a pure-C# simulator. It plays four-chicken matches on a map baked from the scene into a ScriptableObject, reads every value from the shipped assets, and reports how much food each kit banks and how fast it reaches the goal. It reports and proposes values as a balance delta, and it never blocks a change; one EditMode test guards against the shipped numbers drifting from the last accepted reference. Pile food amounts are match data too. The mechanics page explains the axiom.</p>
     <figure>
-      <img src="assets/loadout.jpg" width="1280" height="720" loading="lazy" alt="Capture of the loadout screen titled Gear Up. Four ability slots run along the top, with Sneaky Steal marked as a starter. Below, a shared Any Bird section and an Assassin Only section list abilities tagged Steal, Control, Utility or Defense. A purple Assassin stands in the middle.">
-      <figcaption>Capture of the loadout screen. Abilities are data: each card is built from an ability asset, tagged by category and by the class allowed to equip it.</figcaption>
+      <img src="assets/loadout.jpg" width="1280" height="720" loading="lazy" alt="Capture of the Gear Up screen for the Relentless kit. Four numbered ability cards run along the top in slot order: Peck, Speed, Slow and Steal, each marked Starter with a lock. A red chicken stands in a barn doorway, and a panel at the bottom describes Peck. A green Ready button is at bottom right.">
+      <figcaption>Capture of the Gear Up screen. Each specialization has a fixed kit of four abilities, shown here in slot order (this capture shows the Relentless kit, which the Warrior's Enforcer has since replaced). Abilities are data: each card is built from an ability asset, tagged by category and by the class allowed to equip it.</figcaption>
     </figure>
   </section>
 
@@ -96,15 +96,16 @@
   <section id="workflow">
     <h2>How it is built</h2>
     <!-- Source: .claude/CLAUDE.md (agent table, tools in scope), file names in .claude/agents/ -->
-    <p>Cluck Wars is built solo with AI coding agents. Claude Code works through the agents defined in <code>.claude/agents</code>: <code>code-architect</code> for planning and review, <code>senior-dev</code> for implementation, <code>qa-reviewer</code> and <code>tester</code>, and specialists for UI, UX, mechanics, level design, 2D and 3D art, VFX, shaders, the render pipeline, audio and narrative. A Unity MCP bridge (AI Game Developer) lets the agents inspect scenes, edit components, take screenshots and run the EditMode tests in the Editor. Larger multi-file changes can also go through Antigravity, using a skill called <code>cravify</code>.</p>
+    <p>Cluck Wars is built solo with AI coding agents. Claude Code works through the agents defined in <code>.claude/agents</code>: <code>code-architect</code> for planning and review, <code>senior-dev</code> for implementation, <code>qa-reviewer</code> and <code>tester</code>, and specialists for UI, UX, mechanics, level design, 2D and 3D art, VFX, shaders, the render pipeline, audio and narrative. A Unity MCP bridge (AI Game Developer) lets the agents inspect scenes, edit components, take screenshots and run the EditMode tests in the Editor.</p>
   </section>
 </main>
 
 <footer class="site-foot">
   <div class="wrap">
-    <p>Cluck Wars. Figures on this page come from docs/TDD.md and docs/GDD.md in the repository. Where the two disagree, the GDD wins.</p>
+    <p>Cluck Wars. Figures on this page come from docs/TDD.md and docs/GDD.md in the repository. Where they disagree with the code or the shipped data, the code and data win.</p>
     <p><a href="https://github.com/mtejedorg/CluckWars">github.com/mtejedorg/CluckWars</a></p>
   </div>
 </footer>
+<script src="phone.js" defer></script>
 </body>
 </html>

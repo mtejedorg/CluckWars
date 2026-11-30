@@ -45,7 +45,7 @@ namespace CluckWars.Abilities
         public override float IndicatorRange => ScrapRange;
         public override bool RequiresEnemyInRange => true;
 
-        public override AbilityAimShape AimShape => AbilityAimShape.SingleTarget;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.SingleTarget;
         public override float AimRadius => ScrapRange;
 
         public override float NominalStealAmount => StealAmount;
@@ -56,7 +56,7 @@ namespace CluckWars.Abilities
         protected override bool ExtraTargetFilter(ChickenController caster, ChickenController candidate)
         {
             var cargo = candidate.Cargo;
-            return cargo != null && cargo.Cargo > 0f;
+            return cargo != null && cargo.Stealable > 0f;
         }
 
         public override void OnActivate(AbilityContext ctx)
@@ -65,24 +65,12 @@ namespace CluckWars.Abilities
             var thiefCargo = thief.Cargo;
             if (thiefCargo == null) return;
 
-            float spaceLeft = thiefCargo.Capacity - thiefCargo.Cargo;
-            if (spaceLeft <= 0f) return;
-
             // GatherTargets sorts ascending by distance, so index 0 is the nearest carrier.
             GatherTargets(thief, _scratch);
             if (_scratch.Count == 0) return;
 
             // Nearest target stays the telegraphed target: steal-proof means no steal, no fallback.
-            if (!StealRules.CanStealFrom(_scratch[0])) return;
-            var victim = _scratch[0].Cargo;
-            if (victim == null) return;
-
-            float take = Mathf.Min(ResolveStealAmount(StealAmount, thief), victim.Cargo, spaceLeft);
-            if (take <= 0f) return;
-
-            thiefCargo.CreditStealAndDrain(victim, take);
+            StealFrom(thief, _scratch[0], StealAmount);
         }
-
-        public override void OnDeactivate(AbilityContext ctx) { }
     }
 }

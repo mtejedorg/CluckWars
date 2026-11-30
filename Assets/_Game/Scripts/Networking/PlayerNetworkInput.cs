@@ -12,9 +12,8 @@ namespace CluckWars.Networking
         public Vector2 Movement;
         public NetworkButtons Buttons;
 
-        /// <summary>Phase 6 chunk 5 (A7): quantised world-XZ aim direction, see <c>CluckWars.Input.AimQuantizer</c>.
-        /// 0 = no aim, the move uses the bird's facing (today's behaviour); 1..255 = a direction. Resolved on the local
-        /// client from the mouse / right stick and applied by the state authority at fire time only.</summary>
+        /// <summary>Unused wire field, always 0 (no device aims: PC and pad act like touch). Kept so the struct layout
+        /// does not change; the simulation no longer reads it.</summary>
         public byte Aim;
     }
 

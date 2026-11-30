@@ -1,5 +1,6 @@
 using CluckWars.Diagnostics;
 using CluckWars.Gameplay;
+using CluckWars.Injection;
 using CluckWars.Logging;
 using UnityEngine;
 using Zenject;
@@ -41,12 +42,12 @@ namespace CluckWars.Visuals
         private const string Source = "FloorRivalArrows";
 
         /// <summary>Paint layers: ring under arrows, both above the rival ring (1). With the y offsets below, no z-fighting.</summary>
-        private const int RingSortingOrder = 2;
-        private const int ArrowSortingOrder = 3;
+        public const int RingSortingOrder = 2;
+        public const int ArrowSortingOrder = 3;
 
         /// <summary>Paint heights above the y = 0 arena floor (the telegraph outlines sit at <see cref="TelegraphShapes.GroundY"/>).</summary>
         private const float RingY = TelegraphShapes.GroundY + 0.005f;
-        private const float ArrowY = TelegraphShapes.GroundY + 0.012f;
+        public const float ArrowY = TelegraphShapes.GroundY + 0.012f;
 
         /// <summary>Ring tessellation (segments round the circle).</summary>
         private const int RingSegments = 72;
@@ -107,7 +108,52 @@ namespace CluckWars.Visuals
         public static bool TryRepresent(int key, Vector3 rivalPos, Color tint, float opacity)
         {
             if (!Active || _instance == null) return false;
-            return _instance.Accept(key, rivalPos, tint, opacity);
+            return _instance.Accept(key, rivalPos, tint, opacity, false);
+        }
+
+        /// <summary>
+        /// The same offer for the local hunter's marked target (K5r): the one emphasised arrow, painted
+        /// <see cref="FeedbackTuning.MarkArrowScale"/> times larger (length and width) in <paramref name="tint"/> (the marker's state
+        /// colour). The existing pooled mesh and the shared material only; the colours are rewritten only when the tint changes.
+        /// </summary>
+        public static bool TryRepresentEmphasised(int key, Vector3 rivalPos, Color tint, float opacity)
+        {
+            if (!Active || _instance == null) return false;
+            return _instance.Accept(key, rivalPos, tint, opacity, true);
+        }
+
+        /// <summary>
+        /// The ring's radius for <paramref name="cam"/>'s framing: the one value the painted ring uses, and the Death Mark
+        /// victim's inner circle (<see cref="MarkPresentationModel"/>), so the two can never disagree. The preferred radius for
+        /// a missing or non-orthographic camera.
+        /// </summary>
+        public static float RingRadiusFor(Camera cam) =>
+            cam != null && cam.orthographic
+                ? FloorArrowRules.FramingRadius(cam.aspect, cam.orthographicSize, cam.transform.eulerAngles.x,
+                    HudControlZones.CurrentInfo(cam), HudControlZones.Current(cam))
+                : FeedbackTuning.FloorArrowPreferredRadius;
+
+        /// <summary>
+        /// The floor arrow painted this frame for the rival offered under <paramref name="key"/>: its tail on the ring, its
+        /// direction (unit, XZ) and length, at the floor. False when that rival has no floor arrow this frame. Read after this
+        /// behaviour's LateUpdate (<see cref="ExecutionOrder"/>), e.g. by the Death Mark's hunter-skull badge.
+        /// </summary>
+        public static bool TryGetArrow(int key, out Vector3 tail, out Vector3 direction, out float length)
+        {
+            tail = direction = default;
+            length = 0f;
+            if (_instance == null || _instance._paintedFrame != Time.frameCount) return false;
+            for (int i = 0; i < _instance._paintedCount; i++)
+            {
+                if (_instance._keys[i] != key) continue;
+                float b = _instance._spread[i];
+                tail = FloorArrowRules.ArrowTail(_instance._centre, _instance._radius, b);
+                tail.y = ArrowY;
+                direction = FloorArrowRules.Direction(b);
+                length = FloorArrowRules.ArrowLength(_instance._distances[i], _instance._radius) * FloorArrowRules.EmphasisScale(_instance._emphasised[i]);
+                return true;
+            }
+            return false;
         }
 
         // ── Instance ───────────────────────────────────────────────────────────────────────────
@@ -137,6 +183,7 @@ namespace CluckWars.Visuals
         private readonly float[] _distances = new float[FloorArrowRules.MaxArrows];
         private readonly Color[] _tints = new Color[FloorArrowRules.MaxArrows];
         private readonly float[] _opacities = new float[FloorArrowRules.MaxArrows];
+        private readonly bool[] _emphasised = new bool[FloorArrowRules.MaxArrows];
 
         // This frame's context, resolved once (PrepareFrame).
         private int _preparedFrame = -1;
@@ -145,13 +192,17 @@ namespace CluckWars.Visuals
         private float _radius = FeedbackTuning.FloorArrowPreferredRadius;
         private float _loggedRadius = -1f;
 
+        // What was painted this frame (TryGetArrow).
+        private int _paintedFrame = -1;
+        private int _paintedCount;
+
         [Inject]
         public void Construct(ILogService log) => _log = log;
 
         private void Awake()
         {
-            // Self-injection per CONVENTIONS (created with AddComponent, so nothing injected it). Never gate on HasInstance.
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            // Self-injection per CONVENTIONS (created with AddComponent, so nothing injected it).
+            SelfInject.Ensure(this, _log != null);
 
             var mat = TelegraphShapes.SharedUnlitSpriteMaterial(_log);   // shared URP unlit material, never destroyed here
             if (mat == null) ReportMissingMaterial();
@@ -289,7 +340,7 @@ namespace CluckWars.Visuals
 
         private void OnDisable() => HideAll();
 
-        private bool Accept(int key, Vector3 rivalPos, Color tint, float opacity)
+        private bool Accept(int key, Vector3 rivalPos, Color tint, float opacity, bool emphasised)
         {
             PrepareFrame();
             if (!_active) return false;
@@ -307,6 +358,7 @@ namespace CluckWars.Visuals
             _distances[i] = distance;
             _tints[i] = tint;
             _opacities[i] = opacity;
+            _emphasised[i] = emphasised;
             return true;
         }
 
@@ -337,10 +389,7 @@ namespace CluckWars.Visuals
             if (local.Combat.IsRemoved) return;                          // dead or eliminated (IsDead is the same flag)
 
             var cam = mc.Camera;
-            _radius = cam.orthographic   // MatchCamera forces orthographic every frame; anything else gets the preferred radius
-                ? FloorArrowRules.FramingRadius(cam.aspect, cam.orthographicSize, cam.transform.eulerAngles.x,
-                    HudControlZones.CurrentInfo(cam), HudControlZones.Current(cam))
-                : FeedbackTuning.FloorArrowPreferredRadius;
+            _radius = RingRadiusFor(cam);   // MatchCamera forces orthographic every frame; anything else gets the preferred radius
             _centre = local.transform.position;
             _active = true;
 
@@ -356,6 +405,8 @@ namespace CluckWars.Visuals
         {
             PrepareFrame();
             int count = _queueFrame == Time.frameCount ? _count : 0;
+            _paintedFrame = Time.frameCount;
+            _paintedCount = 0;
             if (!_active || count == 0)
             {
                 HideAll();
@@ -366,7 +417,13 @@ namespace CluckWars.Visuals
             if (!Mathf.Approximately(_ringBuiltRadius, _radius)) SetRingRadius(_radius);
             SetActive(_ringRenderer, true);
 
-            FloorArrowRules.Spread(_bearings, _keys, count, FloorArrowRules.MinSeparationDegrees(_radius), _spread);
+            bool anyEmphasised = false;
+            for (int i = 0; i < count; i++) anyEmphasised |= _emphasised[i];
+            // The emphasised arrow is wider: it keeps the ring's separation from the others by the mean of the two widths.
+            float minSep = FloorArrowRules.MinSeparationDegrees(_radius, anyEmphasised ? FeedbackTuning.MarkArrowScale : 1f);
+            // K5r-c: the marked target's arrow keeps its true bearing; the others make room round it.
+            FloorArrowRules.Spread(_bearings, _keys, _emphasised, count, minSep, _spread);
+            _paintedCount = count;
             for (int i = 0; i < _arrowRenderers.Length; i++)
             {
                 if (i >= count) { SetActive(_arrowRenderers[i], false); continue; }
@@ -383,7 +440,7 @@ namespace CluckWars.Visuals
             tail.y = ArrowY;
             var t = _arrowRenderers[i].transform;
             t.SetPositionAndRotation(tail, Quaternion.Euler(0f, FloorArrowRules.ArrowYaw(b), 0f));
-            t.localScale = Vector3.one * FloorArrowRules.ArrowLength(_distances[i], _radius);
+            t.localScale = Vector3.one * (FloorArrowRules.ArrowLength(_distances[i], _radius) * FloorArrowRules.EmphasisScale(_emphasised[i]));
 
             Color tint = _tints[i];
             tint.a = Mathf.Clamp01(_opacities[i]);   // the rival's own fade rides in alpha; the paint alphas multiply it

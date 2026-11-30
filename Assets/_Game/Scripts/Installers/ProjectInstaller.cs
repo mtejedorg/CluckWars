@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using CluckWars.Audio;
+using CluckWars.Balance;
 using CluckWars.Diagnostics;
 using CluckWars.Gameplay;
 using CluckWars.Input;
@@ -24,6 +25,8 @@ namespace CluckWars.Installers
     /// </summary>
     public sealed class ProjectInstaller : MonoInstaller<ProjectInstaller>
     {
+        private const string Source = "ProjectInstaller";
+
         [Header("Logging")]
         [Tooltip("Minimum level emitted by ILogService. Default Verbose during dev; raise for builds.")]
         [SerializeField] private LogLevel _logMinLevel = LogLevel.Verbose;
@@ -31,6 +34,9 @@ namespace CluckWars.Installers
         [Header("Static Data")]
         [Tooltip("Drop the ChickenClassRegistry asset here so Game-scene systems can resolve it.")]
         [SerializeField] private ChickenClassRegistrySO _chickenClassRegistry;
+
+        [Tooltip("Drop the OracleMap asset here (Assets/_Game/Data/Balance/OracleMap.asset): the baked arena the dev-tools balance editor's oracle check reads. If null, that check reports that it cannot run; nothing else changes.")]
+        [SerializeField] private OracleMapSO _oracleMap;
 
         [Tooltip("Drop the AudioRegistry asset here so audio cues resolve. If null, an empty runtime instance is bound and all SFX are silent.")]
         [SerializeField] private AudioRegistrySO _audioRegistry;
@@ -63,13 +69,25 @@ namespace CluckWars.Installers
                  "authored asset, not the SO's code defaults.")]
         [SerializeField] private ProgressionConfigSO _progressionConfig;
 
+        [Tooltip("Drop the FeedbackPalette asset here (Assets/_Game/Data/FeedbackPalette.asset): the state colours and per-job " +
+                 "ability accents (spec D3a). If null, the palette's built-in defaults (the pre-palette colours) apply and a warning is logged.")]
+        [SerializeField] private FeedbackPaletteSO _feedbackPalette;
+
+        [Header("Balance (live-ops, UGS Remote Config)")]
+        [Tooltip("Remote Config environment id the DEV-TOOLS builds (Editor, Test Session) read the 'balance' key from. " +
+                 "Dashboard: Project settings > Environments. Empty = the environment of the UGS sign-in (project default).")]
+        [SerializeField] private string _balanceDevEnvironmentId = "";
+
+        [Tooltip("Remote Config environment id PRODUCTION builds read the 'balance' key from. Empty = the environment of " +
+                 "the UGS sign-in (project default, normally 'production').")]
+        [SerializeField] private string _balanceProductionEnvironmentId = "";
+
         public override void InstallBindings()
         {
-            // Logger bound first so other bindings can complain through it during install if they need to.
-            Container.Bind<ILogService>()
-                .To<UnityLogService>()
-                .AsSingle()
-                .WithArguments(_logMinLevel);
+            // Logger built and bound first, so this installer reports its own missing slots through it (DI-6:
+            // no Debug.Log outside the logging service).
+            ILogService log = new UnityLogService(_logMinLevel);
+            Container.Bind<ILogService>().FromInstance(log).AsSingle();
 
             // Session stamp (test-session instrumentation, always on): one "Session sha=.. device=.." line at boot and a
             // "SessionChange" line when the quality tier / Performance Mode changes. Ties every log file to a build + device.
@@ -87,7 +105,8 @@ namespace CluckWars.Installers
             // AudioSources survive scene loads. NullAudioService can still be bound
             // here in headless / test builds.
             Container.Bind<IAudioService>()
-                .FromMethod(_ => new UnityAudioService(transform))
+                .FromMethod(ctx => new UnityAudioService(transform,
+                    ctx.Container.Resolve<ILogService>(), ctx.Container.Resolve<AudioRegistrySO>()))
                 .AsSingle();
 
             // Input: keyboard/mouse + on-screen touch HUD + gamepad compose into one provider so the
@@ -156,8 +175,8 @@ namespace CluckWars.Installers
             Container.Bind<ProgressionConfigSO>().FromInstance(progressionConfig).AsSingle();
             if (_progressionConfig == null)
             {
-                Debug.LogWarning(
-                    "[ProjectInstaller] ProgressionConfig not assigned — falling back to the SO's " +
+                log.Warn(Source,
+                    "ProgressionConfig not assigned — falling back to the SO's " +
                     "built-in defaults. Every round's Grain, and so the balance, is NOT coming from " +
                     "Data/Progression/ProgressionConfig.asset. Assign it here.");
             }
@@ -167,7 +186,7 @@ namespace CluckWars.Installers
             // local client its own journal and test rounds never reach the real one.
             string journalDirectory = ResolveProgressionDirectory(
                 Environment.GetCommandLineArgs(), Application.persistentDataPath, out string journalDirectoryWarning);
-            if (journalDirectoryWarning != null) Debug.LogWarning("[ProjectInstaller] " + journalDirectoryWarning);
+            if (journalDirectoryWarning != null) log.Warn(Source, journalDirectoryWarning);
             Container.Bind<JournalStore>()
                 .FromMethod(_ => new JournalStore(journalDirectory))
                 .AsSingle();
@@ -192,6 +211,10 @@ namespace CluckWars.Installers
                 .AsSingle()
                 .NonLazy();
 
+            // The presentation half of composing a chicken (tint, model root, head lift, foot rings, cached plate /
+            // indicator / badges). Gameplay sees only the interface; stateless, so one instance for every chicken.
+            Container.Bind<IChickenModelPresenter>().FromInstance(new ChickenModelPresenter()).AsSingle();
+
             // Static data assets — bound by instance so the same SO ships to every consumer.
             if (_chickenClassRegistry != null)
             {
@@ -199,14 +222,14 @@ namespace CluckWars.Installers
             }
             else
             {
-                Debug.LogWarning(
-                    "[ProjectInstaller] ChickenClassRegistry not assigned. " +
+                log.Warn(Source,
+                    "ChickenClassRegistry not assigned. " +
                     "Class-aware spawning will fall back to the prefab's serialized stats.");
             }
 
             // AudioRegistry: bind whatever asset is supplied, or a runtime-empty
             // instance so consumers don't have to null-check the binding. Empty
-            // clip fields are already a silent no-op in UnityAudioService.
+            // clip fields play nothing in UnityAudioService (reported once per call site, A08).
             var audioRegistry = _audioRegistry != null
                 ? _audioRegistry
                 : ScriptableObject.CreateInstance<AudioRegistrySO>();
@@ -217,8 +240,8 @@ namespace CluckWars.Installers
             Container.Bind<AudioRegistrySO>().FromInstance(audioRegistry).AsSingle();
             if (_audioRegistry == null)
             {
-                Debug.Log(
-                    "[ProjectInstaller] AudioRegistry asset not assigned — using " +
+                log.Info(Source,
+                    "AudioRegistry asset not assigned — using " +
                     "fully procedural SFX bank.");
             }
 
@@ -237,8 +260,8 @@ namespace CluckWars.Installers
             Container.Bind<PrefabRegistrySO>().FromInstance(prefabRegistry).AsSingle();
             if (_prefabRegistry == null)
             {
-                Debug.LogWarning(
-                    "[ProjectInstaller] PrefabRegistry not assigned. " +
+                log.Warn(Source,
+                    "PrefabRegistry not assigned. " +
                     "Each consumer will fall back to its legacy SerializeField slot.");
             }
 
@@ -258,8 +281,8 @@ namespace CluckWars.Installers
             Container.Bind<AbilityRegistrySO>().FromInstance(abilityRegistry).AsSingle();
             if (_abilityRegistry == null)
             {
-                Debug.LogWarning(
-                    "[ProjectInstaller] AbilityRegistry not assigned. " +
+                log.Warn(Source,
+                    "AbilityRegistry not assigned. " +
                     "Character-select ability picker will show no abilities. " +
                     "Create an AbilityRegistry asset and assign it here.");
             }
@@ -273,13 +296,26 @@ namespace CluckWars.Installers
                 ? _matchConfig
                 : ScriptableObject.CreateInstance<MatchConfigSO>();
             Container.Bind<MatchConfigSO>().FromInstance(matchConfig).AsSingle();
+            // Ability SOs read the targeting rule from static code with no context, so it is pushed once, here, before any
+            // scene loads (AbilityTargeting remarks). Every peer installs the same asset.
+            CluckWars.Abilities.AbilityTargeting.Mode = matchConfig.TargetingMode;
+            // Same reason for the feedback palette: FeedbackTuning's colours and AbilityAccent.AccentColor are static reads.
+            FeedbackPalette.Current = _feedbackPalette;
+            if (_feedbackPalette == null)
+            {
+                log.Warn(Source,
+                    "FeedbackPalette not assigned — state colours and ability accents use " +
+                    "FeedbackPaletteSO's built-in defaults, NOT FeedbackPalette.asset. Assign it here.");
+            }
             if (_matchConfig == null)
             {
-                Debug.LogWarning(
-                    "[ProjectInstaller] MatchConfig not assigned — falling back to the SO's " +
+                log.Warn(Source,
+                    "MatchConfig not assigned — falling back to the SO's " +
                     "built-in defaults. Match duration, food target and MaxPlayers are NOT " +
                     "coming from MatchConfig.asset. Assign it here.");
             }
+
+            InstallBalance(log, abilityRegistry, matchConfig, devTools);
 
             // Performance Mode fence meshes (Phase 8 S5): an empty instance keeps FencePerformanceSwap injectable;
             // it reports the missing meshes through ILogService and leaves the full fence on.
@@ -290,9 +326,65 @@ namespace CluckWars.Installers
         }
 
         /// <summary>
+        /// The live-ops balance layer (<see cref="BalanceBook"/>): the book over the registries bound above, the source
+        /// (Remote Config, or <see cref="NullBalanceSource"/> in the Editor without its toggle and in <c>UGS_DISABLED</c>
+        /// builds), this device's cached last good delta applied now so the Session line already carries its hash, and the
+        /// background refresh. After MatchConfig and the registries, which the book addresses.
+        /// </summary>
+        private void InstallBalance(ILogService log, AbilityRegistrySO abilityRegistry, MatchConfigSO matchConfig, bool devTools)
+        {
+            string environment = BalanceSourceChoice.EnvironmentFor(devTools);
+#if UGS_DISABLED
+            bool remote = false;
+#else
+            bool remote = BalanceSourceChoice.Decide(Application.isEditor, BalanceSourceChoice.EditorToggle);
+#endif
+
+            var book = new BalanceBook(log, abilityRegistry, _chickenClassRegistry, matchConfig, _oracleMap);
+            Container.BindInterfacesAndSelfTo<BalanceBook>().FromInstance(book).AsSingle();
+
+            BalanceCache cache = null;
+            if (remote)
+            {
+#if !UGS_DISABLED
+                string environmentId = devTools ? _balanceDevEnvironmentId : _balanceProductionEnvironmentId;
+                Container.Bind<IBalanceSource>()
+                    .FromMethod(ctx => new RemoteConfigBalanceSource(ctx.Container.Resolve<IUGSService>(), log, environment, environmentId))
+                    .AsSingle();
+#endif
+                cache = new BalanceCache(Application.persistentDataPath, environment);
+                BalanceRefresher.ApplyCached(book, cache, log);
+            }
+            else
+            {
+                Container.Bind<IBalanceSource>().To<NullBalanceSource>().AsSingle();
+                log.Info(Source, Application.isEditor
+                    ? "Balance: Remote Config is off in the Editor (Cluck Wars/Balance/Remote Config In Editor); running the assets as they are on disk."
+                    : "Balance: UGS_DISABLED build; running the shipped assets.");
+            }
+
+            // Dev-tools builds only: the local override (the balance editor's apply / reset / stored file). Applied after the
+            // cache so it wins this launch; the refresher then caches the remote delta without applying it. A production
+            // build never constructs it, and its store and the book's local entry points gate on DevTools again.
+            if (devTools)
+            {
+                var local = new BalanceLocalOverride(book, new BalanceLocalStore(Application.persistentDataPath), cache, log);
+                local.ApplyAtBoot();
+                Container.Bind<BalanceLocalOverride>().FromInstance(local).AsSingle();
+            }
+
+            Container.BindInterfacesTo<BalanceRefresher>()
+                .FromMethod(ctx => new BalanceRefresher(book, ctx.Container.Resolve<IBalanceSource>(), log, cache))
+                .AsSingle()
+                .NonLazy();
+        }
+
+        /// <summary>
         /// The dev-tools probes, each on its own object under the ProjectContext (so they live across scene loads):
         /// PerfProbe (Perf), SyncHeartbeat (Sync), VisualProbe (Visual), the auto-test driver (AutoTest) and the
-        /// spawner that puts the DebugHud into the Game scene. All read-only toward gameplay.
+        /// spawner that puts the DebugHud into the Game scene, the DevBuildStamp (version+build at the bottom of every
+        /// screen) and the DevBalanceEditor (local balance edits; it changes numbers only through BalanceBook's dev-tools path).
+        /// The probes are read-only toward gameplay.
         /// </summary>
         private void InstallDiagnostics()
         {
@@ -307,6 +399,9 @@ namespace CluckWars.Installers
             Container.Bind<MenuShotsDriver>().FromNewComponentOnNewGameObject().WithGameObjectName("Diagnostics.MenuShots").AsSingle().NonLazy();
             Container.Bind<AutoTestDriver>().FromNewComponentOnNewGameObject().WithGameObjectName("Diagnostics.AutoTest").AsSingle().NonLazy();
             Container.Bind<DebugHudSpawner>().FromNewComponentOnNewGameObject().WithGameObjectName("Diagnostics.DebugHud").AsSingle().NonLazy();
+            Container.Bind<DevBuildStamp>().FromNewComponentOnNewGameObject().WithGameObjectName("Diagnostics.BuildStamp").AsSingle().NonLazy();
+            // The local balance editor (opened from the Developer Mode row of the main menu through IDevBalanceEditor).
+            Container.BindInterfacesAndSelfTo<DevBalanceEditor>().FromNewComponentOnNewGameObject().WithGameObjectName("Diagnostics.BalanceEditor").AsSingle().NonLazy();
         }
 
         /// <summary>

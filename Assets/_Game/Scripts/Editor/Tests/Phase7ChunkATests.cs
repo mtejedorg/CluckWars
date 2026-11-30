@@ -12,13 +12,13 @@ using UnityEngine;
 namespace CluckWars.Tests
 {
     /// <summary>
-    /// Phase 7 chunk A (round-4 bugs 5, 6, 9, 12, 15): Android Back vs the HUD layout, the mouse-aim latch, pad B as
+    /// Phase 7 chunk A (round-4 bugs 5, 6, 9, 12, 15): Android Back vs the HUD layout, the mouse aim removal, pad B as
     /// back, invariant-culture HUD numbers, and the ability input seams.
     /// </summary>
     public sealed class Phase7ChunkATests
     {
-        private static string Read(string rel) =>
-            File.ReadAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), rel));
+        // A21: a class split across partial files still reads as one text (TestSources).
+        private static string Read(string rel) => TestSources.ReadClass(rel);
 
         // ---- 5: Android Back is not keyboard activity -----------------------------------------------------
 
@@ -48,40 +48,18 @@ namespace CluckWars.Tests
             StringAssert.Contains("DesktopInputRules.KeyDownIsActivity", Read("Assets/_Game/Scripts/Input/KeyboardInputProvider.cs"));
         }
 
-        // ---- 6: mouse aim does not latch ------------------------------------------------------------------
-
-        private const float Never = float.NegativeInfinity;
+        // ---- 6: the mouse does not aim (item 5, 2026-11-20) -----------------------------------------------
 
         [Test]
-        public void MouseAim_IsOff_BeforeTheCursorEverMoved()
+        public void KeyboardProvider_HasNoMouseAim_ButKeepsMouseActivityAndRightClickCancel()
         {
-            Assert.IsFalse(DesktopInputRules.MouseAimActive(10f, Never, Never));
-            Assert.IsFalse(DesktopInputRules.MouseAimActive(10f, Never, 9f));
-        }
-
-        [Test]
-        public void MouseAim_IsLive_ForAFewSecondsAfterTheCursorMoves()
-        {
-            Assert.IsTrue(DesktopInputRules.MouseAimActive(10f, 9f, 9.5f), "1 s ago, keys in use");
-            Assert.IsTrue(DesktopInputRules.MouseAimActive(10.5f, 9f, 10f), "exactly the idle limit");
-        }
-
-        [Test]
-        public void MouseAim_Drops_WhenTheCursorIsParkedAndKeysAreUsed()
-        {
-            Assert.IsFalse(DesktopInputRules.MouseAimActive(20f, 9f, 19f));
-        }
-
-        [Test]
-        public void MouseAim_Returns_WhenTheCursorMovesAgain()
-        {
-            Assert.IsTrue(DesktopInputRules.MouseAimActive(20f, 19.9f, 19f));
-        }
-
-        [Test]
-        public void MouseAim_Stays_ForAMouseOnlyPlayerWhoNeverTouchesMovementKeys()
-        {
-            Assert.IsTrue(DesktopInputRules.MouseAimActive(60f, 9f, Never));
+            string src = Read("Assets/_Game/Scripts/Input/KeyboardInputProvider.cs");
+            StringAssert.DoesNotContain("GetAim", src);
+            StringAssert.DoesNotContain("_lastMouseMoveTime", src);
+            StringAssert.DoesNotContain("Camera.main", src);
+            StringAssert.DoesNotContain("ScreenPointToRay", src);
+            StringAssert.Contains("mouse.delta.ReadValue()", src, "A cursor move still counts as device activity.");
+            StringAssert.Contains("mouse.rightButton.wasPressedThisFrame", src, "Right click still cancels a hold.");
         }
 
         // ---- 9: pad B is back, Start opens the sheet -------------------------------------------------------
@@ -93,20 +71,26 @@ namespace CluckWars.Tests
             Assert.AreEqual(MatchBackAction.OpenLeaveSheet, MatchBackRules.Resolve(MatchState.Active, false, false, false, opensSheet: true));
             Assert.AreEqual(MatchBackAction.CloseLeaveSheet, MatchBackRules.Resolve(MatchState.Active, true, false, false, opensSheet: false));
             Assert.AreEqual(MatchBackAction.BackToLobby, MatchBackRules.Resolve(MatchState.Ended, false, false, false, opensSheet: false));
-            Assert.AreEqual(MatchBackAction.LeaveWaitingRoom, MatchBackRules.Resolve(MatchState.WaitingForPlayers, false, false, false, opensSheet: false));
+            // A pad's B fires slot 3 in the waiting room too: it must not leave the room (Esc / Start / the button do).
+            Assert.AreEqual(MatchBackAction.None, MatchBackRules.Resolve(MatchState.WaitingForPlayers, false, false, false, opensSheet: false));
+            Assert.AreEqual(MatchBackAction.LeaveWaitingRoom, MatchBackRules.Resolve(MatchState.WaitingForPlayers, false, false, false, opensSheet: true));
+            Assert.AreEqual(MatchBackAction.None, MatchBackRules.Resolve(MatchState.Starting, false, false, false, opensSheet: false), "B in GET READY / countdown");
+            Assert.AreEqual(MatchBackAction.CloseLeaveSheet, MatchBackRules.Resolve(MatchState.Starting, true, false, false, opensSheet: false));
         }
 
         [Test]
-        public void PadB_IsBack_AndStartIsThePausePress()
+        public void PadB_IsMenuBack_AndStartIsThePausePress()
         {
             string src = Read("Assets/_Game/Scripts/Input/GamepadInputProvider.cs");
             var back = Regex.Match(src, @"public bool GetBackPressed\(\)\s*\{(?<b>.*?)\n        \}", RegexOptions.Singleline);
             Assert.IsTrue(back.Success);
-            StringAssert.Contains("CancelButton", back.Groups["b"].Value, "B backs out of menus / sheet / podium");
+            StringAssert.Contains("MenuBackButton", back.Groups["b"].Value, "B backs out of menus / sheet / podium");
+            StringAssert.DoesNotContain("CancelButton", back.Groups["b"].Value, "L3 (the hold cancel) never backs out");
             StringAssert.Contains("BackButton", back.Groups["b"].Value, "Start still backs out");
             var pause = Regex.Match(src, @"public bool GetPausePressed\(\)\s*\{(?<b>.*?)\n        \}", RegexOptions.Singleline);
             Assert.IsTrue(pause.Success);
-            StringAssert.DoesNotContain("CancelButton", pause.Groups["b"].Value, "B never opens the Leave sheet");
+            StringAssert.DoesNotContain("MenuBackButton", pause.Groups["b"].Value, "B never opens the Leave sheet");
+            StringAssert.DoesNotContain("CancelButton", pause.Groups["b"].Value, "L3 never opens the Leave sheet");
             StringAssert.Contains("GetPausePressed()", Read("Assets/_Game/Scripts/UI/MatchOverlaysController.cs"));
             StringAssert.Contains("GetPausePressed", Read("Assets/_Game/Scripts/Input/CompositeInputProvider.cs"));
         }

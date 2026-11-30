@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using CluckWars.Gameplay;
 using CluckWars.UI;
+using CluckWars.Visuals;
 
 namespace CluckWars.Tests
 {
@@ -147,7 +148,7 @@ namespace CluckWars.Tests
         public void CollectStatusRows_Free_ProducesNoRows()
         {
             var buf = Buffer();
-            int n = HudFeedbackStyle.CollectStatusRows(false, 0f, false, 0f, 1f, buf);
+            int n = HudFeedbackStyle.CollectStatusRows(false, 0f, false, 0f, 1f, true, buf);
             Assert.AreEqual(0, n);
         }
 
@@ -158,7 +159,7 @@ namespace CluckWars.Tests
             // active one (§5.1 "one small icon per active status"), unlike the single
             // dominant CurrentControlState that drives the stick.
             var buf = Buffer();
-            int n = HudFeedbackStyle.CollectStatusRows(true, 1.5f, true, 2.0f, 0.45f, buf);
+            int n = HudFeedbackStyle.CollectStatusRows(true, 1.5f, true, 2.0f, 0.45f, true, buf);
             Assert.AreEqual(3, n);
             Assert.AreEqual(HudStatusKind.Stun, buf[0].Kind);
             Assert.AreEqual(HudStatusKind.Root, buf[1].Kind);
@@ -169,7 +170,7 @@ namespace CluckWars.Tests
         public void CollectStatusRows_CarriesSecondsForTimedStatesAndMagnitudeForSlow()
         {
             var buf = Buffer();
-            HudFeedbackStyle.CollectStatusRows(true, 1.5f, true, 2.0f, 0.45f, buf);
+            HudFeedbackStyle.CollectStatusRows(true, 1.5f, true, 2.0f, 0.45f, true, buf);
             Assert.AreEqual(1.5f, buf[0].Value, 1e-4f);
             Assert.AreEqual(2.0f, buf[1].Value, 1e-4f);
             Assert.AreEqual(0.45f, buf[2].Value, 1e-4f, "Slow carries its multiplier, not a countdown.");
@@ -179,7 +180,7 @@ namespace CluckWars.Tests
         public void CollectStatusRows_RootOnly_StillOccupiesTheFirstRow()
         {
             var buf = Buffer();
-            int n = HudFeedbackStyle.CollectStatusRows(false, 0f, true, 2.4f, 1f, buf);
+            int n = HudFeedbackStyle.CollectStatusRows(false, 0f, true, 2.4f, 1f, true, buf);
             Assert.AreEqual(1, n);
             Assert.AreEqual(HudStatusKind.Root, buf[0].Kind);
         }
@@ -188,8 +189,8 @@ namespace CluckWars.Tests
         public void CollectStatusRows_UnslowedMultiplier_ProducesNoSlowRow()
         {
             var buf = Buffer();
-            Assert.AreEqual(0, HudFeedbackStyle.CollectStatusRows(false, 0f, false, 0f, 1f, buf));
-            Assert.AreEqual(0, HudFeedbackStyle.CollectStatusRows(false, 0f, false, 0f, 0.995f, buf),
+            Assert.AreEqual(0, HudFeedbackStyle.CollectStatusRows(false, 0f, false, 0f, 1f, true, buf));
+            Assert.AreEqual(0, HudFeedbackStyle.CollectStatusRows(false, 0f, false, 0f, 0.995f, true, buf),
                 "Floating-point noise just under 1 must not raise a SLOW row.");
         }
 
@@ -200,8 +201,8 @@ namespace CluckWars.Tests
             // below 0.99, so the strip has to raise its row at exactly the same point or
             // the HUD would list a status on a stick it is painting as Free.
             var buf = Buffer();
-            Assert.AreEqual(1, HudFeedbackStyle.CollectStatusRows(false, 0f, false, 0f, 0.98f, buf));
-            Assert.AreEqual(0, HudFeedbackStyle.CollectStatusRows(false, 0f, false, 0f, HudFeedbackStyle.SlowThreshold, buf));
+            Assert.AreEqual(1, HudFeedbackStyle.CollectStatusRows(false, 0f, false, 0f, 0.98f, true, buf));
+            Assert.AreEqual(0, HudFeedbackStyle.CollectStatusRows(false, 0f, false, 0f, HudFeedbackStyle.SlowThreshold, true, buf));
         }
 
         [Test]
@@ -210,7 +211,7 @@ namespace CluckWars.Tests
             // A stun observed on the frame its timer has not been read yet must render as
             // a bare row, never as a negative remaining time that would invert the bar.
             var buf = Buffer();
-            int n = HudFeedbackStyle.CollectStatusRows(true, -0.2f, false, 0f, 1f, buf);
+            int n = HudFeedbackStyle.CollectStatusRows(true, -0.2f, false, 0f, 1f, true, buf);
             Assert.AreEqual(1, n);
             Assert.AreEqual(0f, buf[0].Value, 1e-4f);
         }
@@ -221,12 +222,36 @@ namespace CluckWars.Tests
             // The controller sizes its buffer from FeedbackTuning.StatusBadgeMaxRows; if
             // that were ever lowered, collecting must truncate rather than throw.
             var small = new HudStatusRow[1];
-            int n = HudFeedbackStyle.CollectStatusRows(true, 1f, true, 1f, 0.5f, small);
+            int n = HudFeedbackStyle.CollectStatusRows(true, 1f, true, 1f, 0.5f, true, small);
             Assert.AreEqual(1, n);
             Assert.AreEqual(HudStatusKind.Stun, small[0].Kind);
 
-            Assert.AreEqual(0, HudFeedbackStyle.CollectStatusRows(true, 1f, true, 1f, 0.5f, null));
-            Assert.AreEqual(0, HudFeedbackStyle.CollectStatusRows(true, 1f, true, 1f, 0.5f, new HudStatusRow[0]));
+            Assert.AreEqual(0, HudFeedbackStyle.CollectStatusRows(true, 1f, true, 1f, 0.5f, true, null));
+            Assert.AreEqual(0, HudFeedbackStyle.CollectStatusRows(true, 1f, true, 1f, 0.5f, true, new HudStatusRow[0]));
+        }
+
+        // ---- E7a (2026-11-10): the strip's Slow row is ability slows only ------------------------
+
+        [Test]
+        public void PileDrag_TintsTheStick_ButDrawsNoStripRow()
+        {
+            var buf = new HudStatusRow[4];
+            var flags = ControlVfx.Slowed; // pile / bump drag: Slowed bit, Snared clear
+            Assert.IsNotNull(HudFeedbackStyle.JoystickClass(ControlState.Slowed), "the stick keeps its slow tint");
+            Assert.AreEqual(0, HudFeedbackStyle.CollectStatusRows(
+                false, 0f, false, 0f, 0.6f, ChickenStatusBadges.ShowSlowRow(flags), buf));
+        }
+
+        [Test]
+        public void AuraSlow_TintsTheStick_AndDrawsTheStripRow()
+        {
+            var buf = new HudStatusRow[4];
+            var flags = ControlVfx.Slowed | ControlVfx.Snared;
+            Assert.IsNotNull(HudFeedbackStyle.JoystickClass(ControlState.Slowed));
+            int n = HudFeedbackStyle.CollectStatusRows(
+                false, 0f, false, 0f, 0.6f, ChickenStatusBadges.ShowSlowRow(flags), buf);
+            Assert.AreEqual(1, n);
+            Assert.AreEqual(HudStatusKind.Slow, buf[0].Kind);
         }
 
         // ---- Bars, glyphs, names --------------------------------------------------
@@ -275,5 +300,110 @@ namespace CluckWars.Tests
             // is genuinely a one-line change if a font that carries it is ever added.
             Assert.AreEqual("✕", HudFeedbackStyle.StunnedCrossGlyph);
         }
-    }
+    
+        // ---- Sprite glyphs (feedback batch C3) -----------------------------------
+
+        private const string TouchControlsUssPath = "Assets/UI/Styles/TouchControls.uss";
+        private const string MarkHudUssPath       = "Assets/UI/Styles/MarkHud.uss";
+
+        [Test]
+        public void StatusGlyphClass_StunAndSlow_MapToTheStateGlyphClasses()
+        {
+            Assert.AreEqual(StateGlyphStyle.UssClassFor(StateGlyphStyle.StateGlyph.Stunned),
+                HudFeedbackStyle.GlyphClassFor(HudStatusKind.Stun));
+            Assert.AreEqual(StateGlyphStyle.UssClassFor(StateGlyphStyle.StateGlyph.Slowed),
+                HudFeedbackStyle.GlyphClassFor(HudStatusKind.Slow));
+        }
+
+        [Test]
+        public void StatusGlyphClass_RootAndNone_FallBackToText()
+        {
+            Assert.IsNull(HudFeedbackStyle.GlyphClassFor(HudStatusKind.Root), "Root has no sprite (no caster after the merge).");
+            Assert.IsNull(HudFeedbackStyle.GlyphClassFor(HudStatusKind.None));
+            Assert.IsNotEmpty(HudFeedbackStyle.GlyphFor(HudStatusKind.Root), "the text fallback must still exist for Root.");
+        }
+
+        [Test]
+        public void EveryGlyphClassHudFeedbackStyleUses_HasARuleInTouchControlsUss()
+        {
+            string uss = System.IO.File.ReadAllText(TouchControlsUssPath);
+            foreach (HudStatusKind kind in System.Enum.GetValues(typeof(HudStatusKind)))
+            {
+                string cls = HudFeedbackStyle.GlyphClassFor(kind);
+                if (cls == null) continue;
+                Assert.IsTrue(UssHasBackgroundImageRule(uss, cls), $"{kind}: no `.{cls} {{ background-image }}` rule in TouchControls.uss.");
+            }
+        }
+
+        [Test]
+        public void EveryStatusGlyphRuleInUss_PointsAtItsStateGlyphStylePath()
+        {
+            string uss = System.IO.File.ReadAllText(TouchControlsUssPath);
+            foreach (var state in StateGlyphStyle.All)
+            {
+                string cls = StateGlyphStyle.UssClassFor(state);
+                var m = System.Text.RegularExpressions.Regex.Match(uss,
+                    @"\." + System.Text.RegularExpressions.Regex.Escape(cls) + @"\s*\{[^}]*background-image:\s*url\(""project://database/([^""]+)""\)");
+                Assert.IsTrue(m.Success, $"{state}: no background-image rule for .{cls} in TouchControls.uss.");
+                Assert.AreEqual(StateGlyphStyle.SpritePathFor(state), m.Groups[1].Value, $"{state}: .{cls} points at the wrong file.");
+            }
+            // No stray glyph rule the map does not know.
+            var known = new System.Collections.Generic.HashSet<string>();
+            foreach (var state in StateGlyphStyle.All) known.Add(StateGlyphStyle.UssClassFor(state));
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(uss,
+                         @"\.(cw-status-glyph--[a-z-]+)\s*\{[^}]*background-image"))
+                Assert.IsTrue(known.Contains(m.Groups[1].Value), $".{m.Groups[1].Value} has an image rule but is not in StateGlyphStyle.");
+        }
+
+        [Test]
+        public void MarkHudUss_ShellGlyphIsShieldEgg_HunterMarkerIsThePaw_VictimKeepsTheSkull()
+        {
+            string uss = System.IO.File.ReadAllText(MarkHudUssPath);
+            StringAssert.Contains(System.IO.Path.GetFileName(StateGlyphStyle.SpritePathFor(StateGlyphStyle.StateGlyph.ShieldEgg)),
+                UssRuleBody(uss, "cw-mark-shell-glyph"));
+            StringAssert.Contains(StateGlyphStyle.SpritePathFor(StateGlyphStyle.StateGlyph.Hunting), UssRuleBody(uss, "cw-mark-skull"));
+            StringAssert.Contains(StateGlyphStyle.SpritePathFor(StateGlyphStyle.StateGlyph.Marked), UssRuleBody(uss, "cw-hunter-skull-glyph"));
+        }
+
+        [Test]
+        public void StatusGlyphSpriteBox_IsWideEnoughForTheWideStateGlyphs_AndScalesToFit()
+        {
+            // BL-135 (feedback I15): a 28 x 28 box letterboxed the wide glyphs to 15-17 px tall in the local strip.
+            string uss = System.IO.File.ReadAllText(TouchControlsUssPath);
+            foreach (var state in new[] { StateGlyphStyle.StateGlyph.Stunned, StateGlyphStyle.StateGlyph.Hidden,
+                                          StateGlyphStyle.StateGlyph.Speeding, StateGlyphStyle.StateGlyph.Slowed })
+            {
+                string cls = StateGlyphStyle.UssClassFor(state);
+                string body = null;
+                foreach (System.Text.RegularExpressions.Match r in System.Text.RegularExpressions.Regex.Matches(uss, @"([^{}]*)\{([^}]*)\}"))
+                {
+                    bool selects = System.Text.RegularExpressions.Regex.IsMatch(r.Groups[1].Value,
+                        @"\." + System.Text.RegularExpressions.Regex.Escape(cls) + @"(?![a-z-])");
+                    if (selects && r.Groups[2].Value.Contains("height:")) { body = r.Groups[2].Value; break; }
+                }
+                Assert.IsNotNull(body, $"{state}: no box rule (width/height) selects .{cls}.");
+                float w = UssPx(body, "width"), h = UssPx(body, "height");
+                Assert.GreaterOrEqual(w / h, 1.6f, $"{state}: glyph box {w}x{h} is too narrow for the wide glyphs.");
+                StringAssert.Contains("-unity-background-scale-mode: scale-to-fit", body, $"{state}: glyph box must scale-to-fit.");
+            }
+        }
+
+        private static float UssPx(string body, string prop)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(body, @"(?<![a-z-])" + prop + @":\s*([0-9.]+)px");
+            Assert.IsTrue(m.Success, $"no `{prop}: Npx` in rule.");
+            return float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private static string UssRuleBody(string uss, string cls)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(uss, @"\." + System.Text.RegularExpressions.Regex.Escape(cls) + @"\s*\{([^}]*)\}");
+            Assert.IsTrue(m.Success, $"no .{cls} rule.");
+            return m.Groups[1].Value;
+        }
+
+        private static bool UssHasBackgroundImageRule(string uss, string cls) =>
+            System.Text.RegularExpressions.Regex.IsMatch(uss,
+                @"\." + System.Text.RegularExpressions.Regex.Escape(cls) + @"\s*\{[^}]*background-image:");
+}
 }

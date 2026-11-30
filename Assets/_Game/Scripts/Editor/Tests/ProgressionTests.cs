@@ -17,7 +17,7 @@ namespace CluckWars.Tests
     /// <summary>
     /// Shared builders for the slice 2 progression tests. Balance expectations are read from the loaded
     /// <c>ProgressionConfig.asset</c>, never written as literals: a test with hardcoded inputs once let a
-    /// +20% drift stay green (BalanceOracle). Literals appear only with a synthetic config, where the
+    /// +20% drift stay green (the retired v1 oracle). Literals appear only with a synthetic config, where the
     /// test is about the formula's mechanics rather than the shipped numbers.
     /// </summary>
     internal static class ProgressionFixtures
@@ -713,8 +713,8 @@ namespace CluckWars.Tests
         [Test]
         public void TheExecute_CountsAsASteal_OfTheTransferredCargoOnly()
         {
-            // What ChickenCargo.AnnounceExecuteSteal emits: the victim's cargo, read before the transfer.
-            // The ExecuteBounty is paid into the bounty bag and is never announced (pinned at source in
+            // What ChickenCargo.RPC_CreditExecuteLoot emits (via AnnounceStolen): the loot that landed in the assassin's cargo.
+            // The ExecuteBounty is paid by CreditExecuteBounty and is never announced (pinned at source in
             // MatchEventSinkTests), so it cannot reach StolenTotal. A kill is a separate OpponentDisabled.
             const float victimCargo = 6.5f;
             _tracker.RoundStarted(Ruleset);

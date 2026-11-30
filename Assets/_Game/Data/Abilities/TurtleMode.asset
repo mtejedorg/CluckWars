@@ -12,16 +12,27 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1b4e8c2a9f6d473d8a51c3e7f0d2b8a6, type: 3}
   m_Name: TurtleMode
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Abilities.TurtleModeAbilitySO
-  DisplayName: Turtle Mode
-  ShortLabel: TRT
-  Description: Pull into your shell for 3 seconds. You walk slowly, but nobody can steal your food.
-  AccentColor: {r: 0.55, g: 0.42, b: 0.25, a: 1}
+  DisplayName: Egg Shell
+  ShortLabel: EGG
+  Description: "Walk slowly for 1s (slows can't stop you), then turn into an egg for 2s: nothing can touch you. Press again to come out early."
+  AccentKey: 7
+  CustomAccentColor: {r: 0.55, g: 0.42, b: 0.25, a: 1}
   Category: 2
   TerrainTraversal: 0
-  SlotKind: 1
-  AllowedClasses: 4
-  Duration: 3.0
-  Cooldown: 10
+  JumpTier: 0
+  AllowedClasses: 15
+  PeckSlotPreEquippedBy: 0
+  SignaturePreEquippedBy: 0
+  BotRole: 0
+  Duration: 3
+  Cooldown: 8
   CastMotion: 5
+  AreaKind: 0
+  SearchMask:
+    serializedVersion: 2
+    m_Bits: 256
+  Retired: 0
   SpeedMultiplier: 0.5
+  WalkSeconds: 1
+  EggSeconds: 2
   _unlockKey: ability.turtle_mode

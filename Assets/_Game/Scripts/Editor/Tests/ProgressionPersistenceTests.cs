@@ -116,7 +116,7 @@ namespace CluckWars.Tests
                     OpponentsDisabled = 1,
                     Abilities = new[]
                     {
-                        new AbilityTally { Key = "ability.egg_shell", Casts = 3, Connected = 0 },
+                        new AbilityTally { Key = "ability.peck", Casts = 3, Connected = 0 },
                         new AbilityTally { Key = "ability.snatch", Casts = 2, Connected = 1 },
                     },
                 };

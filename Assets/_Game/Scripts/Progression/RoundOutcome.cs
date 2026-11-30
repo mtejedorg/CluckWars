@@ -62,7 +62,7 @@ namespace CluckWars.Progression
         /// <summary>The local actor's banked total, read from the round's standings — never a sum of banked events.</summary>
         public float BankedTotal;
 
-        /// <summary>Resource the local actor was credited for taking from rivals (the thief's optimistic credit).</summary>
+        /// <summary>Resource the local actor was credited for taking from rivals (the thief's confirmed credit, after the transfer settled).</summary>
         public float StolenTotal;
 
         /// <summary>How many distinct rivals the local actor took resource from.</summary>

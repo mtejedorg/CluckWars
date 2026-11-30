@@ -1,8 +1,11 @@
 using CluckWars.Abilities;
+using CluckWars.Audio;
 using CluckWars.Gameplay;
+using CluckWars.Injection;
 using CluckWars.Localization;
 using CluckWars.Logging;
 using CluckWars.Services;
+using CluckWars.Settings;
 using Fusion;
 using UnityEngine;
 using Zenject;
@@ -93,8 +96,8 @@ namespace CluckWars.Visuals
         /// <summary>Particles in the caster's white hit-confirm spark (§3.2).</summary>
         private const int HitSparkCount = 10;
 
-        /// <summary>Particles in the execute feather burst (§3.4).</summary>
-        private const int FeatherBurstCount = 20;
+        /// <summary>Particles in the execute feather burst (§3.4). Shares the Feather family cap with the death feathers.</summary>
+        private const int FeatherBurstCount = 14;
 
         /// <summary>Cream-white feather colour — deliberately distinct from
         /// <see cref="ChickenVFX"/>'s red death burst, which it layers on top of: the red
@@ -147,6 +150,14 @@ namespace CluckWars.Visuals
         ///   resurrected. Unsubscribe in <c>OnDisable</c> anyway.</item>
         /// </list>
         /// </summary>
+        /// <remarks>
+        /// <b>A23 (architecture audit 2026-11-12): still no subscriber, and kept on purpose.</b> The audit is
+        /// right that nothing listens — the §3.2 screen-edge arc was specified and never written. Writing it
+        /// here would change what a player sees, which this batch is not allowed to do; deleting it would throw
+        /// away a designed seam, the three shipped <c>FeedbackTuning.ScreenEdgeArc*</c> constants it is tuned
+        /// with, and the second consumer <see cref="ScreenEdgeProjection"/> names in its own remarks. It costs a
+        /// null check per landed hit on the victim's peer. It is in <c>docs/BACKLOG.md</c> instead.
+        /// </remarks>
         public static event System.Action<Vector3> OnLocalPlayerHit;
 
         // ---- Cached components ------------------------------------------------
@@ -158,6 +169,8 @@ namespace CluckWars.Visuals
         private ChickenVisuals    _visuals;
         private ILogService       _log;
         private IHapticsService   _haptics;   // local phone buzz (Phase 6 chunk 6): the victim's own peer only
+        private IAudioService     _audio;     // E1: hit-confirm / whiff one-shots, the caster's own peer only
+        private bool              _missingAudioReported;
 
         // ---- Body flash -------------------------------------------------------
 
@@ -178,19 +191,29 @@ namespace CluckWars.Visuals
         private float   _lineTimer = -1f; // <0 = idle
         private Vector3 _lineDirection = Vector3.forward;
 
+        // ---- Steal grab lines (D7): the same impact LineRenderers, driven by the cast edge on the CASTER ----
+
+        private ChickenController[] _grabVictims;      // up to one per impact line; the victims are followed live
+        private int   _grabCount;
+        private float _grabTimer = -1f;                // <0 = idle
+        private bool  _grabReduced;
+        private Color _grabColor;
+        private readonly Vector3[] _grabPoints = new Vector3[2];
+
         // ---- Particles --------------------------------------------------------
 
-        private ParticleSystem _sparkPS;
-        private ParticleSystem _featherPS;
+        // The sparks and feathers are emitted through the sibling ChickenVFX families (no systems of their own).
+        private ChickenVFX _vfx;
+        private ChickenVFX.FxEmit _sparkEmit, _featherEmit;
 
         // ---- Replicated one-shot baselines ------------------------------------
 
-        private bool _knockInitialized;
-        private byte _lastKnockEventId;
-
-        private bool _castInitialized;
-        private byte _lastCastEventId;
-        private AbilityBaseSO _lastChargingAbility;
+        // The one-shot cursors live in ChickenLocalEvents. Its events are latched here and consumed in Render, the
+        // point these beats have always run at.
+        private ChickenLocalEvents _events;
+        private bool _knockPending;
+        private bool _castPending;
+        private CastEvent _cast;
 
         private bool _controlInitialized;
         private bool _wasStunned;
@@ -209,15 +232,18 @@ namespace CluckWars.Visuals
         /// why that scan had to go and why both observation orders have to work.
         /// </summary>
         private HitAttribution _attribution;
+        private readonly StealGainPopHold _stealPop = new StealGainPopHold();   // I5: this thief own +n waits for its kernels
 
         // Reused across cast events so a 32 Hz stream of activations never allocates.
         private readonly System.Collections.Generic.List<ChickenController> _castTargets = new(4);
 
         [Inject]
-        public void Construct(ILogService log, [InjectOptional] IHapticsService haptics)
+        public void Construct(ILogService log, [InjectOptional] IHapticsService haptics,
+                              [InjectOptional] IAudioService audio)
         {
             _log = log;
             _haptics = haptics;
+            _audio = audio;
         }
 
         // ---- Lifecycle --------------------------------------------------------
@@ -234,12 +260,12 @@ namespace CluckWars.Visuals
             _attribution   = new HitAttribution(FeedbackTuning.HitAttributionWindowSeconds);
 
             BuildMotionLines();
-            BuildParticles();
+            BuildParticleEmits();
         }
 
         public override void Spawned()
         {
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            SelfInject.Ensure(this, _log != null);
 
             // Cached: GetComponentsInChildren allocates. The set only changes once, when
             // ChickenController attaches the per-class model — which calls RefreshBodyRenderers
@@ -252,19 +278,21 @@ namespace CluckWars.Visuals
                 // ChangeDetector on IsRemoved — re-detecting the same transition here would
                 // be a second source of truth for one event.
                 _combat.OnDeath += HandleRemoval;
+                _combat.OnRespawn += HandleRespawn;
                 _subscribedToDeath = true;
             }
 
             // Seed every baseline from current state so a late joiner inheriting a non-zero
             // event id or an already-stunned chicken never plays a hit that already happened.
-            _knockInitialized   = false;
-            _castInitialized    = false;
+            _knockPending       = false;
+            _castPending        = false;
             _controlInitialized = false;
 
             // Fusion pools NetworkObjects, so a recycled chicken would otherwise inherit the
             // previous occupant's named attacker or its dangling pending impact and light a
             // bearing for a hit that happened to somebody else.
             _attribution = new HitAttribution(FeedbackTuning.HitAttributionWindowSeconds);
+            _stealPop.Clear();
 
             _log?.Debug(Source, $"Spawned. HasInputAuthority={HasInputAuthority}, hitStop={_enableHitStop}.");
         }
@@ -274,16 +302,152 @@ namespace CluckWars.Visuals
             if (_combat != null && _subscribedToDeath)
             {
                 _combat.OnDeath -= HandleRemoval;
+                _combat.OnRespawn -= HandleRespawn;
                 _subscribedToDeath = false;
             }
             EndFlash();
             HitStopDriver.CancelIfRequestedBy(this);
+            _stealPop.Clear();
+        }
+
+        private void OnEnable()
+        {
+            if (_controller == null || _events != null) return;
+            _events = _controller.LocalEvents;
+            _events.Knockback += OnKnockback;
+            _events.Cast      += OnCast;
+            _events.Stolen    += OnStolen;
+            _events.Deposited += OnDeposited;
+            _events.CargoChanged       += OnCargoChanged;
+            _events.AttackerNamed      += NotifyAttacker;
+            _events.ZoneTriggered      += NotifyZoneTriggered;
+            _events.ClassModelAttached += RefreshBodyRenderers;
+            _events.AbilityCueRaised   += OnAbilityCue;
         }
 
         private void OnDisable()
         {
+            if (_events != null)
+            {
+                _events.Knockback -= OnKnockback;
+                _events.Cast      -= OnCast;
+                _events.Stolen    -= OnStolen;
+                _events.Deposited -= OnDeposited;
+                _events.CargoChanged       -= OnCargoChanged;
+                _events.AttackerNamed      -= NotifyAttacker;
+                _events.ZoneTriggered      -= NotifyZoneTriggered;
+                _events.ClassModelAttached -= RefreshBodyRenderers;
+                _events.AbilityCueRaised   -= OnAbilityCue;
+                _events = null;
+            }
+            _knockPending = false;
+            _castPending  = false;
+
             EndFlash();
             HitStopDriver.CancelIfRequestedBy(this);
+        }
+
+        private void OnKnockback() => _knockPending = true;
+
+        private void OnCast(CastEvent e)
+        {
+            _cast = e;
+            _castPending = true;
+            PlayOwnSfx(SfxId.AbilityActivate);
+        }
+
+        private void OnDeposited() => PlayOwnSfx(SfxId.Deposit);
+
+        /// <summary>The own-player ability cues (S-2): what each one sounds like. Gameplay only names the moment.</summary>
+        private void OnAbilityCue(AbilityCue cue)
+        {
+            switch (cue)
+            {
+                case AbilityCue.Cancelled: PlayOwnSfx(SfxId.AbilityCancel, FeedbackTuning.CancelSfxVolume); break;
+                case AbilityCue.Fizzled:   PlayOwnSfx(SfxId.AbilityFizzle, FeedbackTuning.FizzleSfxVolume); break;
+                case AbilityCue.CargoFull: PlayOwnSfx(SfxId.CargoFull); break;
+                case AbilityCue.Expired:   PlayOwnSfx(SfxId.AbilityExpire); break;
+            }
+        }
+
+        /// <summary>
+        /// The carried food changed by a meaningful amount (<c>ChickenCargo.Render</c>, every peer): the floating
+        /// <c>+n</c> / <c>-n</c>, with a loss treated as one more victim hit (§3.2 case 12).
+        /// </summary>
+        /// <remarks>
+        /// I5: this thief's own steal gain is not popped at once. It is held until the stolen kernels land
+        /// (<see cref="HoldStealGainPop"/>); pile pickups, the victim's <c>-n</c> and every other peer's view pop
+        /// immediately.
+        /// </remarks>
+        private void OnCargoChanged(CargoChangeEvent e)
+        {
+            if (_controller == null) return;
+            float delta = e.Delta;
+            // A paid marked steal's gain is take plus bounty; the LOOT +n pop already named the bounty (design section 11), so this pop is the rest.
+            if (delta > 0f)
+            {
+                delta = LootPresentationRules.GrabAfterBounty(delta, LootFeedback.TakePendingBounty(_controller));
+                if (delta <= 0f) return;
+                // The Bully's hit take and the Enforcer's cash bonus were named by their own pop (WarriorFeedback): this pop is the rest.
+                delta = WarriorFeedbackRules.GainAfterPopped(delta, WarriorFeedback.TakePendingFood(_controller));
+                if (delta <= 0f) return;
+            }
+
+            if (delta > 0f && StealGainPopHold.IsStealCredit(e.StealCreditFrame, Time.frameCount) &&
+                FloatingCombatText.IsSelfPopTarget(_controller))
+            {
+                HoldStealGainPop(delta);
+                return;
+            }
+
+            FloatingCombatText.SpawnCargoPop(_controller, _controller.PopAnchor(), delta);
+            if (delta < 0f) NotifyCargoLoss(-delta);
+        }
+
+        /// <summary>
+        /// This chicken's own sounds (cast, deposit, hit-confirm, whiff, cancel, fizzle, cargo full, expire), by id, for the audience <see cref="OwnSoundRules"/> names
+        /// (the human who drives it, on that human's peer; never a bot, a rival or a decoy). Local, off the
+        /// replicated event, never RPC'd. A missing service is reported once; a missing clip by the audio service.
+        /// </summary>
+        private void PlayOwnSfx(SfxId id, float volume = 1f)
+        {
+            if (_controller == null) return;
+            if (!OwnSoundRules.IsAudible(_controller.HasInputAuthority, _controller.IsBot, _controller.IsDecoy)) return;
+            if (_audio == null)
+            {
+                if (!_missingAudioReported)
+                {
+                    _missingAudioReported = true;
+                    _log?.Warn(Source, "No IAudioService injected: this chicken's own sounds (cast, deposit, hit-confirm, whiff, cancel, fizzle, cargo full, expire) are silent.");
+                }
+                return;
+            }
+            _audio.PlaySFX(id, volume);
+        }
+
+        /// <summary>
+        /// The victim half of a robbery, off the replicated <c>ChickenCargo.StealEventId</c> edge: the attacker
+        /// attribution that gives the cargo-loss hit a direction, and the flying kernels. Local, on every peer.
+        /// </summary>
+        /// <remarks>
+        /// <b>Independent of the cargo delta, and it must stay so.</b> The <c>-n</c> (<c>ChickenCargo.Render</c>) and
+        /// this edge can arrive in either order inside one frame, and both orders work: cargo first plays a
+        /// directionless impact which the attribution then retro-claims; the edge first arms the window and the
+        /// impact claims it on arrival. That is what <see cref="HitAttribution"/>'s window exists for.
+        /// <para>
+        /// <b>A thief that does not resolve is a legitimate no-op and stays silent</b> (CONVENTIONS.md, the
+        /// silent-failure sorting rule): on a remote peer the thief's proxy may not be spawned yet or may already be
+        /// gone. The victim still gets the flash, the shake and the <c>-n</c>; only the direction is withheld.
+        /// </para>
+        /// </remarks>
+        private void OnStolen(StealEvent e)
+        {
+            if (_controller == null || _controller.IsDecoy || Runner == null) return;
+            if (!Runner.TryFindBehaviour(e.Thief, out ChickenController thief)) return;
+            if (thief == null || thief.Object == null || !thief.Object.IsValid) return;
+
+            NotifyAttacker(thief.transform.position);
+            PlayStealChunks(thief);   // D7: the kernels fly victim -> thief (local, every peer)
         }
 
         private void OnDestroy()
@@ -323,6 +487,10 @@ namespace CluckWars.Visuals
             var obj = Object;
             if (obj == null || !obj.IsValid) return;
 
+            // Sibling Render order is not guaranteed: observing here makes this frame's edges arrive before the
+            // latches below are read, whichever of ChickenController.Render and this one runs first.
+            _events?.Observe();
+
             ObserveKnockback();
             ObserveControlStates();
 
@@ -348,17 +516,17 @@ namespace CluckWars.Visuals
         /// </summary>
         private void ObserveKnockback()
         {
-            byte id = _controller.KnockbackEventId;
-            if (!_knockInitialized)
-            {
-                _knockInitialized = true;
-                _lastKnockEventId = id;
-                return;
-            }
-            if (id == _lastKnockEventId) return;
-            _lastKnockEventId = id;
+            if (!_knockPending) return;
+            _knockPending = false;
 
             TriggerVictimHit();
+
+            // PUSH over the victim on every peer (no text on a decoy). Spec section 5. D9: like every pop AT a bird it is
+            // dropped on a faded remote bird (the controller overload of the gated spawn holds the rule). I6: PUSH rides on the
+            // victim, which slides away from the impact point; STUN / SLOW / STUCK stay world-fixed.
+            if (!_controller.IsDecoy)
+                FloatingCombatText.Spawn(_controller, TextAnchorPoint(), UiText.Get(UiKeys.HudPopPush), FeedbackPalette.Current.Accent(AccentKey.Shove),
+                    _controller.transform);
         }
 
         /// <summary>
@@ -394,8 +562,8 @@ namespace CluckWars.Visuals
             // Floating combat text is suppressed on a decoy (see Render). Not only because
             // it is a local-player-facing channel: a decoy is never really slowed or rooted
             // either — ChickenController.FixedUpdateNetwork early-returns on IsDecoy before
-            // any of that is re-derived — so "SLOW 45%" over its head would be a number that
-            // does not exist. The flash and the impact lines below still run, because those
+            // any of that is re-derived — so a slow or root pop over its head would report a
+            // state that does not exist. The flash and the impact lines below still run, because those
             // report the hit itself, which did happen.
             bool showText = !_controller.IsDecoy;
 
@@ -403,12 +571,13 @@ namespace CluckWars.Visuals
             {
                 anyEntered = true;
                 stunEntered = true;
-                if (showText) SpawnControlText(UiText.Get(UiKeys.HudPopStun), _controller.StunRemaining, FeedbackTuning.CanonicalStunColor);
+                if (_vfx != null) _vfx.EmitStunBonk();   // D10: gates on the hidden / faded bird itself
+                if (showText) SpawnControlText(UiText.Get(UiKeys.HudPopStun), FeedbackTuning.CanonicalStunColor, ChickenStatusBadges.Badge.Stun);
             }
             if (rooted && !_wasRooted)
             {
                 anyEntered = true;
-                if (showText) SpawnControlText(UiText.Get(UiKeys.HudPopStuck), _controller.RootRemaining, FeedbackTuning.CanonicalRootColor);
+                if (showText) SpawnControlText(UiText.Get(UiKeys.HudPopStuck), FeedbackTuning.CanonicalRootColor, ChickenStatusBadges.Badge.Root);
             }
             // Snare edge: an enemy did this, so it is a real impact and keeps the full
             // treatment. Edge-derived from _wasSnared rather than from _wasSlowed on purpose —
@@ -446,27 +615,16 @@ namespace CluckWars.Visuals
         {
             if (_abilities == null) return;
 
-            // TryActivate clears ChargingSlot in the same tick it fires, and a very short
-            // ability's active flag may already have cleared by the time this observes the
-            // event — so remember what was last aimed, same as AbilityRangeIndicator.
-            if (_abilities.ChargingSlot != 0)
-            {
-                var charging = _abilities.ChargingAbility;
-                if (charging != null) _lastChargingAbility = charging;
-            }
+            if (!_castPending) return;
+            _castPending = false;
 
-            byte id = _abilities.LastCastEventId;
-            if (!_castInitialized)
-            {
-                _castInitialized = true;
-                _lastCastEventId = id;
-                return;
-            }
-            if (id == _lastCastEventId) return;
-            _lastCastEventId = id;
-
-            var ability = _abilities.LastCastAbility ?? _lastChargingAbility;
+            // The ability that cast, else the one last seen charging (TryActivate clears ChargingSlot in the tick it
+            // fires, and a very short ability may already be over: ChickenLocalEvents remembers what was aimed).
+            var ability = _events != null ? _events.AbilityOf(_cast.AimedAbilityCode) : null;
             if (ability == null) return;
+
+            // Stun (D10): the swing arcs read from across the arena, hit or whiff, and only for the Wing Slam itself.
+            if (StunBeatRules.WhiffArcsApply(ability)) PlayStunArcs();
 
             // Abilities whose cast-time target count is not a hit/whiff verdict at all sit
             // this beat out: self-buffs (no aim shape to gather from) and placed zones
@@ -475,10 +633,20 @@ namespace CluckWars.Visuals
             // both exemptions — see AbilityBaseSO.ReportsCastHits.
             if (!ability.ReportsCastHits) return;
 
-            int hitCount = _abilities.LastCastHitCount;
-            if (hitCount > 0) ConfirmHits(ability, hitCount);
-            else              MarkImmuneTargets(ability);
+            int hitCount = _cast.HitCount;
+            if (hitCount > 0)
+            {
+                ConfirmHits(ability, hitCount);
+                PlayOwnSfx(SfxId.HitConfirm);
+            }
+            else
+            {
+                if (ability.Is(AbilityJob.Steal)) PlayStealWhiff();
+                MarkImmuneTargets(ability);
+                PlayOwnSfx(SfxId.CastWhiff, FeedbackTuning.WhiffSfxVolumeMultiplier);
+            }
         }
+
 
         /// <summary>
         /// §3.2 hit-confirm: a white spark on every chicken this cast landed on, plus the
@@ -517,10 +685,13 @@ namespace CluckWars.Visuals
                 Vector3 casterPos = _controller.transform.position;
                 int found = ability.GatherTargets(_controller, _castTargets);
                 int sparks = Mathf.Min(found, hitCount);
+                bool stealBeat = ability.Is(AbilityJob.Steal);
+                _grabCount = 0;
                 for (int i = 0; i < sparks; i++)
                 {
                     var victim = _castTargets[i];
                     if (victim == null || victim == _controller) continue;
+                    if (stealBeat) AddGrabVictim(victim);
 
                     // §3.2 case 15, and the only place it can be caught for a cast that
                     // landed on somebody. A control-immune rival (Immovable) is deliberately
@@ -542,7 +713,7 @@ namespace CluckWars.Visuals
                         // A pure-control ability bounced off control immunity: IMMUNE. Anything else
                         // that is nullified was a steal refused by the steal-proof state: SAFE.
                         FloatingCombatText.Spawn(
-                            victim.transform.position + Vector3.up * FeedbackTuning.FloatingTextSpawnHeight,
+                            victim, victim.PopAnchor(),
                             ability.TargetEffectIsPurelyControl ? UiText.Get(UiKeys.HudPopImmune) : UiText.Get(UiKeys.HudPopSafe),
                             FeedbackTuning.NeutralNoEffectColor);
                         continue;
@@ -553,7 +724,7 @@ namespace CluckWars.Visuals
                     if (ability.TargetEffectIncludesSteal && victim.IsStealProof)
                     {
                         FloatingCombatText.Spawn(
-                            victim.transform.position + Vector3.up * FeedbackTuning.FloatingTextSpawnHeight,
+                            victim, victim.PopAnchor(),
                             UiText.Get(UiKeys.HudPopSafe),
                             FeedbackTuning.NeutralNoEffectColor);
                     }
@@ -565,6 +736,8 @@ namespace CluckWars.Visuals
                     victimFeedback.NotifyAttacker(casterPos);
                 }
             }
+
+            if (ability.Is(AbilityJob.Steal) && canReDeriveTargets) BeginGrabLines(ability.AccentColor());
 
             // Caster's own punch. Gated on HasInputAuthority exactly like ChickenVFX's
             // existing §3.1 every-cast shake — peers must never feel each other's camera.
@@ -595,7 +768,7 @@ namespace CluckWars.Visuals
         /// already-stunned chicken, and the cast is what just stunned them". No stun ability
         /// has ever overridden <c>ExtraTargetFilter</c>. <c>StunBurstAbilitySO</c>, the base
         /// for Ambush and Wing Slam, does not; the only overrides in the whole pool are Dust
-        /// Kick's rear arc, Mark/Kill's isolation rules, and four <c>Cargo &gt; 0</c> checks.
+        /// Kick's rear arc and four <c>Cargo &gt; 0</c> checks, one of which also reads Sneaky Steal's lock.
         /// The false positive is real, but it is the cargo one the <c>WouldAffect</c> comment
         /// below actually documents: a cast that robs two rivals while a third stands in the
         /// shape holding nothing would print IMMUNE over a chicken whose problem was being
@@ -643,7 +816,7 @@ namespace CluckWars.Visuals
                 if (!ability.WouldAffect(_controller, candidate)) continue;
 
                 FloatingCombatText.Spawn(
-                    candidate.transform.position + Vector3.up * FeedbackTuning.FloatingTextSpawnHeight,
+                    candidate, candidate.PopAnchor(),
                     UiText.Get(UiKeys.HudPopImmune),
                     FeedbackTuning.NeutralNoEffectColor);
             }
@@ -680,7 +853,7 @@ namespace CluckWars.Visuals
         /// the validated thief into replicated state inside the drain and observes the resulting
         /// edge in its own <c>Render</c>, so the attribution reaches
         /// <see cref="NotifyAttacker"/> on <i>every</i> peer — see
-        /// <c>ChickenCargo.NameTheThief</c>. The peer-count argument that rules this method out
+        /// <see cref="OnStolen"/>. The peer-count argument that rules this method out
         /// as a push point is exactly what forced that shape, so do not "simplify" the two back
         /// together: an amount and an attacker are different facts, learned different ways.
         /// </summary>
@@ -754,7 +927,8 @@ namespace CluckWars.Visuals
         /// </summary>
         private void TriggerVictimHit(HapticKind haptic = HapticKind.Hit)
         {
-            StartFlash();
+            // A1: a white flash on a hidden bird (Hide / Smoke Roost) would point a remote peer straight at it.
+            if (!HiddenVisibilityRules.IsHiddenFor(_controller)) StartFlash();
 
             // The body squash is the flash's physical sibling — same beat, same trigger. Driving
             // it from here rather than from a ChangeDetector of its own is deliberate: this method
@@ -765,9 +939,12 @@ namespace CluckWars.Visuals
 
             if (_controller.HasInputAuthority && !_controller.IsDecoy)
             {
-                MatchCamera.Instance?.ApplyShake(
-                    FeedbackTuning.VictimHitShakeMagnitude,
-                    FeedbackTuning.VictimHitShakeDurationSeconds);
+                // Explicit Unity null check: ?. skips it and would call into a destroyed camera.
+                var camera = MatchCamera.Instance;
+                if (camera != null)
+                    camera.ApplyShake(
+                        FeedbackTuning.VictimHitShakeMagnitude,
+                        FeedbackTuning.VictimHitShakeDurationSeconds);
                 // The phone buzz rides the same local gate as the shake: only the victim's own peer, never a decoy.
                 _haptics?.Buzz(haptic);
             }
@@ -802,7 +979,7 @@ namespace CluckWars.Visuals
                     FeedbackTuning.HitAttributionMinSeparation, out var direction))
                 return;
 
-            StartMotionLines(direction);
+            if (!HiddenVisibilityRules.IsHiddenFor(_controller)) StartMotionLines(direction);   // A1, as the flash
 
             if (_controller.HasInputAuthority && !_controller.IsDecoy)
                 RaiseLocalPlayerHit(attackerPos);
@@ -814,7 +991,7 @@ namespace CluckWars.Visuals
         /// the three places that hold real evidence: <see cref="ConfirmHits"/> (a landed direct
         /// cast, pushing the caster's position), <see cref="AbilityZone"/> (a placed trap
         /// catching someone, pushing the <i>zone's</i> position), and
-        /// <c>ChickenCargo.NameTheThief</c> (a drain that landed, pushing the position of the
+        /// <see cref="OnStolen"/> (a drain that landed, pushing the position of the
         /// thief its RPC already validated). All three derive from already-replicated state, so
         /// every peer reaches the same conclusion independently — the same no-RPC pattern as
         /// <see cref="NotifyCargoLoss"/> and <see cref="NotifyZoneTriggered"/>.
@@ -882,6 +1059,8 @@ namespace CluckWars.Visuals
         {
             AnimateFlash();
             AnimateMotionLines();
+            AnimateGrabLines();
+            SpawnStealGainPop(_stealPop.Tick(Time.deltaTime));
         }
 
         private void AnimateFlash()
@@ -985,13 +1164,15 @@ namespace CluckWars.Visuals
         private void BuildMotionLines()
         {
             int count = Mathf.Max(1, FeedbackTuning.ImpactMotionLineCount);
-            var mat = TelegraphShapes.BuildLineMaterial();
+            var mat = TelegraphShapes.SharedSolidLineMaterial(null);   // shared across every chicken (D12b): colour is per-vertex, never mutated
             _motionLines = new LineRenderer[count];
+            _grabVictims = new ChickenController[count];
             for (int i = 0; i < count; i++)
             {
                 _motionLines[i] = TelegraphShapes.BuildLine(
                     transform, "ImpactMotionLine" + i, mat, MotionLineWidth, loop: false);
                 _motionLines[i].enabled = false;
+                _motionLines[i].sortingOrder = FeedbackTuning.StealChunkSortingOrder;   // body-height FX order (vfx.md 0.1)
             }
         }
 
@@ -1010,7 +1191,7 @@ namespace CluckWars.Visuals
         /// </summary>
         private void AnimateMotionLines()
         {
-            if (_lineTimer < 0f || _motionLines == null) return;
+            if (_lineTimer < 0f || _motionLines == null || _grabTimer >= 0f) return;   // a live grab owns the renderers
 
             float life = Mathf.Max(0.0001f, FeedbackTuning.ImpactMotionLineLifetimeSeconds);
             _lineTimer += Time.deltaTime;
@@ -1062,57 +1243,166 @@ namespace CluckWars.Visuals
             }
         }
 
-        // ---- Control-state floating text --------------------------------------
+        // ---- Steal beats (D7, vfx.md 2.1) --------------------------------------
 
-        private void SpawnControlText(string label, float seconds, Color color)
+        /// <summary>The caster half of a zero-hit Steal, on top of the grey cast ring: two grey whiff arcs at the beak. Nothing orange.</summary>
+        private void PlayStealWhiff()
         {
-            string text = seconds > 0.05f ? $"{label} {seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}s" : label;
-            FloatingCombatText.Spawn(TextAnchorPoint(), text, color);
+            if (_controller == null || FoodChunkFlight.IsQuiet(_controller)) return;
+            Vector3 fwd = _controller.transform.forward;
+            Vector3 beak = _controller.transform.position + fwd * FeedbackTuning.StealGrabBeakDistance;
+            beak.y += FeedbackTuning.StealGrabLineHeight;
+            FoodChunkFlight.PlayWhiff(_controller, beak, fwd);
+        }
+
+        /// <summary>The caster half of a Wing Slam (D10): two accent arcs, one each side. Nothing on a hidden or faded caster.</summary>
+        private void PlayStunArcs()
+        {
+            if (_controller == null || FoodChunkFlight.IsQuiet(_controller)) return;
+            FoodChunkFlight.PlayStunArcs(_controller, FeedbackPalette.Current.Accent(AccentKey.Stun));
+        }
+
+        /// <summary>The victim half of a robbery, off the replicated <c>StealEventId</c> edge (<see cref="OnStolen"/>, with the
+        /// resolved thief): the flying kernels. Local, on every peer; one robbery is one flight.</summary>
+        public void PlayStealChunks(ChickenController thief)
+        {
+            if (_controller == null || _controller.IsDecoy) return;
+            FoodChunkFlight.PlaySteal(_controller, thief);
+        }
+
+        // ---- I5: the thief own +n lands with the corn ----------------------------
+
+        /// <summary>
+        /// Called by <see cref="ChickenCargo"/> instead of the immediate pop for this thief own steal gain: the
+        /// <c>+n</c> is held until the last stolen kernel lands (<see cref="NotifyStealFlightArrived"/>), or
+        /// <see cref="FeedbackTuning.StealSelfPopFallbackSeconds"/> with no flight in the air. Presentation only.
+        /// </summary>
+        public void HoldStealGainPop(float delta) => _stealPop.Hold(delta);
+
+        /// <summary><see cref="FoodChunkFlight"/>: a robbery's kernels started toward this thief.</summary>
+        public void NotifyStealFlightLaunched() => _stealPop.FlightLaunched();
+
+        /// <summary><see cref="FoodChunkFlight"/>: the last kernel of a robbery landed on this thief.</summary>
+        public void NotifyStealFlightArrived() => SpawnStealGainPop(_stealPop.FlightArrived());
+
+        /// <summary><see cref="FoodChunkFlight"/>: a flight toward this thief was recycled before it landed.</summary>
+        public void NotifyStealFlightCulled() => _stealPop.FlightCulled();
+
+        private void SpawnStealGainPop(float delta)
+        {
+            if (delta <= 0f || _controller == null) return;
+            FloatingCombatText.SpawnCargoPop(_controller, _controller.PopAnchor(), delta);
+        }
+
+        private void AddGrabVictim(ChickenController victim)
+        {
+            if (_grabVictims == null || _grabCount >= _grabVictims.Length) return;
+            _grabVictims[_grabCount++] = victim;
+        }
+
+        private void BeginGrabLines(Color accent)
+        {
+            if (_grabCount == 0 || _controller == null || FoodChunkFlight.IsQuiet(_controller)) { _grabCount = 0; return; }
+            _grabColor = accent;
+            _grabReduced = PlayerPreferences.ReducedMotionEnabled;
+            _grabTimer = 0f;
+            for (int i = 0; i < _motionLines.Length; i++)
+                if (_motionLines[i] != null) _motionLines[i].widthMultiplier = FeedbackTuning.StealGrabWidth;
         }
 
         /// <summary>
-        /// <b>Carried-forward design decision — do not "fix" this into a countdown.</b>
-        /// Slow shows its <i>magnitude</i>, never a time. Unlike stun and root, which are
-        /// backed by real <c>[Networked] TickTimer</c>s
-        /// (<see cref="ChickenController.StunRemaining"/> /
-        /// <see cref="ChickenController.RootRemaining"/>), slow is re-derived from scratch
-        /// every tick from whatever is currently touching the chicken — collision, a food
-        /// pile, a zone, an aura — and has no end time at all to count down to (see the
-        /// remarks on <see cref="ChickenController.SlowMultiplier"/>). Two overlapping slow
-        /// sources with different remaining durations would make any single "time left"
-        /// number meaningless anyway. So it renders as <c>SLOW 45%</c>, meaning "moving at
-        /// 45% of normal speed", matching §5.2's <c>×0.45</c> control-consequence label.
-        ///
-        /// The multiplier itself is StateAuthority-side only, so a remote peer watching a
-        /// rival cannot read the number and gets the bare <c>SLOW</c> — still two coding
-        /// channels (word + cyan) per §1.3.
+        /// Grab lines: per victim a line from the caster beak toward the victim that extends to 80 % over 0.08 s and retracts over
+        /// 0.10 s (a snatch, not a hit), staggered 0.06 s per victim on the three impact renderers. Reduced Motion: one 0.15 s alpha
+        /// flash of the extended lines. No line toward a bird this peer cannot see, none from a hidden caster.
+        /// </summary>
+        private void AnimateGrabLines()
+        {
+            if (_grabTimer < 0f || _motionLines == null) return;
+            _grabTimer += Time.deltaTime;
+            if (_grabTimer >= StealBeatRules.GrabTotalSeconds(_grabCount, _grabReduced) || FoodChunkFlight.IsQuiet(_controller))
+            {
+                EndGrabLines();
+                return;
+            }
+
+            Vector3 beak = transform.position + transform.forward * FeedbackTuning.StealGrabBeakDistance;
+            beak.y = transform.position.y + FeedbackTuning.StealGrabLineHeight;
+
+            for (int i = 0; i < _motionLines.Length; i++)
+            {
+                var lr = _motionLines[i];
+                if (lr == null) continue;
+                var victim = i < _grabCount ? _grabVictims[i] : null;
+                float el = _grabReduced ? _grabTimer : _grabTimer - StealBeatRules.GrabStart(i);
+                float alpha = StealBeatRules.GrabAlpha(el, _grabReduced);
+                if (victim == null || alpha <= 0f || !StealBeatRules.GrabLineApplies(FoodChunkFlight.IsQuiet(victim)))
+                {
+                    if (lr.enabled) lr.enabled = false;
+                    continue;
+                }
+
+                Vector3 target = victim.transform.position;
+                target.y = beak.y;
+                _grabPoints[0] = beak;
+                _grabPoints[1] = Vector3.Lerp(beak, target, StealBeatRules.GrabExtent(el, _grabReduced));
+
+                var c = _grabColor;
+                c.a = alpha;
+                lr.startColor = lr.endColor = c;
+                if (lr.positionCount != 2) lr.positionCount = 2;
+                lr.SetPositions(_grabPoints);
+                if (!lr.enabled) lr.enabled = true;
+            }
+        }
+
+        private void EndGrabLines()
+        {
+            _grabTimer = -1f;
+            _grabCount = 0;
+            if (_motionLines == null) return;
+            for (int i = 0; i < _motionLines.Length; i++)
+            {
+                if (_motionLines[i] == null) continue;
+                _motionLines[i].widthMultiplier = MotionLineWidth;
+                if (_motionLines[i].enabled) _motionLines[i].enabled = false;
+                _grabVictims[i] = null;
+            }
+        }
+
+        // ---- Control-state floating text --------------------------------------
+
+        /// <summary>The control pop is the word only (spec section 12 E2): the badge row owns the countdown.</summary>
+        private void SpawnControlText(string label, Color color, ChickenStatusBadges.Badge entering)
+        {
+            FloatingCombatText.Spawn(_controller, _controller.PopAnchorEntering(entering), label, color);
+        }
+
+        /// <summary>
+        /// The bare SLOW word on every peer, with no number (spec section 12 E2, 2026-11-08, supersedes the old
+        /// SLOW 45% magnitude pop). Pops are words only: the badge row and the snail glyph carry the slow state,
+        /// and the blue colour plus the word keep the two coding channels (the darker text tint, E6a).
         /// </summary>
         private void SpawnSlowText()
         {
-            string text = UiText.Get(UiKeys.HudPopSlow);
-            if (HasStateAuthority)
-            {
-                int percent = Mathf.Clamp(Mathf.RoundToInt(_controller.SlowMultiplier * 100f), 0, 100);
-                text = $"{text} {percent}%";
-            }
-            FloatingCombatText.Spawn(TextAnchorPoint(), text, FeedbackTuning.CanonicalSlowColor);
+            FloatingCombatText.Spawn(_controller, _controller.PopAnchorEntering(ChickenStatusBadges.Badge.Slow),
+                UiText.Get(UiKeys.HudPopSlow), FeedbackTuning.CanonicalSlowTextColor);
         }
 
-        private Vector3 TextAnchorPoint() =>
-            transform.position + Vector3.up * FeedbackTuning.FloatingTextSpawnHeight;
+        private Vector3 TextAnchorPoint() => _controller.PopAnchor();
 
         // ---- Execute / removal (§3.4) -----------------------------------------
 
         /// <summary>
         /// Fired by <see cref="ChickenCombat.OnDeath"/> on every peer the instant
-        /// <c>IsRemoved</c> goes true. The death camera shake stays where it already lives
-        /// (<c>ChickenCombat.Render</c>, <c>HasInputAuthority</c>-gated, now reading
-        /// <see cref="FeedbackTuning.DeathShakeMagnitude"/>) rather than being re-issued
-        /// here — two call sites for one shake is how a re-tune silently stops working.
+        /// <c>IsRemoved</c> goes true. The death camera shake is issued here and only here
+        /// (it lived in <c>ChickenCombat.Render</c> until gameplay stopped calling presentation): two call sites
+        /// for one shake is how a re-tune silently stops working.
         /// </summary>
         private void HandleRemoval()
         {
-            _featherPS?.Play();
+            // D9 re-verify: the removal feathers obey the same hidden-bird gate as the rest of the tells (a faded remote bird that
+            // is removed shows nothing here; ChickenVFX's own removal burst is gated the same way).
+            if (_vfx != null && !HiddenVisibilityRules.IsHiddenFor(_controller)) _vfx.EmitFeathers(in _featherEmit, 0.7f);
 
             // Knocked out: the long buzz, on the victim's own peer (a decoy shares its caster's input authority).
             if (HasInputAuthority && _controller != null && !_controller.IsDecoy) _haptics?.Buzz(HapticKind.Stun);
@@ -1125,6 +1415,21 @@ namespace CluckWars.Visuals
                     FeedbackTuning.ExecuteHitStopTimeScale,
                     FeedbackTuning.ExecuteHitStopDurationSeconds);
             }
+
+            // FEEDBACK.md §3.4's death shake, on the victim's own peer. !IsDecoy as well as HasInputAuthority: a
+            // decoy shares its caster's InputAuthority, so without the second term killing a decoy shook the
+            // caster's camera as if they had died.
+            if (HasInputAuthority && _controller != null && !_controller.IsDecoy && MatchCamera.Instance != null)
+                MatchCamera.Instance.ApplyShake(FeedbackTuning.DeathShakeMagnitude, FeedbackTuning.DeathShakeDurationSeconds);
+        }
+
+        /// <summary>
+        /// Fired by <see cref="ChickenCombat.OnRespawn"/> on every peer when the removal ends: the local player's
+        /// "BACK IN" cue, on the peer of the chicken that came back (never for a decoy, which shares input authority).
+        /// </summary>
+        private void HandleRespawn()
+        {
+            if (HasInputAuthority && _controller != null && !_controller.IsDecoy) LocalRespawnCue.Raise();
         }
 
         // ---- Particles --------------------------------------------------------
@@ -1135,123 +1440,28 @@ namespace CluckWars.Visuals
         public void PlayHitSpark()
         {
             CluckWars.Diagnostics.FirstUseMarkers.Note(CluckWars.Diagnostics.FirstUseKind.HitSpark);   // breadcrumb only
-            _sparkPS?.Play();
+            if (HiddenVisibilityRules.IsHiddenFor(_controller)) return;   // A1: no spark on a hidden victim for a remote peer
+            if (_vfx != null) _vfx.EmitSparkles(in _sparkEmit, 0.9f);
         }
 
-        private void BuildParticles()
+        private void BuildParticleEmits()
         {
-            var mat = BuildParticleMaterial();
-            _sparkPS   = BuildSparkPS(mat);
-            _featherPS = BuildFeatherPS(mat);
-        }
-
-        /// <summary>URP unlit particles first, with the same fallback chain
-        /// <see cref="ChickenVFX"/> uses so this works without manual asset setup.</summary>
-        private static Material BuildParticleMaterial()
-        {
-            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (sh == null) sh = Shader.Find("Particles/Standard Unlit");
-            if (sh == null) sh = Shader.Find("Legacy Shaders/Particles/Alpha Blended Premultiply");
-            return sh != null ? new Material(sh) : null;
-        }
-
-        private ParticleSystem MakePS(string goName, Vector3 localOffset, Material mat)
-        {
-            var go = new GameObject(goName);
-            go.transform.SetParent(transform, worldPositionStays: false);
-            go.transform.localPosition = localOffset;
-
-            var ps = go.AddComponent<ParticleSystem>();
-            var main = ps.main;
-            main.loop            = false;
-            main.playOnAwake     = false;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-
-            var rend = go.GetComponent<ParticleSystemRenderer>();
-            rend.renderMode   = ParticleSystemRenderMode.Billboard;
-            rend.sortingOrder = 3; // above ChickenVFX's bursts
-            if (mat != null) rend.material = mat;
-
-            return ps;
-        }
-
-        /// <summary>
-        /// §3.2's "brief white hit-spark at each victim". Short, fast, pure white — the
-        /// caster's confirmation, deliberately a different read from
-        /// <see cref="ChickenVFX"/>'s warm gold ability burst so "it connected" and "I cast
-        /// something" never look like the same event.
-        /// </summary>
-        private ParticleSystem BuildSparkPS(Material mat)
-        {
-            var ps = MakePS("VFX_HitConfirmSpark", new Vector3(0f, 0.9f, 0f), mat);
-            var main = ps.main;
-            main.startLifetime   = new ParticleSystem.MinMaxCurve(0.10f, 0.20f);
-            main.startSpeed      = new ParticleSystem.MinMaxCurve(3.0f, 6.0f);
-            main.startSize       = new ParticleSystem.MinMaxCurve(0.05f, 0.11f);
-            main.startColor      = Color.white;
-            main.gravityModifier = 0.6f;
-            main.maxParticles    = HitSparkCount * 2;
-
-            var em = ps.emission;
-            em.rateOverTime = 0;
-            em.SetBursts(new[] { new ParticleSystem.Burst(0f, HitSparkCount) });
-
-            var sh = ps.shape;
-            sh.enabled   = true;
-            sh.shapeType = ParticleSystemShapeType.Sphere;
-            sh.radius    = 0.16f;
-
-            AddFadeOut(ps);
-            return ps;
-        }
-
-        /// <summary>
-        /// §3.4's feather burst. Slow, floaty, cream — reads as feathers, and layers on top
-        /// of <see cref="ChickenVFX"/>'s existing sharp red death burst rather than
-        /// replacing it (that one is the impact, this one is the aftermath drifting down).
-        /// </summary>
-        private ParticleSystem BuildFeatherPS(Material mat)
-        {
-            var ps = MakePS("VFX_FeatherBurst", new Vector3(0f, 0.7f, 0f), mat);
-            var main = ps.main;
-            main.startLifetime   = new ParticleSystem.MinMaxCurve(0.70f, 1.30f);
-            main.startSpeed      = new ParticleSystem.MinMaxCurve(1.2f, 3.0f);
-            main.startSize       = new ParticleSystem.MinMaxCurve(0.10f, 0.20f);
-            main.startColor      = FeatherColor;
-            main.gravityModifier = 0.18f;   // barely falls — feathers hang
-            main.startRotation   = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            main.maxParticles    = FeatherBurstCount * 2;
-
-            var em = ps.emission;
-            em.rateOverTime = 0;
-            em.SetBursts(new[] { new ParticleSystem.Burst(0f, FeatherBurstCount) });
-
-            var sh = ps.shape;
-            sh.enabled   = true;
-            sh.shapeType = ParticleSystemShapeType.Sphere;
-            sh.radius    = 0.35f;
-
-            // Air drag so they slow to a drift instead of flying away like sparks.
-            var vel = ps.limitVelocityOverLifetime;
-            vel.enabled = true;
-            vel.dampen  = 0.35f;
-            vel.limit   = new ParticleSystem.MinMaxCurve(0.6f);
-
-            AddFadeOut(ps);
-            return ps;
-        }
-
-        /// <summary>Alpha fade over the last 28% of each particle's life; RGB held so
-        /// <c>main.startColor</c> stays the tint. Mirrors <c>ChickenVFX.AddFadeOut</c>.</summary>
-        private static void AddFadeOut(ParticleSystem ps)
-        {
-            var col = ps.colorOverLifetime;
-            col.enabled = true;
-            var g = new Gradient();
-            g.SetKeys(
-                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.72f), new GradientAlphaKey(0f, 1f) });
-            col.color = new ParticleSystem.MinMaxGradient(g);
+            _vfx = GetComponent<ChickenVFX>();
+            // §3.2: brief white hit-confirm spark at each victim. Short, fast, pure white: a different read from the warm
+            // gold ability burst, so "it connected" and "I cast something" never look like the same event.
+            _sparkEmit = new ChickenVFX.FxEmit
+            {
+                Count = HitSparkCount, Color = Color.white, SizeMin = 0.24f, SizeMax = 0.42f,
+                SpeedMin = 3.0f, SpeedMax = 6.0f, LifeMin = 0.10f, LifeMax = 0.20f,
+                Shape = ChickenVFX.FxShape.Sphere, Radius = 0.16f, Gravity = 0.6f,
+            };
+            // §3.4: slow, floaty, cream feathers: the aftermath drifting down, layered on the class-tint death feathers.
+            _featherEmit = new ChickenVFX.FxEmit
+            {
+                Count = FeatherBurstCount, Color = FeatherColor, SizeMin = 0.30f, SizeMax = 0.50f,
+                SpeedMin = 1.2f, SpeedMax = 3.0f, LifeMin = 0.70f, LifeMax = 1.30f,
+                Shape = ChickenVFX.FxShape.Sphere, Radius = 0.35f, Gravity = 0.18f, RandomRotation = true,
+            };
         }
 
         // ---- Small math helpers -----------------------------------------------

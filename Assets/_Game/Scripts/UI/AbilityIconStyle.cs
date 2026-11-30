@@ -33,6 +33,7 @@ namespace CluckWars.UI
             { "RollPushAbilitySO",    "cw-hex-icon--roll" },
             { "FeatherTrapAbilitySO", "cw-hex-icon--trap" },
             { "FeatherAuraAbilitySO", "cw-hex-icon--aura" },
+            { "SlowAbilitySO", "cw-hex-icon--slow" },
             { "RootEggAbilitySO",     "cw-hex-icon--root" },
             { "EggShellAbilitySO",    "cw-hex-icon--shell" },
             { "TurtleModeAbilitySO",  "cw-hex-icon--turtle" },
@@ -62,6 +63,7 @@ namespace CluckWars.UI
             { "HoarderPassiveSO",     "cw-hex-icon--hoarder" },
             { "BulwarkPassiveSO",     "cw-hex-icon--bulwark" },
             { "RelentlessPassiveSO",  "cw-hex-icon--relentless" },
+            { "EnforcerPassiveSO","cw-hex-icon--enforcer" },   // the Warrior's default kit since 2026-11-25; still shares Relentless's art until the icon slice (G9e)
             { "BullyPassiveSO",       "cw-hex-icon--bully" },
             { "SpoilerPassiveSO",     "cw-hex-icon--spoiler" },
             { "ThiefPassiveSO",       "cw-hex-icon--thief" },
@@ -105,6 +107,6 @@ namespace CluckWars.UI
         /// <see cref="Monogram"/>).
         /// </summary>
         public static string ClassFor(AbilityBaseSO ability) =>
-            ability != null && ByType.TryGetValue(ability.GetType().Name, out var cls) ? cls : null;
+            ability != null && ByType.TryGetValue(ability.IconId, out var cls) ? cls : null;
     }
 }

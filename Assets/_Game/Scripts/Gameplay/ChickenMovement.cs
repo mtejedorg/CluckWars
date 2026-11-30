@@ -35,7 +35,10 @@ namespace CluckWars.Gameplay
         // ExternalDisplacement (knockback) decays toward zero at this rate (1/s).
         // Tune during the Part B balance pass. A value of 8 means the impulse
         // falls to ~1% of its initial value in about 0.58 seconds.
-        private const float KnockbackDecayRate = 8f;
+        public const float KnockbackDecayRate = 8f;
+
+        /// <summary>Speed factor of an Underdog Surge (the comeback event), applied on top of the ability multiplier.</summary>
+        public const float UnderdogSurgeSpeedFactor = 1.4f;
 
         public ChickenMovement(CharacterController controller, ChickenController owner)
         {
@@ -48,11 +51,8 @@ namespace CluckWars.Gameplay
         /// by <c>FusionNetworkService.OnInput</c> — see <paramref name="aimRotateOnly"/>.</param>
         /// <param name="deltaTime">Simulation delta time.</param>
         /// <param name="aimRotateOnly">
-        /// v0.6 hold-to-aim (FEEDBACK.md §2.3): true while the caster is charging a
-        /// directional ability (Cone/ForwardCircle/Jump aim shape). The stick still
-        /// steers <em>facing</em> — the chicken turns to aim — but planar translation is
-        /// suppressed; gravity and knockback keep running exactly as normal so a rooted-
-        /// in-place chicken doesn't float or clip through the floor while aiming.
+        /// Turn in place: the stick steers <em>facing</em> and planar translation is suppressed; gravity and knockback keep
+        /// running. Only a bot lining up a cast uses this (<c>ChickenController.BotFace</c>). A player's hold never does.
         /// </param>
         /// <param name="lockFacing">Phase 6 chunk 5 (A7): true on the tick an ability has just turned the bird to its aim,
         /// so this tick's movement cannot rotate it again before the rotation replicates.</param>
@@ -63,7 +63,7 @@ namespace CluckWars.Gameplay
 
             // Planar input is ignored when movement is locked (Egg Shell, Turtle Mode, …),
             // when rooted (Rooted blocks horizontal motion but allows ability casts), or
-            // while aim-rotating a directional hold (translation suppressed, facing only).
+            // for a bot turning in place (translation suppressed, facing only).
             var planar = Vector3.zero;
             if (!aimRotateOnly && !_owner.MovementLocked && !_owner.Rooted)
             {
@@ -82,7 +82,7 @@ namespace CluckWars.Gameplay
             float speedMult = _owner.MoveSpeedMultiplier;
             if (_owner.UnderdogSurgeActive)
             {
-                speedMult *= 1.4f;
+                speedMult *= UnderdogSurgeSpeedFactor;
             }
 
             // Speed = base × ability multiplier × slow multiplier (all are ≥ 0).
@@ -106,10 +106,9 @@ namespace CluckWars.Gameplay
 
             ClampInsideArena();
 
-            // Face movement direction — or, while aim-rotating, the raw stick direction
+            // Face the movement direction — or, turning in place, the raw stick direction
             // (planar is deliberately zeroed above in that case, so read the input directly).
-            // Skip while locked, rooted (aim-rotating is never both true — see the
-            // ControlRules.CanMove gate at the ChickenController call site), or with no input.
+            // Skip while locked or with no direction. A rooted bird turns only for a bot's turn in place.
             Vector3 faceDir = aimRotateOnly ? new Vector3(input.x, 0f, input.y) : planar;
             if (!lockFacing && !_owner.MovementLocked && (aimRotateOnly || !_owner.Rooted) && faceDir.sqrMagnitude > 0.01f)
             {

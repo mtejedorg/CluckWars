@@ -35,6 +35,12 @@ GameObject:
   - component: {fileID: 778592323106949538}
   - component: {fileID: 1825375558777686298}
   - component: {fileID: 5276517656185694567}
+  - component: {fileID: 4410718239650138771}
+  - component: {fileID: 1629746130025582680}
+  - component: {fileID: 79884332572380078}
+  - component: {fileID: 237660663321332809}
+  - component: {fileID: 7719219532968000706}
+  - component: {fileID: 3072723185601871917}
   m_Layer: 8
   m_Name: Chicken
   m_TagString: Untagged
@@ -106,6 +112,9 @@ MonoBehaviour:
   - {fileID: 4310573928164825946}
   - {fileID: 7606116696970456605}
   - {fileID: 5276517656185694567}
+  - {fileID: 4410718239650138771}
+  - {fileID: 7719219532968000706}
+  - {fileID: 3072723185601871917}
   ForceRemoteRenderTimeframe: 0
 --- !u!143 &6032245462738825523
 CharacterController:
@@ -156,11 +165,6 @@ MonoBehaviour:
   _HomeCornerIndex: -1
   _UnderdogSurgeActive:
     _value: 0
-  _LeaderBountyActive:
-    _value: 0
-  _AuraSlowActive: 0
-  _AuraSlowRadius: 0
-  _AuraSlowFactor: 0
   _IsStunned: 0
   _VerticalVelocity: 0
 --- !u!95 &5731265523250509895
@@ -263,12 +267,12 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 512
   _Cargo: 0
-  _BountyBag: 0
   _LastThiefId:
     Object:
       Raw: 0
     Behaviour: 0
   _StealEventId: 0
+  _DepositEventId: 0
 --- !u!114 &101601932164880250
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -283,13 +287,21 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Gameplay.AbilityController
   _passive: {fileID: 0}
   _slot0: {fileID: 11400000, guid: 56e7e5a4f2b9a20498cfb1430f961527, type: 2}
-  _slot1: {fileID: 11400000, guid: 0d5566bf334a1c44a9711ea9b34a4ac6, type: 2}
-  _slot2: {fileID: 11400000, guid: 141d6483e4594575ae36717f9dd3b056, type: 2}
+  _slot1: {fileID: 11400000, guid: 2b6f2fba609676f439ec424dfd05e5f6, type: 2}
+  _slot2: {fileID: 11400000, guid: f2c3f98e23f645109023f309da56e7e3, type: 2}
   _slot3: {fileID: 0}
-  _ActiveSlot: 0
+  _LastCastSlot: 0
   _ChargingSlot: 0
   _LastCastHitCount: 0
   _LastCastEventId: 0
+  _PeckLandedEventId: 0
+  _FedTick: 0
+  _FedStateId: 0
+  _FreshStateId: 0
+  _BittenStateId: 0
+  _PeckCutEventId: 0
+  _PeckChainActive:
+    _value: 0
 --- !u!114 &9204612626180569764
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -319,6 +331,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Gameplay.ChickenMatchStats
   _Kills: 0
   _FoodDeposited: 0
+  _StunsTaken: 0
 --- !u!114 &7853284419870734786
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -349,13 +362,25 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Visuals.ChickenVFX
   _hitCount: 8
   _hitColor: {r: 1, g: 0.78, b: 0.2, a: 1}
-  _deathCount: 22
-  _deathColor: {r: 0.95, g: 0.3, b: 0.2, a: 1}
-  _stunColor: {r: 1, g: 0.96, b: 0.35, a: 1}
-  _stunOrbitRadius: 0.4
-  _stunHeadOffset: 1.75
+  _deathFeatherCount: 10
+  _deathDustCount: 6
+  _deathDustColor: {r: 0.98, g: 0.94, b: 0.84, a: 1}
   _depositCount: 12
   _depositColor: {r: 0.96, g: 0.78, b: 0.26, a: 1}
+  _particleMaterial: {fileID: 2100000, guid: 4f4f0f677149a144aaa502265c3fc50a, type: 2}
+  _dustSprite: {fileID: 21300000, guid: bff934c358c51874a98640e6c5a45acb, type: 3}
+  _sparkleSprite: {fileID: 21300000, guid: e27a09cd64decb744a00ef41e9518249, type: 3}
+  _featherSprites:
+  - {fileID: 21300000, guid: 3803ec29e2fa21e4fb66ea7d4a89349b, type: 3}
+  - {fileID: 21300000, guid: 6c388f524d83d9c47b0aa51ef1ffa7a0, type: 3}
+  - {fileID: 21300000, guid: f5e62cebb1aa08c41ab363049c7c3eb2, type: 3}
+  _shardSprites:
+  - {fileID: 21300000, guid: bad365bc46535f247b29098a98eda257, type: 3}
+  - {fileID: 21300000, guid: 75d0508aa73a82140babdd42e3356a6c, type: 3}
+  - {fileID: 21300000, guid: 18c3464cda05c8547a7fe52d45208952, type: 3}
+  _speedLineSprite: {fileID: 21300000, guid: 9c61a67b793780c46a9128471aa1750b, type: 3}
+  _cornSprite: {fileID: 21300000, guid: 4718adffb0e5289419459ab6ac57eb2b, type: 3}
+  _whiffSprite: {fileID: 21300000, guid: 8a71458831d57e4428a1022add51d25a, type: 3}
 --- !u!114 &3315600165271083367
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -413,8 +438,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 76e95ecb22d73074285ff2b102e0ee31, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Visuals.ChickenStateOverlays
-  _starHeight: 1.62
-  _starOrbitRadius: 0.26
   _starSpinSpeed: 180
 --- !u!114 &4310573928164825946
 MonoBehaviour:
@@ -445,6 +468,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1e03842b881806c4bb6ff873b48458d3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Visuals.ChickenStatusBadges
+  _glyphStunned: {fileID: 21300000, guid: 08effe4a68be27a4d82819c791472517, type: 3}
+  _glyphSlowed: {fileID: 21300000, guid: 1ed07032982081e4e9180bc2ad0d7ea3, type: 3}
+  _glyphShieldWalk: {fileID: 21300000, guid: cd8e36bbc2e526d47bfdb7bd5323cc42, type: 3}
+  _glyphShieldEgg: {fileID: 21300000, guid: 66532c0c4de444e43a21bc172770ce4b, type: 3}
+  _glyphHidden: {fileID: 21300000, guid: c7c3936b0b4b5c948a0e4e8309e5a7e1, type: 3}
+  _glyphSpeeding: {fileID: 21300000, guid: 29353a08ea02f6c45b13f3a9c8581fb6, type: 3}
 --- !u!114 &3035928202790050528
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -525,3 +554,105 @@ MonoBehaviour:
       Raw: 0
     Behaviour: 0
   _KillReady: 0
+--- !u!114 &4410718239650138771
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7475174928668115606}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f68b73696f9040cda2ed66d1d59af04f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Gameplay.ThiefLoot
+  _MarkedTarget:
+    Object:
+      Raw: 0
+    Behaviour: 0
+  _State: 0
+  _LootTakenEventId: 0
+  _LastLootVictim:
+    Object:
+      Raw: 0
+    Behaviour: 0
+  _LastLootTake: 0
+  _LastLootBounty: 0
+--- !u!114 &1629746130025582680
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7475174928668115606}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1781e8670c4563c48af93ddfcf3f5e5d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Visuals.ChickenShellVisuals
+  _shellModel: {fileID: 919132149155446097, guid: df14afcaeda73ba48acef7e309c8101d, type: 3}
+  _shellMaterial: {fileID: 2100000, guid: 13ed1564bb399b84fa76b9db992d1e4b, type: 2}
+--- !u!114 &79884332572380078
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7475174928668115606}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ca5f808c61130e4790ce3c382fc7201, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Visuals.SlowAuraFeedback
+  _auraEdgeSprite: {fileID: 21300000, guid: ca01be55327e68c4891055c4ee0c5fc2, type: 3}
+  _dashedRingTexture: {fileID: 2800000, guid: 27e7566900cb0f44490be17c5e3f6c81, type: 3}
+--- !u!114 &237660663321332809
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7475174928668115606}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 41318de9644ba4c4087aa5231a20fafb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Visuals.HideLocalCue
+--- !u!114 &7719219532968000706
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7475174928668115606}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7e4954cec20de3b479e0a951a39d7d79, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: CluckWars.Gameplay::CluckWars.Gameplay.ChickenHitSteal
+  _HitStealEventId: 0
+  _LastHitVictim:
+    Object:
+      Raw: 0
+    Behaviour: 0
+  _LastHitTake: 0
+--- !u!114 &3072723185601871917
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7475174928668115606}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48044ebe349aed94d99a5ce347230191, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: CluckWars.Gameplay::CluckWars.Gameplay.EnforcerDebts
+  _FreshHitEventId: 0
+  _DebtEventId: 0
+  _DebtCashEventId: 0
+  _LastDebtVictim:
+    Object:
+      Raw: 0
+    Behaviour: 0
+  _LastCashBonus: 0

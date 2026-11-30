@@ -58,7 +58,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8810401778881765308, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}
       propertyPath: NetworkedBehaviours.Array.size
-      value: 9
+      value: 12
       objectReference: {fileID: 0}
     - target: {fileID: 8810401778881765308, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}
       propertyPath: 'NetworkedBehaviours.Array.data[2]'
@@ -86,6 +86,18 @@ PrefabInstance:
       objectReference: {fileID: 4428922042542391028}
     - target: {fileID: 8810401778881765308, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}
       propertyPath: 'NetworkedBehaviours.Array.data[8]'
+      value: 
+      objectReference: {fileID: 5294334465345740032}
+    - target: {fileID: 8810401778881765308, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}
+      propertyPath: 'NetworkedBehaviours.Array.data[9]'
+      value: 
+      objectReference: {fileID: 2265144309864262481}
+    - target: {fileID: 8810401778881765308, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}
+      propertyPath: 'NetworkedBehaviours.Array.data[10]'
+      value: 
+      objectReference: {fileID: 6839776577237850046}
+    - target: {fileID: 8810401778881765308, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}
+      propertyPath: 'NetworkedBehaviours.Array.data[11]'
       value: 
       objectReference: {fileID: 5724610512170082405}
     m_RemovedComponents:
@@ -148,6 +160,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d3258e9f2e07b7d41a8480f1201fddc7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Gameplay.ChickenMatchStats
+--- !u!114 &2265144309864262481 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 7719219532968000706, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}
+  m_PrefabInstance: {fileID: 8380994380187867027}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1437319008701371653}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7e4954cec20de3b479e0a951a39d7d79, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: CluckWars.Gameplay::CluckWars.Gameplay.ChickenHitSteal
 --- !u!114 &4428922042542391028 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 5276517656185694567, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}
@@ -159,6 +182,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bc2eaaac93e74394c994e7a0e6f6a463, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Gameplay.AssassinExecute
+--- !u!114 &5294334465345740032 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4410718239650138771, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}
+  m_PrefabInstance: {fileID: 8380994380187867027}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1437319008701371653}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f68b73696f9040cda2ed66d1d59af04f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Gameplay.ThiefLoot
 --- !u!114 &5736875493823057097 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 4310573928164825946, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}
@@ -170,6 +204,17 @@ MonoBehaviour:
   m_Script: {fileID: 158639473, guid: e725a070cec140c4caffb81624c8c787, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkTransform
+--- !u!114 &6839776577237850046 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 3072723185601871917, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}
+  m_PrefabInstance: {fileID: 8380994380187867027}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1437319008701371653}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48044ebe349aed94d99a5ce347230191, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: CluckWars.Gameplay::CluckWars.Gameplay.EnforcerDebts
 --- !u!114 &8441913460749156585 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 101601932164880250, guid: 715ce6f3a16e16c4daaced5f3b81b068, type: 3}

@@ -112,11 +112,7 @@ namespace CluckWars.Visuals
             centre + Direction(bearingDeg) * radius;
 
         /// <summary>Planar (XZ) distance, the same measure abilities and zones use.</summary>
-        public static float PlanarDistance(Vector3 a, Vector3 b)
-        {
-            float dx = b.x - a.x, dz = b.z - a.z;
-            return Mathf.Sqrt(dx * dx + dz * dz);
-        }
+        public static float PlanarDistance(Vector3 a, Vector3 b) => Planar.Distance(a, b);
 
         // ── Visibility ─────────────────────────────────────────────────────────────────────────
 
@@ -147,6 +143,10 @@ namespace CluckWars.Visuals
         /// <summary>Arrow width across the bearing at its tail (the widest part, lying on the ring).</summary>
         public static float ArrowWidth(float planarDistance, float ringRadius) =>
             ArrowLength(planarDistance, ringRadius) * FeedbackTuning.FloorArrowWidthRatio;
+
+        /// <summary>K5r: the painted size of one arrow relative to its ordinary size: 1, or <see cref="FeedbackTuning.MarkArrowScale"/>
+        /// for the local hunter's marked target (length and width, the mesh is uniformly scaled). Per arrow, never for the pool.</summary>
+        public static float EmphasisScale(bool emphasised) => emphasised ? FeedbackTuning.MarkArrowScale : 1f;
 
         /// <summary>Where the decal's origin goes: its tail centre, ON the ring line at the bearing.</summary>
         public static Vector3 ArrowTail(Vector3 centre, float ringRadius, float bearingDeg) => RingPoint(centre, ringRadius, bearingDeg);
@@ -227,6 +227,12 @@ namespace CluckWars.Visuals
         /// 1.66 m of arc: ~21 degrees at 4.48 m, ~27 at 3.58 m. Painted tails on the ring line then never touch.</summary>
         public static float MinSeparationDegrees(float ringRadius) =>
             MinSeparationArc() / Mathf.Max(0.5f, ringRadius) * Mathf.Rad2Deg;
+
+        /// <summary>K5r: the same, while one arrow is painted <paramref name="widestScale"/> times larger (the marked target's): two
+        /// neighbouring tails need the mean of their widths, (1 + scale) / 2 of the ordinary arc, so the emphasised arrow keeps the
+        /// ring's separation from every other rival's arrow. A scale of 1 or less is the ordinary value.</summary>
+        public static float MinSeparationDegrees(float ringRadius, float widestScale) =>
+            MinSeparationDegrees(ringRadius) * 0.5f * (1f + Mathf.Max(1f, widestScale));
 
         /// <summary>The arc (metres along the ring) two neighbouring arrow centres keep.</summary>
         public static float MinSeparationArc() =>
@@ -311,6 +317,64 @@ namespace CluckWars.Visuals
                     result[order[(start + k) % n]] = Normalise(centre + (m - 0.5f * (cCount[c] - 1)) * sep);
                 }
             }
+        }
+
+        /// <summary>
+        /// K5r-c: <see cref="Spread"/> with a pinned arrow. The emphasised arrow (the local hunter's marked target, the one the hunter
+        /// follows) keeps its TRUE bearing bit-for-bit; every other arrow keeps at least <paramref name="minSepDeg"/> from it, and from
+        /// each other on the same side, by moving away from the pinned one (the side it already lies on; exactly on it, the first by
+        /// key goes to the positive side, the next to the other). An arrow that already clears them keeps its bearing. With no
+        /// emphasised arrow this is exactly <see cref="Spread"/>. There is one local mark at most; should two arrows ever be flagged,
+        /// the one with the lowest key (bearing breaks a tie) is the pinned one and the other is spread like an ordinary arrow.
+        /// Deterministic and order-independent, no allocation.
+        /// </summary>
+        public static void Spread(float[] bearings, int[] keys, bool[] emphasised, int count, float minSepDeg, float[] result)
+        {
+            int n = Mathf.Min(count, MaxArrows);
+            int pin = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (emphasised == null || !emphasised[i]) continue;
+                if (pin < 0 || Before(bearings, keys, i, pin)) pin = i;
+            }
+            if (pin < 0) { Spread(bearings, keys, count, minSepDeg, result); return; }
+
+            for (int i = 0; i < n; i++) result[i] = Normalise(bearings[i]);
+            float sep = Mathf.Clamp(minSepDeg, 0f, 59f);
+            if (n < 2 || sep <= 0f) return;
+
+            float p = result[pin];
+            float lastPositive = -1f, lastNegative = -1f;   // magnitude of the last arrow placed on each side, -1 none
+            int placed = 0, doneMask = 1 << pin;
+            // Nearest to the pinned bearing first (ties by key), so the inner arrow of a side is laid out before the outer one.
+            while (placed < n - 1)
+            {
+                int next = -1;
+                float nextMag = 0f;
+                for (int i = 0; i < n; i++)
+                {
+                    if ((doneMask & (1 << i)) != 0) continue;
+                    float d = Delta(result[i], p), mag = Mathf.Abs(d);
+                    if (next < 0 || mag < nextMag || (mag == nextMag && (keys != null ? keys[i] < keys[next] : i < next)))
+                    { next = i; nextMag = mag; }
+                }
+                doneMask |= 1 << next;
+                float delta = Delta(result[next], p);
+                bool positive = delta > 0f || (delta == 0f && lastPositive <= lastNegative);
+                float last = positive ? lastPositive : lastNegative;
+                float m = Mathf.Max(nextMag, sep);
+                if (last >= 0f) m = Mathf.Max(m, last + sep);
+                if (positive) lastPositive = m; else lastNegative = m;
+                result[next] = Normalise(p + (positive ? m : -m));
+                placed++;
+            }
+        }
+
+        /// <summary>Signed shortest angle from <paramref name="from"/> to <paramref name="to"/>, degrees in (-180, 180].</summary>
+        private static float Delta(float to, float from)
+        {
+            float d = Normalise(to - from);
+            return d > 180f ? d - 360f : d;
         }
 
         /// <summary>Degrees into [0, 360).</summary>

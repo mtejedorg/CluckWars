@@ -20,8 +20,8 @@ namespace CluckWars.Tests
         [SetUp] public void SetUp() => UiText.Reset();
         [TearDown] public void TearDown() => UiText.Reset();
 
-        private static string Read(string rel) =>
-            File.ReadAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), rel));
+        // A21: a class split across partial files still reads as one text (TestSources).
+        private static string Read(string rel) => TestSources.ReadClass(rel);
 
         /// <summary>Strips // and /* */ comments so a source scan only sees code.</summary>
         private static string Code(string rel) =>
@@ -95,7 +95,7 @@ namespace CluckWars.Tests
             foreach (var a in AllAbilities())
                 Assert.IsFalse(RootWord.IsMatch(a.Description ?? ""), $"{a.name}: the asset Description still says root: {a.Description}");
 
-            Assert.AreEqual("STUCK!", UiText.Get(UiKeys.HudPopStuck));
+            Assert.AreEqual("STUCK", UiText.Get(UiKeys.HudPopStuck));
             Assert.AreEqual("STUCK", UiText.Get(UiKeys.HudStatusStuck));
             Assert.AreEqual("STUCK", HudFeedbackStyle.NameFor(HudStatusKind.Root));
             Assert.IsFalse(Regex.IsMatch(UiText.Get(UiKeys.AbilityGroundQuakeDesc), @"\bpins?\b"), "Ground Quake should say stuck, not pinned.");

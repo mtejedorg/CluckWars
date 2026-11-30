@@ -12,9 +12,9 @@ namespace CluckWars.Progression
     /// <para>
     /// <b>Implementations must not throw; callers may rely on the bound sink never throwing
     /// (<c>ProjectInstaller</c> wraps it in <see cref="GuardedMatchEventSink"/>).</b> Every call is
-    /// made inline, in the middle of a gameplay effect: <c>ResourceStolen</c>, for one, fires just
-    /// before the victim's drain RPC in four steal sites, so an exception escaping here would abort
-    /// a steal half-applied.
+    /// made inline, in the middle of a gameplay effect: <c>ResourceStolen</c>, for one, fires at the
+    /// three thief-side settlements in <c>ChickenCargo</c>, right after the credit, so an exception
+    /// escaping here would abort a steal half-applied.
     /// </para>
     /// <para>
     /// <b>Emit sites never filter.</b> Every actor's stream arrives here, bots included (in solo

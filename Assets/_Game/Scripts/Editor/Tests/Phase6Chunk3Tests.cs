@@ -288,7 +288,7 @@ namespace CluckWars.Tests
             string src = Read("Assets/_Game/Scripts/Gameplay/AbilityController.cs");
             StringAssert.DoesNotContain("otherAbilityActive", src);
             int bot = src.IndexOf("public bool BotTryActivate", StringComparison.Ordinal);
-            int gate = src.IndexOf("if (AnyAbilityActive) return false;", bot, StringComparison.Ordinal);
+            int gate = src.IndexOf("if (!BotMayPress(AnyAbilityActive, repress,", bot, StringComparison.Ordinal);
             Assert.Greater(bot, 0);
             Assert.Greater(gate, bot, "bots keep refusing while any of their slots runs");
         }
@@ -518,8 +518,9 @@ namespace CluckWars.Tests
         public void StealthDescriptions_SayUsingAMoveBreaksIt_AndFitTheLimit(string asset)
         {
             var a = All().First(x => x.name == asset);
-            StringAssert.Contains("Using a move breaks it.", a.Description);
-            Assert.LessOrEqual(a.Description.Length, 110);
+            // Invisibility's line changed to "ends it" on 2026-11-13; Smoke Roost keeps "breaks it".
+            StringAssert.Contains(asset == "Invisibility" ? "Using a move ends it." : "Using a move breaks it.", a.Description);
+            Assert.LessOrEqual(a.Description.Length, 140);
         }
     }
 }

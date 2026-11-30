@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Abilities.SneakyStealAbilitySO
   DisplayName: Sneaky Steal
   ShortLabel: STL
-  Description: Yanks 6 food from the nearest rival within 5.4m.
+  Description: "Yanks 6 food from the nearest rival within 5.4m. Same bird: every 10s."
   AccentColor: {r: 0.92, g: 0.35, b: 0.75, a: 1}
   Category: 0
   TerrainTraversal: 0
@@ -23,6 +23,7 @@ MonoBehaviour:
   BotRole: 5
   Duration: 0.5
   Cooldown: 5
+  Retired: 1
   SearchMask:
   CastMotion: 3
     serializedVersion: 2
@@ -30,5 +31,6 @@ MonoBehaviour:
   StealRange: 5.4
   StealAmount: 6
   PeckSlotPreEquippedBy: 0
-  SignaturePreEquippedBy: 128
+  SignaturePreEquippedBy: 0
+  SameVictimCooldownSeconds: 10
   _unlockKey: ability.sneaky_steal

@@ -25,9 +25,10 @@ MonoBehaviour:
   BotRole: 4
   Duration: 0.2
   Cooldown: 5
-  CastMotion: 7
+  Retired: 1
   SearchMask:
+  CastMotion: 7
     serializedVersion: 2
     m_Bits: 256
-  _unlockKey: ability.feint
   SidestepImpulse: 11
+  _unlockKey: ability.feint

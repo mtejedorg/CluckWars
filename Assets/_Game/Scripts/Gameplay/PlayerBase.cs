@@ -1,3 +1,4 @@
+using CluckWars.Injection;
 using CluckWars.Logging;
 using Fusion;
 using UnityEngine;
@@ -66,7 +67,20 @@ namespace CluckWars.Gameplay
         /// <summary>Shipped flag lift (Phase 8 D7): chosen by a sweep (1.0 / 1.15 / 1.3 / 1.45) so the rendered flag lands within 10 dE00 of the sunlit half of the rendered pad ring, all four seats, both tiers (1.3: 3.5-6.3 dE00) (Phase8ChunkD7PennantTests pins the setup, tools/ui_capture/capture_d7_pennant.py measures it).</summary>
         public const float DefaultFlagLift = 1.3f;
 
-        public static readonly System.Collections.Generic.List<PlayerBase> ActiveBases = new System.Collections.Generic.List<PlayerBase>();
+        private static readonly System.Collections.Generic.List<PlayerBase> s_activeBases = new System.Collections.Generic.List<PlayerBase>();
+
+        /// <summary>
+        /// Every live base on this peer, in registration order. Read-only: only PlayerBase adds and removes itself
+        /// (Spawned / Despawned), so nothing else can leave a stale or foreign entry. Iterate by index (a
+        /// <c>foreach</c> over the interface boxes its enumerator).
+        /// </summary>
+        public static System.Collections.Generic.IReadOnlyList<PlayerBase> ActiveBases { get; } = s_activeBases.AsReadOnly();
+
+        private static void Register(PlayerBase item) => s_activeBases.Add(item);
+        private static void Unregister(PlayerBase item) => s_activeBases.Remove(item);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRegistry() => s_activeBases.Clear();
 
         [Networked] public float FoodTotal { get; set; }
         [Networked] public PlayerRef Owner { get; set; }
@@ -108,6 +122,84 @@ namespace CluckWars.Gameplay
 
         public float DepositRadius => _depositRadius;
 
+        /// <summary>
+        /// Does a claimed base's wall stand between these two points (<see cref="BaseWallRules"/>)? The one question every
+        /// ability path asks, on any peer, from replicated state. An unclaimed base has no wall.
+        /// </summary>
+        public static bool WallBetween(Vector3 a, Vector3 b)
+        {
+            for (int i = 0; i < ActiveBases.Count; i++)
+            {
+                var pb = ActiveBases[i];
+                if (pb == null || pb.Object == null || !pb.Object.IsValid || !pb.IsClaimed || pb._matchConfig == null) continue;
+                Vector3 at = pb.HasSpawnPosition ? pb.SpawnPosition : pb.transform.position;
+                if (BaseWallRules.Blocks(a, b, new Vector2(at.x, at.z), pb._matchConfig.BaseKeepOutRadius)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Fills <paramref name="into"/> with every claimed base's keep-out disc as this peer sees it; returns how many. A
+        /// base a player left keeps its <see cref="Owner"/> (nothing reassigns it), so it stays claimed, still shows its
+        /// colour, and its wall stays: what is drawn is what blocks.
+        /// </summary>
+        public static int GatherKeepOut(KeepOutCircle[] into, float radius)
+        {
+            int n = 0;
+            for (int i = 0; i < ActiveBases.Count && n < into.Length; i++)
+            {
+                var b = ActiveBases[i];
+                if (b == null || b.Object == null || !b.Object.IsValid || !b.IsClaimed) continue;
+                Vector3 at = b.HasSpawnPosition ? b.SpawnPosition : b.transform.position;
+                into[n++] = new KeepOutCircle(new Vector2(at.x, at.z), radius, b.CornerIndex);
+            }
+            return n;
+        }
+
+        /// <summary>Where this base stands as this peer sees it (the stamped spawn position once it arrived).</summary>
+        private Vector2 Centre2D
+        {
+            get { Vector3 at = HasSpawnPosition ? SpawnPosition : transform.position; return new Vector2(at.x, at.z); }
+        }
+
+        /// <summary>The centre of the base of <paramref name="corner"/>, claimed or not; false when no such base is live here.</summary>
+        public static bool TryGetBaseCentre(int corner, out Vector2 centre)
+        {
+            for (int i = 0; i < ActiveBases.Count; i++)
+            {
+                var b = ActiveBases[i];
+                if (b == null || b.Object == null || !b.Object.IsValid || b.CornerIndex != corner) continue;
+                centre = b.Centre2D;
+                return true;
+            }
+            centre = default;
+            return false;
+        }
+
+        /// <summary>
+        /// The longest distance between two live bases (the diagonal: opposite corners), read from where the bases stand, never a
+        /// constant. The farthest a chicken can be from its own base, so it is what "how far from home" is measured against.
+        /// 0 with fewer than two bases.
+        /// </summary>
+        public static float BaseSpan()
+        {
+            float best = 0f;
+            for (int i = 0; i < ActiveBases.Count; i++)
+            {
+                var a = ActiveBases[i];
+                if (a == null || a.Object == null || !a.Object.IsValid) continue;
+                for (int j = i + 1; j < ActiveBases.Count; j++)
+                {
+                    var b = ActiveBases[j];
+                    if (b == null || b.Object == null || !b.Object.IsValid) continue;
+                    best = Mathf.Max(best, Vector2.Distance(a.Centre2D, b.Centre2D));
+                }
+            }
+            return best;
+        }
+
+        // A22: stays here, not in FeedbackTuning. PlayerBase is Gameplay and FeedbackTuning is
+        // Presentation; Gameplay < Presentation, so this file cannot name it.
         private static readonly Color UnownedColor = new Color(0.42f, 0.42f, 0.42f, 1f);
 
         // Shader property IDs — cached once so SetPropertyBlock is alloc-free.
@@ -136,8 +228,8 @@ namespace CluckWars.Gameplay
 
         public override void Spawned()
         {
-            ActiveBases.Add(this);
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            Register(this);
+            SelfInject.Ensure(this, _log != null);
 
             // A base not spawned through MapGenerator (scene-baked, Ability Lab) stamps its own spot for the other peers.
             if (HasStateAuthority && !HasSpawnPosition)
@@ -160,7 +252,7 @@ namespace CluckWars.Gameplay
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
-            ActiveBases.Remove(this);
+            Unregister(this);
             _placed = false;   // pooled: the next life re-applies its own stamp
         }
 
@@ -215,7 +307,7 @@ namespace CluckWars.Gameplay
         private void ApplyOwnerTint()
         {
             var color = IsClaimed
-                ? CluckWars.UI.PlayerPalette.ForCorner(CornerIndex)
+                ? PlayerColors.ForCorner(CornerIndex)
                 : UnownedColor;
 
             _log?.Debug(Source, $"{name}: ApplyOwnerTint - {_identityRenderers.Length} identity + {_flagRenderers.Length} flag + " +
@@ -330,34 +422,56 @@ namespace CluckWars.Gameplay
         /// Fusion (existing call sites pass nothing) and carries the sender —
         /// <see cref="TryResolveDepositor"/> turns that into the chicken the caller is entitled to
         /// speak for, and refuses to credit anything without one.
+        /// <para>
+        /// <b>Every flush is answered</b> (<c>ChickenCargo.RPC_SettleDeposit</c>). The chicken debited its cargo
+        /// before sending, so a silent refusal destroyed the food; a refusal now bounces it back, and an
+        /// acceptance is what counts the chicken's deposit stat. The answer only ever goes to a cargo the sender
+        /// owns, so a forged call cannot aim a bounce at somebody else; a call naming a cargo the sender does not
+        /// own (or none) is the one exit with no answer, because there is nobody it could honestly go to. The
+        /// answer echoes the flush's <paramref name="requestId"/>.
+        /// </para>
         /// </remarks>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_AddFood(float amount, RpcInfo info = default)
+        public void RPC_AddFood(float amount, NetworkBehaviourId depositorCargoId, ushort requestId, RpcInfo info = default)
         {
+            ChickenCargo cargo = ResolveSenderCargo(depositorCargoId, info);
+
             if (!IsPlausibleAmount(amount, out string amountRejection))
             {
                 _log?.Warn(Source, $"{name}: rejected RPC_AddFood({amount:0.00}) from {info.Source} — {amountRejection}");
+                cargo?.RPC_SettleDeposit(amount, banked: false, Id, requestId);
                 return;
             }
 
-            if (!TryResolveDepositor(info, out var depositor))
+            if (cargo == null || !TryResolveDepositor(info, out var depositor) || depositor.Cargo != cargo)
             {
                 // Rate-limited per caller (a parked chicken flushes 4x a second) and detailed: the HOST's view of the base
                 // and of every chicken that could have been the depositor, so one line tells which check failed.
-                if (RejectionLimiter.Allow(info.Source.RawEncoded, Time.realtimeSinceStartup, out int held))
+                if (RejectionLimiter.Allow(info.Source, out string held))
                     _log?.Warn(Source, $"{name}: rejected RPC_AddFood({amount:0.00}) from {info.Source} — " +
                         $"no chicken that caller is entitled to speak for is standing at corner " +
-                        $"{CornerIndex} with a matching HomeCornerIndex. {DescribeRejection(info)}" +
-                        (held > 0 ? $" (+{held} similar suppressed)" : string.Empty));
+                        $"{CornerIndex} with a matching HomeCornerIndex" +
+                        (cargo == null ? $" (and {depositorCargoId} is not a cargo that caller owns, so nothing is sent back)" : string.Empty) +
+                        $". {DescribeRejection(info)}" +
+                        held);
+                cargo?.RPC_SettleDeposit(amount, banked: false, Id, requestId);
                 return;
             }
 
             FoodTotal += amount;
+            cargo.RPC_SettleDeposit(amount, banked: true, Id, requestId);
             _log?.Debug(Source, $"{name}: +{amount:0.00} from {depositor.name} → FoodTotal={FoodTotal:0.0}.");
         }
 
+        /// <summary>The cargo a flush names, if the sender may speak for it (local invoke: simulated here; off the wire: its state authority). Null otherwise.</summary>
+        private ChickenCargo ResolveSenderCargo(NetworkBehaviourId cargoId, in RpcInfo info)
+        {
+            if (Runner == null || !Runner.TryFindBehaviour(cargoId, out ChickenCargo cargo)) return null;
+            return RpcClaim.SenderSpeaksFor(cargo, info) ? cargo : null;
+        }
+
         // One detailed rejection line per caller per 2 s (shared by all bases: a caller rejected at one base is the story).
-        private static readonly CluckWars.Diagnostics.PerKeyRateLimiter RejectionLimiter = new CluckWars.Diagnostics.PerKeyRateLimiter(2f);
+        private static readonly RpcRejectionLimiter RejectionLimiter = new RpcRejectionLimiter();
 
         /// <summary>
         /// The host's side of a rejection, read-only: this base's position / radius and, for every non-decoy chicken that is
@@ -366,7 +480,7 @@ namespace CluckWars.Gameplay
         /// </summary>
         private string DescribeRejection(in RpcInfo info)
         {
-            float latency = info.IsInvokeLocal || Runner == null ? 0f : (float)Runner.GetPlayerRtt(info.Source);
+            float latency = ChickenCombat.SenderLatency(Runner, info);
             var sb = new System.Text.StringBuilder(CluckWars.Diagnostics.DepositDiagnostics.RejectionBase(CornerIndex, transform.position, DepositRadius));
             sb.Append(" candidates=");
             int n = 0;
@@ -375,7 +489,7 @@ namespace CluckWars.Gameplay
             {
                 var c = all[i];
                 if (c == null || c.Object == null || !c.Object.IsValid || c.IsDecoy) continue;
-                bool attributable = info.IsInvokeLocal ? c.Object.HasStateAuthority : c.Object.InputAuthority == info.Source;
+                bool attributable = RpcClaim.SenderSpeaksFor(c, info);
                 bool allegiance = BaseDepositRules.IsAllegianceMatch(c.HomeCornerIndex, CornerIndex);
                 if (!attributable && !allegiance) continue;
                 float margin = BaseDepositRules.RangeMargin(c.Stats != null ? c.Stats.MoveSpeed : 0f, latency);
@@ -423,25 +537,27 @@ namespace CluckWars.Gameplay
         /// base, stamped to this base's corner, and attributable to the caller.
         /// </summary>
         /// <remarks>
-        /// <b>Bots are why attribution is not just an InputAuthority comparison.</b> Bot chickens
-        /// spawn with <c>PlayerRef.None</c> input authority and are simulated by the master
-        /// (<c>MatchBootstrapper.TrySpawnBots</c>), so a bot's deposit does not arrive stamped with
-        /// the bot's own identity. It arrives as a <em>local</em> invocation on the master, because
-        /// the master is both the bot's state authority and this base's. That is the signal used:
-        /// on a local invoke, accept any chicken this peer already simulates (which covers bots and
-        /// the master's own chicken alike); on a message from the wire, require the chicken's input
-        /// authority to be the sender. A remote peer can never forge <c>IsInvokeLocal</c>, so a
-        /// compromised master still cannot bank food into a base it is not standing at.
+        /// <b>Attribution is the one sender rule, <see cref="RpcClaim"/>.</b> Bot chickens spawn with
+        /// <c>PlayerRef.None</c> input authority and are simulated by the master
+        /// (<c>MatchBootstrapper.TrySpawnBots</c>), so a bot's deposit normally arrives as a <em>local</em>
+        /// invocation on the master, which is both the bot's state authority and this base's: on a local invoke,
+        /// any chicken this peer already simulates is accepted (bots and the master's own chicken alike). Off the
+        /// wire the sender must be the chicken's state authority. A remote peer can never forge
+        /// <c>IsInvokeLocal</c>, so a compromised master still cannot bank food into a base it is not standing at.
+        /// <para>
+        /// Until A19 the wire branch compared the sender with the chicken's <i>input</i> authority. Same peer for a
+        /// human's chicken; a bot has none, so a bot whose flush arrived off the wire (its authority and this base's
+        /// on different peers, as during a master change) was bounced. <c>RPC_AddFood</c> already resolved the
+        /// cargo through the state authority, so the two checks of one call disagreed.
+        /// </para>
         /// </remarks>
         private bool TryResolveDepositor(in RpcInfo info, out ChickenController depositor)
         {
             depositor = null;
 
-            // A local invocation has no wire time; asking for a remote player's RTT would be
-            // meaningless (and Source may be None).
-            float latency = info.IsInvokeLocal || Runner == null
-                ? 0f
-                : (float)Runner.GetPlayerRtt(info.Source);
+            // A local invocation has no wire time; a remote one gets the floored and capped latency (the raw RTT
+            // reads 0 for a remote player in Shared Mode).
+            float latency = ChickenCombat.SenderLatency(Runner, info);
 
             var all = ChickenController.ActiveControllers;
             for (int i = 0; i < all.Count; i++)
@@ -451,10 +567,7 @@ namespace CluckWars.Gameplay
                 if (chicken.IsDecoy) continue; // a phantom carries no cargo and banks nothing
                 if (!BaseDepositRules.IsAllegianceMatch(chicken.HomeCornerIndex, CornerIndex)) continue;
 
-                bool attributable = info.IsInvokeLocal
-                    ? chicken.Object.HasStateAuthority
-                    : chicken.Object.InputAuthority == info.Source;
-                if (!attributable) continue;
+                if (!RpcClaim.SenderSpeaksFor(chicken, info)) continue;
 
                 float moveSpeed = chicken.Stats != null ? chicken.Stats.MoveSpeed : 0f;
                 if (!BaseDepositRules.IsWithinDepositRange(

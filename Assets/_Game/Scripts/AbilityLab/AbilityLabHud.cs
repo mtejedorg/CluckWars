@@ -1,7 +1,9 @@
+using CluckWars.Injection;
 using System.Text;
 using CluckWars.Abilities;
 using CluckWars.Gameplay;
 using CluckWars.Input;
+using CluckWars.Localization;
 using CluckWars.Logging;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -64,8 +66,9 @@ namespace CluckWars.AbilityLab
         private readonly float[] _pressUnscaledTime = new float[AbilityController.SlotCount];
         private readonly bool[] _heldLastFrame = new bool[AbilityController.SlotCount];
         private AbilityController _trackedAbilities;
-        private byte _lastSeenCastEventId;
-        private bool _haveCastBaseline;
+        private ChickenLocalEvents _trackedEvents;   // _trackedAbilities' chicken, while subscribed
+        private bool _castPending;
+        private CastEvent _cast;
         private float _lastCastLatencyMs = -1f;
         private int _lastCastSlot = AbilityController.InvalidSlot;
         private int _lastCastHits = -1;
@@ -85,7 +88,7 @@ namespace CluckWars.AbilityLab
 
         private void Awake()
         {
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            SelfInject.Ensure(this, _log != null);
 
             _lab = FindFirstObjectByType<AbilityLabBootstrapper>();
             if (_lab == null)
@@ -124,7 +127,7 @@ namespace CluckWars.AbilityLab
         /// </summary>
         /// <remarks>
         /// <b>Reads <see cref="IInputProvider"/>, not <c>Keyboard.current</c>.</b> It used to
-        /// sample the keyboard directly through <c>KeyboardInputProvider.AbilityKeys</c>, which
+        /// sample the keyboard directly through <c>KeyboardInputProvider.AbilityKeysFor</c>, which
         /// measured nothing on a phone: with no keyboard attached, no press is ever stamped, so
         /// every cast reports "—" and the one number Maestro wants ON the device was the one
         /// number that could not be read there. Going through the provider measures whichever
@@ -162,6 +165,25 @@ namespace CluckWars.AbilityLab
         /// how long the press took to become a cast, and how long the cast's active window
         /// actually lasted.
         /// </summary>
+        private void BindCastEvents(ChickenController chicken)
+        {
+            if (_trackedEvents != null) _trackedEvents.Cast -= OnCast;
+            _trackedEvents = chicken != null ? chicken.LocalEvents : null;
+            _castPending = false;
+            if (_trackedEvents != null) _trackedEvents.Cast += OnCast;
+        }
+
+        private void OnCast(CastEvent e)
+        {
+            _cast = e;
+            _castPending = true;
+        }
+
+        private void OnDisable()
+        {
+            BindCastEvents(null);   // the paired unsubscribe; TrackCastInstrumentation re-binds
+        }
+
         private void TrackCastInstrumentation()
         {
             var abilities = PlayerAbilities;
@@ -173,7 +195,7 @@ namespace CluckWars.AbilityLab
             if (!ReferenceEquals(abilities, _trackedAbilities))
             {
                 _trackedAbilities = abilities;
-                _haveCastBaseline = false;
+                BindCastEvents(abilities.GetComponent<ChickenController>());
                 _lastCastLatencyMs = -1f;
                 _lastActiveWindowSeconds = -1f;
                 _lastCastSlot = AbilityController.InvalidSlot;
@@ -181,19 +203,15 @@ namespace CluckWars.AbilityLab
                 for (int i = 0; i < AbilityController.SlotCount; i++) { _wasActive[i] = false; _activeWindowStart[i] = -1f; }
             }
 
-            // LastCastEventId is a wrapping one-shot signal, so the first read after spawn
-            // establishes a baseline instead of counting as a cast.
-            byte eventId = abilities.LastCastEventId;
-            if (!_haveCastBaseline)
+            // The cast one-shot comes from the chicken's ChickenLocalEvents (its first observation only seeds, so a
+            // respawn never counts as a cast). Observed here so the latency is stamped this frame.
+            if (_trackedEvents == null) BindCastEvents(abilities.GetComponent<ChickenController>());
+            _trackedEvents?.Observe();
+            if (_castPending)
             {
-                _lastSeenCastEventId = eventId;
-                _haveCastBaseline = true;
-            }
-            else if (eventId != _lastSeenCastEventId)
-            {
-                _lastSeenCastEventId = eventId;
-                _lastCastSlot = abilities.LastCastSlot;
-                _lastCastHits = abilities.LastCastHitCount;
+                _castPending = false;
+                _lastCastSlot = _cast.Slot;
+                _lastCastHits = _cast.HitCount;
 
                 if (_lastCastSlot >= 0 && _lastCastSlot < AbilityController.SlotCount &&
                     _pressUnscaledTime[_lastCastSlot] > 0f)
@@ -271,7 +289,7 @@ namespace CluckWars.AbilityLab
             }
 
             _sb.Clear();
-            _sb.Append("Class: ").Append(_lab.SpawnedClass)
+            _sb.Append("Class: ").Append(ClassShort(_lab.SpawnedClass))
                .Append("   Passive: ").AppendLine(Name(abilities.Passive));
 
             _sb.Append("Press to cast: ")
@@ -356,6 +374,9 @@ namespace CluckWars.AbilityLab
             }
             return null;
         }
+
+        /// <summary>Player-facing class short name (class.*.short), the same keys the menus use.</summary>
+        private static string ClassShort(ChickenClass cls) => UiText.Get(ChickenClasses.Of(cls).ShortNameKey);
 
         private static string Name(AbilityBaseSO ability) =>
             ability != null ? ability.DisplayName : "(none)";

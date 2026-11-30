@@ -40,7 +40,17 @@ namespace CluckWars.Tests
 
         private static AbilityRegistrySO Registry() => TestAssets.Load<AbilityRegistrySO>(TestAssets.AbilityRegistryPath);
 
+        /// <summary>
+        /// The ceiling over every ability asset on disk, retired ones included. Since the 2026-11-05 roster (one ability per
+        /// job) the registry sends no root and no RPC slow, so the mechanism tests below run against the full set of authored
+        /// emitters (Ambush, Belly Flop, Headbutt, Ground Quake, Root Egg, Dust Kick and the live Stun): the validator code is
+        /// unchanged and must keep working the day one of them is registered again. <see cref="Registered"/> is the shipped bound.
+        /// </summary>
         private static ControlClaimRules.Ceiling Shipped(ControlKind kind) =>
+            ControlClaimRules.CeilingFor(AllAbilityAssets(), kind);
+
+        /// <summary>The bound <c>ChickenController</c> actually derives: the shipped registry.</summary>
+        private static ControlClaimRules.Ceiling Registered(ControlKind kind) =>
             ControlClaimRules.CeilingFor(Registry().All, kind);
 
         private static List<AbilityBaseSO> AllAbilityAssets() =>
@@ -65,14 +75,13 @@ namespace CluckWars.Tests
         public void EveryShippedEmitter_AtItsOwnNumbers_AndTheEdgeOfItsReach_IsAccepted()
         {
             var emitters = Registry().All.Where(a => a != null && a.EmittedControl.Kind != ControlKind.None).ToList();
-            Assert.GreaterOrEqual(emitters.Count, 7, "fewer control emitters in the registry than shipped (Ambush, Wing Slam, " +
-                "Belly Flop, Headbutt, Ground Quake, Root Egg, Dust Kick) - the bound has gone blind to some of them");
+            Assert.GreaterOrEqual(emitters.Count, 1, "the registry's Stun (2026-11-05 roster: the only RPC control emitter) is missing");
 
             foreach (var a in emitters)
             {
                 var e = a.EmittedControl;
                 var claim = Honest(e.Kind, e.Seconds, e.SlowFactor, ControlClaimRules.Reach(a));
-                var verdict = ControlClaimRules.Evaluate(claim, Shipped(e.Kind));
+                var verdict = ControlClaimRules.Evaluate(claim, Registered(e.Kind));
                 Assert.AreEqual(ControlClaimRules.Verdict.Accepted, verdict,
                     $"{a.name}: its own {e.Kind} ({e.Seconds:0.00}s, factor {e.SlowFactor:0.00}) at its reach " +
                     $"{ControlClaimRules.Reach(a):0.00} m is refused ({verdict}) - every real cast of it would be rejected at the victim.");
@@ -83,12 +92,12 @@ namespace CluckWars.Tests
         public void EveryEmitterAssetOnDisk_FitsInsideTheRegistrysCeiling()
         {
             // Recomputed from the assets on disk, as StealRulesTests does, so an ability that exists but
-            // is missing from the registry shows up as a ceiling too small for it.
-            foreach (var a in AllAbilityAssets())
+            // is missing from the registry shows up as a ceiling too small for it. Retired abilities are out of the pool on purpose.
+            foreach (var a in AllAbilityAssets().Where(a => !a.Retired))
             {
                 var e = a.EmittedControl;
                 if (e.Kind == ControlKind.None) continue;
-                var c = Shipped(e.Kind);
+                var c = Registered(e.Kind);
                 Assert.IsTrue(ControlClaimRules.IsPlausibleSeconds(e.Seconds, c), $"{a.name}: {e.Seconds}s is above the registry's {e.Kind} ceiling {c.MaxSeconds}s");
                 Assert.LessOrEqual(ControlClaimRules.Reach(a), c.MaxReach + 1e-4f, $"{a.name}: reach above the registry's {e.Kind} reach");
                 if (e.Kind == ControlKind.Slow)
@@ -97,14 +106,22 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void EveryKind_HasAShippedEmitter_SoItsCeilingIsResolved()
+        public void EveryKind_EitherHasAShippedEmitter_OrRefusesEveryClaim()
         {
+            // 2026-11-05 roster: the Stun is the only RPC control emitter. A kind nobody sends must refuse every claim
+            // (a known ceiling of 0 s), never fall back to Unknown, which would skip the magnitude and range checks.
             foreach (var (rpc, kind) in Rpcs)
             {
-                var c = Shipped(kind);
-                Assert.IsTrue(c.Known && c.MaxSeconds > 0f && c.MaxReach > 0f,
-                    $"{rpc}: no {kind} emitter in the registry, so ChickenController falls back to sender-only checks (and logs an Error).");
+                var c = Registered(kind);
+                Assert.IsTrue(c.Known, rpc);
+                if (c.MaxSeconds > 0f) Assert.Greater(c.MaxReach, 0f, rpc);
+                else Assert.AreEqual(ControlClaimRules.Verdict.ImplausibleDuration,
+                    ControlClaimRules.Evaluate(Honest(kind, 0.5f, 0.5f), c), $"{rpc}: nothing sends it, so nothing is accepted");
             }
+            Assert.Greater(Registered(ControlKind.Stun).MaxSeconds, 0f, "the Stun (Death Mark's kill needs it) is in the registry");
+            string resolve = Src(ControllerPath);
+            StringAssert.Contains("if (ceiling.Known && ceiling.MaxSeconds <= 0f && HasAnyAbility(pool))", resolve,
+                "a legal roster without an emitter refuses everything instead of logging an Error and trusting the sender");
         }
 
         [Test]
@@ -228,9 +245,9 @@ namespace CluckWars.Tests
         // ---- 2b. Dust Kick headroom (qa W3) -------------------------------------------------
 
         [Test]
-        public void DustKick_AtItsEdge_WithASpeedBurstCaster_IsAccepted_ButNotMuchFurther()
+        public void Slow_AtItsEdge_IsAccepted_ButNotMuchFurther()
         {
-            var kick = AllAbilityAssets().OfType<DustKickAbilitySO>().Single();
+            var kick = AllAbilityAssets().OfType<SlowAbilitySO>().Single();   // the largest-reach slow in the pool since 2026-11-13
             var c = Shipped(ControlKind.Slow);
             float edge = ControlClaimRules.Reach(kick) + ControlClaimRules.RangeSlackMeters;
             // A buffed fleeing Speedy outruns the DriftSpeed margin by ~1.3 m (see SlowReachHeadroomMeters).
@@ -246,7 +263,7 @@ namespace CluckWars.Tests
         {
             foreach (var kind in new[] { ControlKind.Stun, ControlKind.Root })
             {
-                float poolMax = Registry().All.Where(a => a != null && a.EmittedControl.Kind == kind)
+                float poolMax = AllAbilityAssets().Where(a => a != null && a.EmittedControl.Kind == kind)
                                               .Max(a => ControlClaimRules.Reach(a));
                 Assert.AreEqual(poolMax, Shipped(kind).MaxReach, 1e-4f, $"{kind} reach must be exactly the pool's");
             }
@@ -551,7 +568,7 @@ namespace CluckWars.Tests
         [Test]
         public void AbilityZone_ContainsRootOf_GatesEverySampleOnTheZonesFirstSighting()
         {
-            string contains = AssassinExecuteCreditTests.MethodBody("Assets/_Game/Scripts/Gameplay/AbilityZone.cs", "public static bool ContainsRootOf(");
+            string contains = AssassinExecuteCreditTests.MethodBody("Assets/_Game/Scripts/Gameplay/AbilityZone.cs", "public static ControlClaimRules.RootZoneScan ScanRootZonesOf(");
             Assert.AreEqual(2, System.Text.RegularExpressions.Regex.Matches(contains, System.Text.RegularExpressions.Regex.Escape("SampleCountsForZone(sampleTime")).Count,
                 "both the live zones and the recently despawned ones must refuse samples from before they were seen");
         }
@@ -561,9 +578,9 @@ namespace CluckWars.Tests
         {
             const string controller = "Assets/_Game/Scripts/Gameplay/ChickenController.cs";
             string judge = AssassinExecuteCreditTests.MethodBody(controller, "private ControlClaimRules.Verdict JudgeControl(");
-            StringAssert.Contains("|| WasRecentlyInsideRootOf(caster, zoneMargin, ceiling))", judge);
-            StringAssert.Contains("AbilityZone.ContainsRootOf(caster, p, t, margin, c)",
-                AssassinExecuteCreditTests.MethodBody(controller, "private bool WasRecentlyInsideRootOf("), "each past position is judged by the same zone rule");
+            StringAssert.Contains("_lastRootScan = ScanRootZones(caster, v, zoneMargin, ceiling)", judge);
+            StringAssert.Contains("AbilityZone.ScanRootZonesOf(caster, p, current, t, margin, c)",
+                AssassinExecuteCreditTests.MethodBody(controller, "private ControlClaimRules.RootZoneScan ScanRootZones("), "each past position is judged by the same zone rule");
             StringAssert.Contains("_recentPositions.Record(Time.realtimeSinceStartup, transform.position);",
                 AssassinExecuteCreditTests.MethodBody(controller, "public override void FixedUpdateNetwork()"));
             StringAssert.Contains("_recentPositions.Clear();", AssassinExecuteCreditTests.MethodBody(controller, "private void ApplyPendingTeleport()"));
@@ -581,8 +598,8 @@ namespace CluckWars.Tests
             StringAssert.Contains("CaptureRootEvidence();", AssassinExecuteCreditTests.MethodBody(zonePath, "public override void Spawned("));
             StringAssert.Contains("ObserveRootEvidence();", AssassinExecuteCreditTests.MethodBody(zonePath, "public override void Render("));
 
-            string contains = AssassinExecuteCreditTests.MethodBody(zonePath, "public static bool ContainsRootOf(");
-            StringAssert.Contains("ControlClaimRules.RootZoneVouches(", contains, "live and recorded zones are judged by the clamped rule");
+            string contains = AssassinExecuteCreditTests.MethodBody(zonePath, "public static ControlClaimRules.RootZoneScan ScanRootZonesOf(");
+            StringAssert.Contains("ControlClaimRules.AddRootZone(", contains, "live and recorded zones are judged by the clamped rule");
             StringAssert.DoesNotContain("IsInsideZone(", contains, "the zone's own radius must never be used unclamped");
             StringAssert.Contains("caster.Object.StateAuthority", contains, "the zone must share the caster's state authority");
         }
@@ -611,9 +628,9 @@ namespace CluckWars.Tests
             }
 
             string judgeBody = AssassinExecuteCreditTests.MethodBody(ControllerPath, "private ControlClaimRules.Verdict JudgeControl(");
-            StringAssert.Contains("caster.Object.StateAuthority == info.Source", judgeBody, "off the wire: the caster's state authority");
-            StringAssert.Contains("caster.Object.HasStateAuthority", judgeBody, "local invoke (solo, bots, master): simulated here");
-            StringAssert.Contains("AbilityZone.ContainsRootOf(caster, v,", judgeBody, "a root from a far caster is judged against its own zones");
+            StringAssert.Contains("claim.SenderSpeaksForCaster = RpcClaim.SenderSpeaksFor(caster, info);", judgeBody,
+                "the one sender rule (A19): local invoke = simulated here, off the wire = the caster's state authority");
+            StringAssert.Contains("ScanRootZones(caster, v,", judgeBody, "a root from a far caster is judged against its own zones");
             StringAssert.Contains("ControlClaimRules.Evaluate(claim, ceiling)", judgeBody);
 
             string accept = AssassinExecuteCreditTests.MethodBody(ControllerPath, "private bool AcceptControlClaim(");
@@ -628,6 +645,8 @@ namespace CluckWars.Tests
         [Test]
         public void EveryCallSite_PassesTheCastingChicken()
         {
+            // A20: the three RPCs are sent from one place, ChickenController.SendControlFrom, which passes the caster id
+            // it was given: a chicken's own Id (SendControl) or a zone's OwnerChicken.
             var rx = new Regex(@"\.(RPC_ApplyStun|RPC_ApplyRoot|RPC_ApplyAbilitySlow)\((.*)\);");
             int found = 0;
             foreach (var (path, line) in ProductionCodeLines())
@@ -635,20 +654,27 @@ namespace CluckWars.Tests
                 var m = rx.Match(line);
                 if (!m.Success) continue;
                 found++;
+                Assert.AreEqual("ChickenController.cs", Path.GetFileName(path),
+                    $"{Path.GetFileName(path)} sends {m.Groups[1].Value} itself. Use caster.SendControl / ChickenController.SendControlFrom.");
                 string lastArg = m.Groups[2].Value.Split(',').Last().Trim();
-                Assert.IsTrue(lastArg == "caster.Id" || lastArg == "OwnerChicken",
-                    $"{Path.GetFileName(path)}: {m.Groups[1].Value} is sent with '{lastArg}' as its caster. It must be the " +
-                    "casting chicken's ChickenController id (an ability's caster.Id, a zone's OwnerChicken), or the victim refuses it.");
+                Assert.AreEqual("caster", lastArg, $"{m.Groups[1].Value} must name the casting chicken, or the victim refuses it.");
             }
-            Assert.GreaterOrEqual(found, 6, "the call-site scan found fewer control RPC calls than ship today - the regex went blind");
+            Assert.AreEqual(3, found, "one send per control kind, in SendControlFrom");
+
+            string send = AssassinExecuteCreditTests.MethodBody(ControllerPath, "public void SendControl(");
+            StringAssert.Contains("SendControlFrom(Id, Passive, victim, emission)", send, "a chicken names itself and brings its own passive");
+            var zoneCalls = ProductionCodeLines().Where(t => t.Line.Contains("SendControlFrom(") && Path.GetFileName(t.Path) != "ChickenController.cs").ToList();
+            Assert.AreEqual(1, zoneCalls.Count);
+            StringAssert.Contains("SendControlFrom(OwnerChicken, null, chicken, ControlEmission.Root(RootDuration))", zoneCalls[0].Line);
         }
 
         [Test]
         public void TheOnlyNonAbilityCaller_IsTheRootZone()
         {
             var callers = ProductionCodeLines()
-                .Where(t => Rpcs.Any(r => t.Line.Contains("." + r.Rpc + "(")))
+                .Where(t => t.Line.Contains("SendControlFrom(") || t.Line.Contains(".SendControl("))
                 .Select(t => t.Path.Replace('\\', '/'))
+                .Where(p => !p.EndsWith("/ChickenController.cs"))   // declares both
                 .Where(p => !p.Contains(AbilityDir + "/"))
                 .Select(Path.GetFileName)
                 .Distinct()
@@ -668,17 +694,22 @@ namespace CluckWars.Tests
             foreach (var path in Directory.GetFiles(AbilityDir, "*.cs", SearchOption.AllDirectories))
             {
                 var code = CodeLines(path);
-                foreach (var (rpc, kind) in Rpcs)
+                foreach (var (rpc, _) in Rpcs)
+                    Assert.IsFalse(code.Any(l => l.Contains("." + rpc + "(")),
+                        $"{path} calls {rpc} itself. An ability sends its declared effect with SendControl(caster, victim) (A20).");
+
+                // A20: SendControl(caster, victim) sends the ability's own EmittedControl, so the effect that is sent and
+                // the effect the bound is derived from are one declaration. What is left to pin is that there is one.
+                if (Path.GetFileName(path) == "AbilityBaseSO.cs" || !code.Any(l => l.Contains("SendControl(caster, "))) continue;
                 {
-                    if (!code.Any(l => l.Contains("." + rpc + "("))) continue;
                     var type = asm.GetType($"{typeof(AbilityBaseSO).Namespace}.{Path.GetFileNameWithoutExtension(path)}");
-                    Assert.IsNotNull(type, $"{path} calls {rpc} but its file and class names have drifted apart");
+                    Assert.IsNotNull(type, $"{path} sends control but its file and class names have drifted apart");
                     var instances = assets.Where(a => type.IsAssignableFrom(a.GetType())).ToList();
-                    Assert.IsNotEmpty(instances, $"{type.Name} calls {rpc} but no asset of it ships");
+                    Assert.IsNotEmpty(instances, $"{type.Name} sends control but no asset of it ships");
                     foreach (var a in instances)
                     {
-                        Assert.AreEqual(kind, a.EmittedControl.Kind,
-                            $"{a.name} calls {rpc} but declares EmittedControl={a.EmittedControl.Kind}; its casts would be refused.");
+                        Assert.AreNotEqual(ControlKind.None, a.EmittedControl.Kind,
+                            $"{a.name} calls SendControl but declares no EmittedControl; nothing would be sent.");
                         Assert.Greater(a.EmittedControl.Seconds, 0f, a.name);
                     }
                     checkedTypes++;
@@ -711,5 +742,124 @@ namespace CluckWars.Tests
                     return slash >= 0 ? l.Substring(0, slash) : l;
                 })
                 .ToArray();
+
+        // ---- A root claim and the base wall: only a zone that vouches may clear it ----------------------------------
+
+        private static ControlClaimRules.RootZoneEvidence VouchingZone(Vector3 victim) => new ControlClaimRules.RootZoneEvidence
+        {
+            SameAuthorityAsCaster = true, Center = victim, Radius = 1f, HasCasterAtSpawn = true, CasterAtSpawn = victim,
+            SecondsSinceSeen = 0.1f, RemainingAtFirstSight = -1f,
+        };
+
+        private static ControlClaimRules.RootZoneScan Scan(params (ControlClaimRules.RootZoneEvidence zone, bool sampleCounts, bool walled)[] zones)
+        {
+            var scan = default(ControlClaimRules.RootZoneScan);
+            var c = Shipped(ControlKind.Root);
+            foreach (var (zone, sampleCounts, walled) in zones)
+                ControlClaimRules.AddRootZone(ref scan, zone, sampleCounts, Vector3.zero, 0.5f, c, walled);
+            return scan;
+        }
+
+        [Test]
+        public void AVouchingWalledZone_IsNotClearedByAZoneThatDoesNotVouch()
+        {
+            var v = Vector3.zero;
+            var walledZone = (VouchingZone(v), true, true);
+
+            var stale = VouchingZone(v);
+            stale.IdentityChanged = true;
+            Assert.IsTrue(Scan(walledZone, (stale, true, false)).Walled, "voided evidence has no say");
+
+            var expired = VouchingZone(v);
+            expired.SecondsSinceSeen = 1000f;
+            Assert.IsTrue(Scan(walledZone, (expired, true, false)).Walled, "an expired zone has no say");
+
+            var elsewhere = VouchingZone(new Vector3(30f, 0f, 30f));
+            elsewhere.CasterAtSpawn = elsewhere.Center;
+            Assert.IsTrue(Scan(walledZone, (elsewhere, true, false)).Walled, "a zone that does not contain the victim has no say");
+
+            Assert.IsTrue(Scan(walledZone, (VouchingZone(v), false, false)).Walled, "a sample older than the zone has no say");
+        }
+
+        [Test]
+        public void OneVouchingZoneOnTheVictimsSide_ClearsTheWall_AndNoEvidenceIsNoWallCall()
+        {
+            var v = Vector3.zero;
+            Assert.IsFalse(Scan((VouchingZone(v), true, true), (VouchingZone(v), true, false)).Walled);
+            var none = Scan((VouchingZone(v), false, true));
+            Assert.IsFalse(none.Vouched);
+            Assert.IsFalse(none.Walled, "nothing vouched: the claim is judged on reach, as a rejection if it fails");
+        }
+
+        /// <summary>
+        /// Maestro's ruling: an honest root landing just after the victim stepped into its base is REFUSED. History may vouch for
+        /// the claim (blink and lag tolerance), but the wall is judged where the victim stands NOW, for every sample.
+        /// </summary>
+        [Test]
+        public void AVictimNowHome_IsWalled_EvenIfAPastSampleWasOnTheZonesSide_SourceGuard()
+        {
+            string src = File.ReadAllText("Assets/_Game/Scripts/Gameplay/AbilityZone.cs");
+            StringAssert.Contains("PlayerBase.WallBetween(z._seen.Center, current)", src);
+            StringAssert.Contains("PlayerBase.WallBetween(r.Center, current)", src);
+            StringAssert.Contains("AbilityZone.ScanRootZonesOf(caster, p, current, t, margin, c)",
+                AssassinExecuteCreditTests.MethodBody(ControllerPath, "private ControlClaimRules.RootZoneScan ScanRootZones("));
+        }
+
+        [Test]
+        public void TheRuling_ZoneOutsideVictimNowInside_IsWalled_AndSilent()
+        {
+            var baseCentre = new Vector2(20f, 20f);
+            var zone = new Vector3(20f, 0f, 16f);
+            var pastOutside = new Vector3(20f, 0f, 16.5f);
+            var nowHome = new Vector3(20f, 0f, 19f);
+            Assert.IsFalse(BaseWallRules.Blocks(zone, pastOutside, baseCentre, 2.5f), "fixture: the sample was on the zone's side");
+
+            // The past sample vouches; the wall is asked of the current position, whichever sample vouched.
+            var evidence = VouchingZone(pastOutside);
+            evidence.Center = zone;
+            evidence.CasterAtSpawn = zone;
+            var scan = default(ControlClaimRules.RootZoneScan);
+            ControlClaimRules.AddRootZone(ref scan, evidence, true, pastOutside, 1f, Shipped(ControlKind.Root),
+                BaseWallRules.Blocks(zone, nowHome, baseCentre, 2.5f));
+            Assert.IsTrue(scan.Vouched, "still evidence, so never a rejected RPC");
+            Assert.IsTrue(scan.Walled, "and refused: the base is safe");
+
+            string accept = AssassinExecuteCreditTests.MethodBody(ControllerPath, "private bool AcceptControlClaim(");
+            int wall = accept.IndexOf("CrossedBaseWall(kind, caster)", StringComparison.Ordinal);
+            Assert.Less(wall, accept.IndexOf("_log?.Warn", StringComparison.Ordinal), "a no-op, above the rejection line");
+            StringAssert.Contains("_log?.Debug", accept.Substring(wall), "silent: Debug, nothing a merge counts");
+        }
+
+        [Test]
+        public void TheScan_MergesEverySample()
+        {
+            var scan = default(ControlClaimRules.RootZoneScan);
+            scan.Merge(new ControlClaimRules.RootZoneScan { Vouched = true });
+            Assert.IsTrue(scan.Walled);
+            scan.Merge(new ControlClaimRules.RootZoneScan { Vouched = true, Unwalled = true });
+            Assert.IsFalse(scan.Walled);
+        }
+
+        /// <summary>
+        /// Security review: the wall check looped every zone of the caster with an owner filter only, so an expired or unrelated
+        /// zone cleared the wall for a claim a walled zone had vouched for. Effect and evidence must come from one loop.
+        /// </summary>
+        [Test]
+        public void RootWallCheck_SharesTheVouchingLoop_NoZoneIsJudgedWithoutTheEvidenceFilters_SourceGuard()
+        {
+            string src = File.ReadAllText("Assets/_Game/Scripts/Gameplay/AbilityZone.cs");
+            StringAssert.DoesNotContain("RootZonesAreWalledFrom", src, "a second loop over the zones can drift from ContainsRootOf's filters");
+            Assert.AreEqual(4, Regex.Matches(src, @"PlayerBase\.WallBetween\((z\._seen|r)\.Center").Count,
+                "the wall is read in the two vouching loops only, for the sample and for now");
+            StringAssert.Contains("ControlClaimRules.AddRootZone(", src);
+        }
+
+        [Test]
+        public void ASampleBehindAWall_CannotVouchPastIt_OnEitherLoop_SourceGuard()
+        {
+            string src = File.ReadAllText("Assets/_Game/Scripts/Gameplay/AbilityZone.cs");
+            StringAssert.Contains("PlayerBase.WallBetween(z._seen.Center, point) || PlayerBase.WallBetween(z._seen.Center, current)", src);
+            StringAssert.Contains("PlayerBase.WallBetween(r.Center, point) || PlayerBase.WallBetween(r.Center, current)", src);
+        }
     }
 }

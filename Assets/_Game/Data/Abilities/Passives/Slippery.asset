@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Abilities.SlipperyPassiveSO
   DisplayName: Slippery
   ShortLabel: SLIP
-  Description: Stuns, getting stuck and timed slows end 40% sooner.
+  Description: Ability slows on you are 40% weaker and end 40% sooner.
   Icon: 
   AccentColor: {r: 0.35, g: 0.78, b: 0.95, a: 1}
   Category: 3
@@ -25,11 +25,15 @@ MonoBehaviour:
   BotRole: 0
   Duration: 0.05
   Cooldown: 0
-  CastMotion: 8
   SearchMask:
+  CastMotion: 8
     serializedVersion: 2
     m_Bits: 256
-  _unlockKey: passive.slippery
-  SignatureAbility: {fileID: 0}
-  DurationMultiplier: 0.6
+  Resist: 0.6
   Subclass: 3
+  Kit:
+  - {fileID: 11400000, guid: 2b6f2fba609676f439ec424dfd05e5f6, type: 2}
+  - {fileID: 11400000, guid: 56e7e5a4f2b9a20498cfb1430f961527, type: 2}
+  - {fileID: 11400000, guid: eca28bb35594446b9dd8b6016f5493fe, type: 2}
+  - {fileID: 11400000, guid: 079c14ab0b344ca898f4be63fbf58374, type: 2}
+  _unlockKey: passive.slippery

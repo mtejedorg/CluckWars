@@ -1,13 +1,11 @@
 using CluckWars.Abilities;
-using CluckWars.Audio;
+using CluckWars.Injection;
 using CluckWars.Logging;
 using CluckWars.Networking;
 using CluckWars.Progression;
-using CluckWars.Visuals;
 using Fusion;
 using UnityEngine;
 using Zenject;
-using LogLevel = CluckWars.Logging.LogLevel;
 
 namespace CluckWars.Gameplay
 {
@@ -78,7 +76,7 @@ namespace CluckWars.Gameplay
 
         /// <summary>
         /// Hold-to-aim charge state (FEEDBACK.md §2, Stage 2). 0 = nothing charging;
-        /// 1..3 = slot (index-1) currently being aimed, i.e. its hold button is down and
+        /// 1..SlotCount (1..4) = slot (index-1) currently being aimed, i.e. its hold button is down and
         /// no ability has fired yet. Drives the opponent-visible wind-up tell (§2.4) —
         /// every peer observes this, not just the caster. 1 byte.
         /// </summary>
@@ -100,12 +98,126 @@ namespace CluckWars.Gameplay
         /// </summary>
         [Networked] public byte LastCastEventId { get; set; }
 
+        /// <summary>Bumped by the state authority when a Peck cast completes and food is actually asked of a pile (not on a cut,
+        /// not on an empty landing). One-shot, wraps at 255; peers observe it through ChickenLocalEvents.</summary>
+        [Networked] public byte PeckLandedEventId { get; private set; }
+        internal void NotePeckLanded() { if (HasStateAuthority) PeckLandedEventId++; }
+
+        // ---- The Peck's fresh state (design 2026-11-25, 16.2; BL-226) ----
+        // A rival is "fresh" to an Enforcer while its Peck casts and for FreshSeconds after a Peck that landed food. The window is the HITTER's number,
+        // so the state is a tick stamp plus state ids, not a TickTimer on the pecker (ARCH-NET-15 exception, recorded by the librarian).
+
+        /// <summary>The tick (<c>Runner.Tick.Raw</c>) of this chicken's last Peck that landed food; 0 with none this round. Written by <see cref="NotePeckFed"/>, authority only.</summary>
+        [Networked] public int FedTick { get; private set; }
+        /// <summary>The fresh state id that landing opened: it is the "just landed" state while it equals <see cref="FreshStateId"/> (a newer cast ends it).</summary>
+        [Networked] public byte FedStateId { get; private set; }
+        /// <summary>Bumped at every Peck cast start and at every fed landing: each is a new, unbitten fresh state. Byte counters wrap and are never reset (ARCH-EVT-02).</summary>
+        [Networked] public byte FreshStateId { get; private set; }
+        /// <summary>The fresh state an Enforcer has already hit (<see cref="RPC_MarkBitten"/>): the state is spent while this equals <see cref="FreshStateId"/>.</summary>
+        [Networked] public byte BittenStateId { get; private set; }
+
+        /// <summary>The Peck slot is running now (a replicated read, so every peer sees it).</summary>
+        public bool IsPeckCasting
+        {
+            get
+            {
+                int slot = FindPeckSlot();
+                return slot != InvalidSlot && IsSlotActive(slot);
+            }
+        }
+
+        /// <summary>Seconds left on the running Peck cast; 0 when none runs.</summary>
+        public float PeckCastLeft
+        {
+            get
+            {
+                int slot = FindPeckSlot();
+                if (slot == InvalidSlot || !IsSlotActive(slot) || Runner == null) return 0f;
+                return GetActiveTimer(slot).RemainingTime(Runner) ?? 0f;
+            }
+        }
+
+        /// <summary>Seconds since the last Peck that landed food; infinity with none (or before the runner exists).</summary>
+        public float SecondsSinceFed =>
+            FedTick == 0 || Runner == null ? float.PositiveInfinity : Mathf.Max(0f, (Runner.Tick.Raw - FedTick) * Runner.DeltaTime);
+
+        /// <summary>The current fresh state has already been hit by an Enforcer.</summary>
+        public bool FreshBitten => BittenStateId == FreshStateId;
+
+        /// <summary>A Peck cast just started: a new fresh state opens. Authority only (it runs inside the cast).</summary>
+        internal void NoteFreshStart() { if (HasStateAuthority) FreshStateId = BiteRules.NextFreshState(FreshStateId, BittenStateId); }
+
+        /// <summary>A Peck landed food in the cargo (<c>ChickenCargo.RPC_SettlePeck</c>, only when something was credited): a new fresh state opens as "just landed". Authority only.</summary>
+        internal void NotePeckFed()
+        {
+            if (!HasStateAuthority || Runner == null) return;
+            FreshStateId = BiteRules.NextFreshState(FreshStateId, BittenStateId);
+            FedStateId = FreshStateId;
+            FedTick = Runner.Tick.Raw;
+        }
+
+        /// <summary>Is this chicken fresh to a hitter whose window is <paramref name="freshSeconds"/>, on this peer's view of it. The one composition of <see cref="BiteRules.Fresh"/>.</summary>
+        public bool IsFreshFor(float freshSeconds) =>
+            BiteRules.Fresh(IsPeckCasting, SecondsSinceFed, BiteRules.LandedWithFood(FedTick, FedStateId, FreshStateId), BittenStateId == FreshStateId, freshSeconds);
+
+        private static readonly RpcRejectionLimiter BiteRejectionLimiter = new RpcRejectionLimiter();
+
+        /// <summary>
+        /// An Enforcer's hit spent fresh state <paramref name="stateId"/> of this chicken. Sent by the hitter's authority; honoured only from a sender that
+        /// speaks for an Enforcer (ARCH-NET-03) and only while the id is still the current state, so a late claim cannot spend a newer one.
+        /// A fresh hit moves no food, so a wrong or late claim costs nothing but a debt that was already granted.
+        /// </summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        public void RPC_MarkBitten(byte stateId, NetworkBehaviourId hitterId, RpcInfo info = default)
+        {
+            if (Runner == null || !Runner.TryFindBehaviour(hitterId, out ChickenController hitter) || hitter == _controller ||
+                !RpcClaim.SenderSpeaksFor(hitter, info) || hitter.Passive == null || !hitter.Passive.Debt.IsEnforcer)
+            {
+                if (BiteRejectionLimiter.Allow(info.Source, out string held))
+                    _log?.Warn(Source, $"{name}: rejected RPC_MarkBitten from {info.Source} - {hitterId} is not an Enforcer it speaks for." + held);
+                return;
+            }
+            if (stateId == FreshStateId) BittenStateId = stateId;
+        }
+
+        /// <summary>Bumped by the state authority when a running Peck cast is CUT by something done to the chicken (a stun, a shove, an
+        /// emptied pile, an execution): never when the cast completes (that is <see cref="PeckLandedEventId"/>), never when the chicken ends
+        /// it with its own next move (a handoff the player chose). One-shot, wraps at 255; peers observe it through ChickenLocalEvents (BL-213).</summary>
+        [Networked] public byte PeckCutEventId { get; private set; }
+        private void NotePeckCut() { if (HasStateAuthority) PeckCutEventId++; }
+
+        /// <summary>The telemetry line for a cut (BL-213 / BL-208), next to the bump, on the authority only.</summary>
+        private void LogPeckCut(string cause)
+        {
+            if (HasStateAuthority && _controller != null)
+                _log?.Info(MatchTelemetry.Source, MatchTelemetry.PeckCut(MatchTelemetry.Tick(Runner), MatchTelemetry.Seat(_controller), _controller.Class.ToString(), cause));
+        }
+
         /// <summary>
         /// True while the Peck auto-chain runs (Phase 6 chunk 4, A6): the bird keeps pecking on its own each time
         /// the per-class cooldown is ready. Decided on the state authority by <see cref="PeckChainRules"/>; the
         /// HUD reads it to spin the ring on the Peck hex. Only input-driven chickens ever set it.
         /// </summary>
         [Networked] public NetworkBool PeckChainActive { get; private set; }
+
+        /// <summary>
+        /// The equipped loadout as <see cref="AbilityRegistrySO"/> codes: entries 0..3 are the slots,
+        /// <see cref="PassiveCodeIndex"/> is the passive; <see cref="AbilityRegistrySO.NoAbilityCode"/> means "nothing
+        /// replicated for this entry, keep the prefab's own default" (the same asset on every peer). Written by the
+        /// state authority only (<see cref="PublishLoadout"/>), resolved back to assets on every other peer
+        /// (<see cref="ApplyReplicatedLoadout"/>), so <see cref="GetSlot"/> and <see cref="Passive"/> answer alike
+        /// everywhere. Before this the slots were plain fields set on the spawning peer alone, and every proxy drew
+        /// range rings, badges and telegraphs for the prefab defaults.
+        /// </summary>
+        [Networked, Capacity(SlotCount + 1)]
+        private NetworkArray<byte> LoadoutCodes => default;
+
+        private const int PassiveCodeIndex = SlotCount;
+
+        // The codes this peer's plain slot fields currently reflect (what it last published or applied).
+        private readonly byte[] _appliedCodes = new byte[SlotCount + 1];
+        private AbilityRegistrySO _registry;
+        private MatchConfigSO _matchConfig;
 
         public PassiveAbilitySO Passive => _passive;
         public AbilityBaseSO Slot0 => _slot0;
@@ -139,9 +251,10 @@ namespace CluckWars.Gameplay
         {
             if (!IsSlotActive(slot)) return 0f;
             var ability = GetSlot(slot);
-            if (ability == null || ability.Duration <= 0f) return 0f;
+            float duration = ability != null ? ability.ResolveActiveDuration(_controller) : 0f;
+            if (duration <= 0f) return 0f;
             float remaining = GetActiveTimer(slot).RemainingTime(Runner) ?? 0f;
-            return Mathf.Clamp01(remaining / ability.Duration);
+            return Mathf.Clamp01(remaining / duration);
         }
 
         /// <summary>
@@ -157,7 +270,7 @@ namespace CluckWars.Gameplay
                 {
                     var ability = GetSlot(i);
                     float remaining = IsSlotActive(i) ? GetActiveTimer(i).RemainingTime(Runner) ?? 0f : 0f;
-                    _elapsedScratch[i] = (ability != null ? ability.Duration : 0f) - remaining;
+                    _elapsedScratch[i] = (ability != null ? ability.ResolveActiveDuration(_controller) : 0f) - remaining;
                 }
                 return AbilityRunRules.MostRecent(ActiveMask, _elapsedScratch, InvalidSlot);
             }
@@ -166,12 +279,10 @@ namespace CluckWars.Gameplay
         private ChickenController _controller;
         private AbilityContext _ctx;
         private ChickenCombat _combat;
-        private ChickenAnimator _animator;
         private ILogService _log;
-        private IAudioService _audio;
-        private AudioRegistrySO _audioReg;
-        private PrefabRegistrySO _prefabRegistry;
         private IMatchEventSink _matchEvents;
+        private AbilityCueLatch _cues;
+        private PrefabRegistrySO _prefabRegistry;
         private bool _initialized;
 
         // Whether this peer held state authority on the previous tick (see OnAuthorityGained).
@@ -182,6 +293,7 @@ namespace CluckWars.Gameplay
         private int   _castSlotThisTick = InvalidSlot;
         private float _idleSeconds;
         private byte  _lastKnockbackId;
+        private byte  _peckCutKnockbackSeen;
 
         // Scratch for AbilityRunRules (no per-tick allocation).
         private readonly float[] _elapsedScratch = new float[SlotCount];
@@ -199,9 +311,9 @@ namespace CluckWars.Gameplay
         // The pre-commitment half of the casting model (FEEDBACK.md §2, revised v0.6.1).
         // A hold enters "pending" first and is only promoted to ChargingSlot — the
         // networked, every-peer-visible aim state — once it has survived
-        // FeedbackTuning.TapHoldThresholdSeconds. Releasing before then still fires
+        // AbilityHoldStateMachine.TapHoldThresholdSeconds. Releasing before then still fires
         // (release ALWAYS fires); it just never paid for a telegraph, target marks, the
-        // opponent-visible wind-up glow, or the aim-rotate movement lock, all four of
+        // opponent-visible wind-up glow, or the turn toward the aim, all four of
         // which gate themselves on ChargingSlot and so need no changes of their own.
         //
         // Deliberately plain fields and not [Networked]: this is a decision the state
@@ -241,18 +353,19 @@ namespace CluckWars.Gameplay
         private readonly bool[] _holdSuppressed = new bool[SlotCount];
 
         [Inject]
-        public void Construct(ILogService log, IAudioService audio, AudioRegistrySO audioReg, PrefabRegistrySO prefabRegistry, IMatchEventSink matchEvents)
+        public void Construct(ILogService log, PrefabRegistrySO prefabRegistry,
+            AbilityRegistrySO registry, MatchConfigSO matchConfig, IMatchEventSink matchEvents)
         {
             _log = log;
-            _audio = audio;
-            _audioReg = audioReg;
-            _prefabRegistry = prefabRegistry;
             _matchEvents = matchEvents;
+            _prefabRegistry = prefabRegistry;
+            _registry = registry;
+            _matchConfig = matchConfig;
         }
 
         public override void Spawned()
         {
-            if (_log == null) ProjectContext.Instance.Container.Inject(this);
+            SelfInject.Ensure(this, _log != null);
 
             if (_matchEvents == null)
             {
@@ -260,9 +373,10 @@ namespace CluckWars.Gameplay
                     "announced to progression. Check the IMatchEventSink binding in ProjectInstaller.");
             }
 
+            _cues.Clear();   // pooled: a previous life's cue is not this one's
+
             _controller = GetComponent<ChickenController>();
             _combat = GetComponent<ChickenCombat>();
-            _animator = GetComponent<ChickenAnimator>();
             _ctx = new AbilityContext(_controller);
             // Ability SOs are assets, so Zenject cannot inject them and this project rules
             // out a service locator — the context is how they reach the logger. Assigned
@@ -278,11 +392,20 @@ namespace CluckWars.Gameplay
                 LastCastSlot = InvalidSlot;
             }
 
+            // A proxy takes the loadout its state authority replicated before anything below reads a slot. Cleared first:
+            // a reused object must not skip a code because its previous occupant happened to hold the same one.
+            System.Array.Clear(_appliedCodes, 0, _appliedCodes.Length);
+            if (!HasStateAuthority) ApplyReplicatedLoadout();
+
             if (_passive == null && _controller != null)
             {
-                var reg = ProjectContext.Instance.Container.TryResolve<AbilityRegistrySO>();
+                var reg = ResolveRegistry();
                 if (reg != null) _passive = reg.GetDefaultPassiveForClass(_controller.Class);
             }
+
+            // Again here, not only in SetSlots: a chicken spawned without it (a decoy), the class-default passive just
+            // resolved above, and a SetSlots that ran before this object could write networked state.
+            if (HasStateAuthority) PublishLoadout();
 
             if (_passive != null)
             {
@@ -293,18 +416,23 @@ namespace CluckWars.Gameplay
 
             // Seed the authority edge so the original authority does not see a spurious "gained" on its first tick.
             _wasAuthority = HasStateAuthority;
-            if (_controller != null) _lastKnockbackId = _controller.KnockbackEventId;
+            if (_controller != null) { _lastKnockbackId = _controller.KnockbackEventId; _peckCutKnockbackSeen = _controller.KnockbackEventId; }
             _initialized = true;
-            _log?.Debug(Source, $"Spawned. Passive={(_passive != null ? _passive.name : "(none)")}, " +
-                $"Slot0={(Slot0 != null ? Slot0.name : "(none)")}, " +
-                $"Slot1={(Slot1 != null ? Slot1.name : "(none)")}, " +
-                $"Slot2={(Slot2 != null ? Slot2.name : "(none)")}, " +
-                $"Slot3={(Slot3 != null ? Slot3.name : "(none)")}.");
+            _log?.Debug(Source, $"Spawned. Passive={(_passive != null ? _passive.name : "(none)")}, {DescribeSlots()}.");
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            _cues.Clear();
             if (_combat != null) _combat.OnDeathAuthority -= HandleOwnerDeath;
+        }
+
+        /// <summary>Every peer but the state authority: picks up a live loadout swap (five byte compares when nothing
+        /// changed). The state authority: raises the cues its tick latched this frame.</summary>
+        public override void Render()
+        {
+            if (_initialized && !HasStateAuthority) ApplyReplicatedLoadout();
+            if (_cues.Any) RaisePendingCues();
         }
 
         public override void FixedUpdateNetwork()
@@ -331,10 +459,13 @@ namespace CluckWars.Gameplay
                 if (AbilityRunRules.IsActive(expired, i)) Deactivate(i, natural: true);
             }
 
+            CutPeckIfInterrupted();
+
             for (int i = 0; i < SlotCount; i++)
                 _rearmRemaining[i] = AbilityFizzleRules.Advance(_rearmRemaining[i], Runner.DeltaTime);
 
             var gm = GameManager.Instance;
+            ApplyRoundStartCooldowns(gm);
             if (gm == null || !gm.IsMatchRunning)
             {
                 DeactivateAll();
@@ -348,6 +479,8 @@ namespace CluckWars.Gameplay
                 if (IsAimGestureLive) CancelCharge();
                 return;
             }
+
+            TickFollowUpPhases();
 
             if (!GetInput<PlayerNetworkInput>(out var input)) return;
 
@@ -377,7 +510,7 @@ namespace CluckWars.Gameplay
             if (_pendingHoldSlot != InvalidSlot) _pendingHoldSeconds += Runner.DeltaTime;
 
             var decision = AbilityHoldStateMachine.Decide(
-                ChargingSlot, _pendingHoldSlot, _pendingHoldSeconds, FeedbackTuning.TapHoldThresholdSeconds,
+                ChargingSlot, _pendingHoldSlot, _pendingHoldSeconds, AbilityHoldStateMachine.TapHoldThresholdSeconds,
                 canCast, cancelPressed, _holdBits, _pressBits, _canBeginCharge, quickCast);
 
             switch (decision.Action)
@@ -399,7 +532,7 @@ namespace CluckWars.Gameplay
                     // The aim turns the bird so the shape tests run along it, but only a REAL cast keeps that turn:
                     // a fizzle / refusal puts the heading back (Phase 7 A15).
                     Quaternion headingBeforeAim = _controller != null ? _controller.transform.rotation : Quaternion.identity;
-                    ApplyAimForFire(decision.Slot, input);
+                    ApplySoftLockForFire(decision.Slot, input);
                     if (!TryActivate(decision.Slot) && _controller != null) _controller.RestoreFacing(headingBeforeAim);
                     if (_controller != null) _controller.CastAim = Vector3.zero;
                     break;
@@ -418,7 +551,7 @@ namespace CluckWars.Gameplay
                     {
                         // A deliberate cancel (Esc / right mouse / touch edge band), not a stun tearing the aim down.
                         _holdSuppressed[liveSlot] = true;
-                        PlayLocalSfx(_audioReg != null ? _audioReg.AbilityCancel : null, FeedbackTuning.CancelSfxVolume);
+                        _cues.Queue(AbilityCue.Cancelled);
                     }
                     break;
                 case ChargeAction.RefuseAttempt:
@@ -436,20 +569,19 @@ namespace CluckWars.Gameplay
         private readonly Vector2[] _softLockOffsets = new Vector2[8];
 
         /// <summary>
-        /// Phase 6 chunk 5 (A7): turns the aim byte into the bird's heading at FIRE time, on the state authority, before
+        /// Phase 6 chunk 5 (A7): turns the soft-lock pick into the bird's heading at FIRE time, on the state authority, before
         /// <see cref="TryActivate"/> resolves targets. So <c>GatherTargets</c>, the shape centre, the jump and every
         /// peer's shape test (the heading replicates through NetworkTransform) all follow the aim without any of them
         /// knowing about it.
         /// <list type="bullet">
-        ///   <item>Aim 0 and no soft-lock bit: nothing changes (today's behaviour).</item>
+        ///   <item>No soft-lock bit: nothing changes, the bird fires along its facing.</item>
         ///   <item>A move that does not <see cref="AbilityBaseSO.UsesAim"/> (self shapes, auras, Speed Burst, Shadowstep,
         ///   Roll &amp; Push) is left alone, on every device.</item>
-        ///   <item>Single-target moves keep the heading and pick by angle through <c>ChickenController.CastAim</c>.</item>
-        ///   <item>No explicit aim from touch or a pad: snap to the rival with the smallest angle within 30 / 12 degrees of
+        ///   <item>Touch or a pad: snap to the rival with the smallest angle within 30 / 12 degrees of
         ///   facing who would be inside the shape if the bird turned there. Single-target moves keep picking nearest.</item>
         /// </list>
         /// </summary>
-        private void ApplyAimForFire(int slot, in PlayerNetworkInput input)
+        private void ApplySoftLockForFire(int slot, in PlayerNetworkInput input)
         {
             if (_controller == null) return;
             _controller.CastAim = Vector3.zero;
@@ -458,26 +590,21 @@ namespace CluckWars.Gameplay
             if (ability == null || !ability.UsesAim) return;
 
             // The same function the preview calls (Phase 7 B3), so the shape the player saw is the shape that fires.
-            Vector2 explicitAim = CluckWars.Input.AimQuantizer.Decode(input.Aim);
             float halfAngle = CluckWars.Input.AimSoftLock.HalfAngleFor(
                 input.Buttons.IsSet((int)InputButton.SoftLockTouch), input.Buttons.IsSet((int)InputButton.SoftLockPad));
-            Vector3 world = AbilityAimForward.Resolve(ability, _controller, explicitAim, halfAngle, _softLockOffsets, out bool aimed);
+            Vector3 world = AbilityAimForward.Resolve(ability, _controller, halfAngle, _softLockOffsets, out bool aimed);
 
             if (ability.RotatesToAim)
             {
                 if (aimed) _controller.FaceNow(world);
             }
-            else if (explicitAim != Vector2.zero)
-            {
-                _controller.CastAim = new Vector3(explicitAim.x, 0f, explicitAim.y);
-            }
         }
 
         /// <summary>The slot holding Peck, or <see cref="InvalidSlot"/> (the Assassin cannot forage).</summary>
-        private int FindPeckSlot()
+        public int FindPeckSlot()
         {
             for (int i = 0; i < SlotCount; i++)
-                if (GetSlot(i) is PeckAbilitySO) return i;
+                if (GetSlot(i).Is(AbilityJob.Peck)) return i;
             return InvalidSlot;
         }
 
@@ -490,8 +617,33 @@ namespace CluckWars.Gameplay
                 if (i == peckSlot || !IsSlotActive(i)) continue;
                 var running = GetSlot(i);
                 if (running != null && running.EndsOnNextMove) return true;
+                // Nor cancel a follow-up phase (the Shield's egg, pending or running) the player did not choose to give up.
+                if (HasLiveFollowUp(i, running)) return true;
             }
             return false;
+        }
+
+        // Slots whose follow-up phase was cancelled by another cast this run (authority-local, like the effect stack: an
+        // authority migration ends every run anyway). Cleared when the slot is cast again.
+        private byte _followUpCancelled;
+
+        private bool HasLiveFollowUp(int slot, AbilityBaseSO running) =>
+            running != null && running.HasFollowUpPhase && IsSlotActive(slot) && !AbilityRunRules.IsActive(_followUpCancelled, slot);
+
+        /// <summary>Lets every running follow-up ability advance its own phase (the Shield's walk -> egg). Authority only.</summary>
+        private void TickFollowUpPhases()
+        {
+            bool changed = false;
+            for (int i = 0; i < SlotCount; i++)
+            {
+                var running = GetSlot(i);
+                if (!HasLiveFollowUp(i, running)) continue;
+                float remaining = GetActiveTimer(i).RemainingTime(Runner) ?? 0f;
+                _ctx.Slot = i;
+                try { changed |= running.OnActiveTick(_ctx, remaining); }
+                finally { _ctx.Slot = -1; }
+            }
+            if (changed) _controller?.SyncAbilityEffects();
         }
 
         private void StopPeckChain()
@@ -564,7 +716,7 @@ namespace CluckWars.Gameplay
                     PeckChainActive = false;
                     // Nothing else plays CargoFull in gameplay (ChickenVFX only draws particles), so no double-play.
                     if (stop == PeckChainStop.CargoFull)
-                        PlayLocalSfx(_audioReg != null ? _audioReg.CargoFull : null, 1f);
+                        _cues.Queue(AbilityCue.CargoFull);
                     _log?.Debug(Source, $"Peck chain ended: {stop}.");
                     break;
                 case PeckChainAction.Fire:
@@ -680,9 +832,15 @@ namespace CluckWars.Gameplay
         /// </remarks>
         public int EquippedSlotCount => SlotCount;
 
+        /// <summary>The bots' one-at-a-time gate, pure: nothing running, or a press the running ability takes, or an ability
+        /// exempt from the rule (<see cref="AbilityBaseSO.BotIgnoresOneAtATime"/>).</summary>
+        public static bool BotMayPress(bool anyActive, bool repress, bool ignoresOneAtATime) =>
+            !anyActive || repress || ignoresOneAtATime;
+
         /// <summary>
         /// Bot-only activation API. Mirrors the player gates (cooldown / stun) and additionally refuses
-        /// while any of the bot's own slots is running — bots never overlap abilities.
+        /// while any of the bot's own slots is running (<see cref="BotMayPress"/>: bots never overlap abilities, except
+        /// Turtle Mode's lock press and Death Mark's Kill).
         /// Returns <c>true</c> if the ability fired this call.
         /// Must be called from the StateAuthority (bot FSM already guards this).
         /// </summary>
@@ -692,11 +850,17 @@ namespace CluckWars.Gameplay
             var gm = GameManager.Instance;
             if (gm == null || !gm.IsMatchRunning) return false;
             if (_combat != null && _combat.IsRemoved) return false;
-            // Bots keep the one-at-a-time rule: no bot behaviour change, SCT untouched. Players are not gated.
-            if (AnyAbilityActive) return false;
-            if (!IsReady(slot)) return false;
-            TryActivate(slot);
-            return IsSlotActive(slot);
+            // Bots keep the one-at-a-time rule: no bot behaviour change, SCT untouched. Players are not gated. The exceptions are
+            // a second press on the ability that is running and takes it (Turtle Mode's lock), and an ability that is the
+            // follow-through of a running one (Death Mark's Kill during the bot's own Ambush stun).
+            var running = IsSlotActive(slot) ? GetSlot(slot) : null;
+            bool repress = running != null && running.AcceptsPressWhileActive;
+            var pressed = GetSlot(slot);
+            if (!BotMayPress(AnyAbilityActive, repress, pressed != null && pressed.BotIgnoresOneAtATime)) return false;
+            if (!repress && !IsReady(slot)) return false;
+            bool wasActive = IsSlotActive(slot);
+            bool fired = TryActivate(slot);
+            return repress ? fired : IsSlotActive(slot) && !wasActive;
         }
 
         /// <summary>
@@ -721,12 +885,12 @@ namespace CluckWars.Gameplay
         /// <summary>
         /// The cooldown <paramref name="slot"/> will actually charge this chicken if fired
         /// now — the ability's per-caster value with the class specialization applied
-        /// (Relentless). 0 for an empty slot.
+        /// (Bully). 0 for an empty slot.
         /// </summary>
         /// <remarks>
         /// Exposed for <c>BotTactics.ScoreCastCandidate</c>, which breaks ties inside one
         /// <see cref="BotRole"/> by preferring the cheaper tool. It has to be the
-        /// <i>resolved</i> value rather than <c>AbilityBaseSO.Cooldown</c>: a Relentless
+        /// <i>resolved</i> value rather than <c>AbilityBaseSO.Cooldown</c>: a Bully
         /// Warrior's Wing Slam is materially cheaper than the authored number, and ranking
         /// on the raw field would have the bot avoid the very ability its specialization
         /// exists to make spammable.
@@ -734,10 +898,11 @@ namespace CluckWars.Gameplay
         public float ResolvedCooldownFor(int slot) => ResolveCooldownFor(GetSlot(slot));
 
         /// <summary>
-        /// Assigns ability assets before <see cref="Spawned"/> runs.
-        /// Called by <see cref="MatchBootstrapper"/> inside the <c>onBeforeSpawned</c>
-        /// callback so every peer already has the chosen abilities on first <c>Spawned</c>
-        /// read. Null arguments leave the existing (prefab-default) value unchanged.
+        /// Equips a loadout and replicates it. The one entry point for players, bots and the Ability Lab:
+        /// <see cref="MatchBootstrapper"/> and the lab call it inside the <c>onBeforeSpawned</c> callback (so the choice is
+        /// networked state from tick zero), and the lab calls it again for a live swap. Runs on the peer that holds
+        /// state authority; every other peer resolves the same assets from <see cref="LoadoutCodes"/>. Null arguments
+        /// leave the existing (prefab-default) value unchanged.
         /// </summary>
         public void SetSlots(PassiveAbilitySO passive, AbilityBaseSO slot0, AbilityBaseSO slot1,
             AbilityBaseSO slot2 = null, AbilityBaseSO slot3 = null)
@@ -747,11 +912,132 @@ namespace CluckWars.Gameplay
             if (_initialized && HasStateAuthority) DeactivateAll();
 
             if (passive != null) _passive = passive;
-            if (slot0 != null) _slot0 = slot0;
-            if (slot1 != null) _slot1 = slot1;
-            if (slot2 != null) _slot2 = slot2;
-            if (slot3 != null) _slot3 = slot3;
+            if (slot0 != null) SetSlot(0, slot0);
+            if (slot1 != null) SetSlot(1, slot1);
+            if (slot2 != null) SetSlot(2, slot2);
+            if (slot3 != null) SetSlot(3, slot3);
+
+            PublishLoadout();
         }
+
+        /// <summary>
+        /// State authority: writes the current loadout into <see cref="LoadoutCodes"/>. A no-op on any other peer, and
+        /// on an object that cannot take networked writes yet (<see cref="Spawned"/> publishes again).
+        /// </summary>
+        private void PublishLoadout()
+        {
+            if (Object == null || !Object.IsValid || !HasStateAuthority) return;
+
+            var registry = ResolveRegistry();
+            if (registry == null)
+            {
+                _log?.Error(Source, $"{name}: no AbilityRegistry is bound, so this chicken's loadout cannot be replicated - " +
+                    "every other peer will show its prefab-default abilities. Check ProjectInstaller._abilityRegistry.");
+                return;
+            }
+
+            for (int i = 0; i <= SlotCount; i++)
+            {
+                AbilityBaseSO ability = i == PassiveCodeIndex ? _passive : GetSlot(i);
+                byte code = registry.CodeOf(ability);
+                if (ability != null && code == AbilityRegistrySO.NoAbilityCode)
+                {
+                    _log?.Error(Source, $"{name}: '{ability.name}' ({LoadoutEntryName(i)}) is not listed in AbilityRegistry.All, " +
+                        "so it cannot be replicated - every other peer will show the prefab default there. Add the asset to the registry.");
+                }
+                if (LoadoutCodes[i] != code) LoadoutCodes.Set(i, code);
+                _appliedCodes[i] = code;
+            }
+        }
+
+        /// <summary>
+        /// Every peer but the state authority: turns <see cref="LoadoutCodes"/> back into the slot and passive assets,
+        /// for the entries whose code changed since the last call.
+        /// </summary>
+        /// <remarks>
+        /// The codes are the owning peer's claim, so each resolved asset is judged before it is used
+        /// (<see cref="LoadoutClaimRules"/>): the passive against the chicken's class, then each slot against the
+        /// class pool and, in fixed-kit mode, the passive's kit. A refused entry is never applied: the passive falls
+        /// back to the class default, a slot to the kit's ability (or stays as it was). This is more than drawing the
+        /// right ring: the master reads every chicken's passive for the match-end bonus.
+        /// </remarks>
+        private void ApplyReplicatedLoadout()
+        {
+            bool changed = false;
+            for (int i = 0; i <= SlotCount; i++) changed |= LoadoutCodes[i] != _appliedCodes[i];
+            if (!changed) return;
+
+            var registry = ResolveRegistry();
+            var cls = _controller != null ? _controller.Class : default;
+            var mode = _matchConfig != null ? _matchConfig.LoadoutMode : LoadoutMode.Free;   // as MatchBootstrapper.ActiveLoadoutMode
+            AbilityBaseSO plainPeck = null;
+            if (registry != null && registry.All != null)
+                foreach (var a in registry.All) if (a.Is(AbilityJob.Peck)) { plainPeck = a; break; }
+
+            // The passive first: the slots are judged against it.
+            for (int n = 0; n <= SlotCount; n++)
+            {
+                int i = n == 0 ? PassiveCodeIndex : n - 1;
+                byte code = LoadoutCodes[i];
+                _appliedCodes[i] = code;
+
+                // "None" keeps what this peer already holds: the authority had nothing it could replicate there.
+                if (code == AbilityRegistrySO.NoAbilityCode) continue;
+
+                var ability = registry != null ? registry.FromCode(code) : null;
+                var passive = ability as PassiveAbilitySO;
+                bool wrongKind = ability != null && (i == PassiveCodeIndex) != (passive != null);
+                if (ability == null || wrongKind)
+                {
+                    // Peers on one build share one registry, so this is a bound-registry or build-mismatch fault.
+                    _log?.Error(Source, $"{name}: replicated loadout code {code} for {LoadoutEntryName(i)} resolves to " +
+                        $"{(ability != null ? ability.name : "nothing")} in this peer's AbilityRegistry " +
+                        $"({(registry != null ? "wrong kind of ability, or a different build" : "none bound")}) - " +
+                        "this peer keeps showing its previous ability there.");
+                    continue;
+                }
+
+                if (i == PassiveCodeIndex)
+                {
+                    if (!LoadoutClaimRules.IsLegalPassive(passive, cls))
+                    {
+                        var fallback = registry.GetDefaultPassiveForClass(cls);
+                        WarnRefusedLoadout(i, ability, cls, mode, fallback);
+                        passive = fallback;
+                    }
+                    if (passive != null) _passive = passive;
+                    continue;
+                }
+
+                if (!LoadoutClaimRules.IsLegalSlot(ability, i, cls, _passive, mode, registry.All, plainPeck))
+                {
+                    var fallback = LoadoutClaimRules.SafeSlot(i, _passive, mode);
+                    WarnRefusedLoadout(i, ability, cls, mode, fallback);
+                    if (fallback == null) continue;
+                    ability = fallback;
+                }
+
+                SetSlot(i, ability);
+            }
+        }
+
+        // One refusal line per owning peer per 2 s, shared by every chicken (as the control-claim rejections).
+        private static readonly RpcRejectionLimiter LoadoutRejectionLimiter = new RpcRejectionLimiter();
+
+        private void WarnRefusedLoadout(int index, AbilityBaseSO claimed, ChickenClass cls, LoadoutMode mode, AbilityBaseSO fallback)
+        {
+            var owner = Object.StateAuthority;
+            if (!LoadoutRejectionLimiter.Allow(owner, out string held)) return;
+            _log?.Warn(Source, $"{name}: rejected replicated loadout from {owner} - '{claimed.name}' is not legal in " +
+                $"{LoadoutEntryName(index)} for a {cls} (mode {mode}); this peer uses " +
+                $"{(fallback != null ? $"'{fallback.name}'" : "what it already had")} instead." +
+                held);
+        }
+
+        private static string LoadoutEntryName(int index) => index == PassiveCodeIndex ? "the passive" : $"slot {index}";
+
+        /// <summary>The project-wide registry (bound in <c>ProjectInstaller</c>, injected); null only before injection.</summary>
+        private AbilityRegistrySO ResolveRegistry() => _registry;
 
         public void SetSlots(AbilityBaseSO slot0, AbilityBaseSO slot1,
             AbilityBaseSO slot2 = null, AbilityBaseSO slot3 = null)
@@ -763,7 +1049,7 @@ namespace CluckWars.Gameplay
 
         /// <summary>
         /// The cooldown this chicken actually pays for <paramref name="ability"/>: the
-        /// ability's own per-caster value, then the class specialization's say (Relentless).
+        /// ability's own per-caster value, then the class specialization's say (Bully).
         /// </summary>
         /// <remarks>
         /// Every cooldown read in this class goes through here — the timer that starts the
@@ -801,6 +1087,36 @@ namespace CluckWars.Gameplay
             _ => null,
         };
 
+        /// <summary>
+        /// Writes slot <paramref name="slot"/>. The mirror of <see cref="GetSlot"/> and the only place the
+        /// four serialized fields are assigned: the slots are unrolled fields because Fusion weaves the four
+        /// <c>ActiveTimer</c>/<c>Cooldown</c> properties beside them, so the fan-out exists exactly once.
+        /// Out-of-range slots are ignored, as <see cref="GetSlot"/> returns null for them.
+        /// </summary>
+        private void SetSlot(int slot, AbilityBaseSO ability)
+        {
+            switch (slot)
+            {
+                case 0: _slot0 = ability; break;
+                case 1: _slot1 = ability; break;
+                case 2: _slot2 = ability; break;
+                case 3: _slot3 = ability; break;
+            }
+        }
+
+        /// <summary>"Slot0=Peck, Slot1=(none), ..." for the spawn log line.</summary>
+        private string DescribeSlots()
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < SlotCount; i++)
+            {
+                if (i > 0) sb.Append(", ");
+                var ability = GetSlot(i);
+                sb.Append("Slot").Append(i).Append('=').Append(ability != null ? ability.name : "(none)");
+            }
+            return sb.ToString();
+        }
+
         private TickTimer GetActiveTimer(int slot) => slot switch
         {
             0 => ActiveTimer0,
@@ -827,6 +1143,28 @@ namespace CluckWars.Gameplay
             _ => default,
         };
 
+        /// <summary>
+        /// While the intro runs, holds every slot with a <see cref="AbilityBaseSO.RoundStartCooldown"/> on a cooldown that ends
+        /// that many seconds after GO (<see cref="RoundStartCooldownRules"/>). Runs every intro tick, so it lands after any slot
+        /// clearing (<see cref="EndAllForReset"/> at PLAY AGAIN, a loadout swap) and nothing wipes it. Authority only (called
+        /// from the authority half of FixedUpdateNetwork); bots get it the same way.
+        /// </summary>
+        private void ApplyRoundStartCooldowns(GameManager gm)
+        {
+            if (gm == null || gm.Object == null || !gm.Object.IsValid || gm.State != MatchState.Active) return;
+            int? introEnd = gm.IntroTimer.TargetTick;
+            if (!introEnd.HasValue) return;
+            int now = Runner.Tick;
+            for (int slot = 0; slot < SlotCount; slot++)
+            {
+                var ability = GetSlot(slot);
+                if (ability == null) continue;
+                int expiry = RoundStartCooldownRules.ExpiryTick(true, introEnd.Value, now, ability.RoundStartCooldown, Runner.DeltaTime);
+                if (expiry < 0 || GetCooldown(slot).TargetTick == expiry) continue;
+                SetCooldown(slot, TickTimer.CreateFromTicks(Runner, expiry - now));
+            }
+        }
+
         private void SetCooldown(int slot, TickTimer timer)
         {
             if (slot == 0)      Cooldown0 = timer;
@@ -850,9 +1188,11 @@ namespace CluckWars.Gameplay
             slotUnavailable |= ability == null;
 
             // A slot that is still running reads as "cooling": re-casting the same slot while it runs stays
-            // refused (its cooldown outlasts its duration, so this only guards a Relentless-shortened edge).
+            // refused (its cooldown outlasts its duration, so this only guards a Bully-shortened edge).
             // Other slots running do NOT refuse anything — abilities run concurrently.
-            bool onCooldown = !slotUnavailable &&
+            // A running ability that takes a second press (Turtle Mode's lock) is not "cooling" for that press.
+            bool repress = !slotUnavailable && IsSlotActive(slot) && ability.AcceptsPressWhileActive;
+            bool onCooldown = !slotUnavailable && !repress &&
                               (!GetCooldown(slot).ExpiredOrNotRunning(Runner) || IsSlotActive(slot));
             bool stunned = _controller != null && !ControlRules.CanCast(_controller.CurrentControlState);
             bool noTarget = !slotUnavailable && !onCooldown && !stunned &&
@@ -877,12 +1217,19 @@ namespace CluckWars.Gameplay
             return GetCooldown(slot).ExpiredOrNotRunning(Runner);
         }
 
-        /// <summary>Local-only sound: only the chicken a human is driving plays it (never bots or remote peers).</summary>
-        private void PlayLocalSfx(AudioClip clip, float volume)
+        /// <summary>
+        /// The tick's own-player cues (cancel, fizzle, cargo full, expire), raised here as local events: the tick only
+        /// latches them (<see cref="AbilityCueLatch"/>), presentation plays them, for the audience
+        /// <c>OwnSoundRules</c> names. Nothing is played from <c>FixedUpdateNetwork</c>.
+        /// </summary>
+        private void RaisePendingCues()
         {
-            if (clip == null || !Object.HasInputAuthority) return;
-            if (_controller != null && _controller.IsBot) return;
-            _audio?.PlaySFX(clip, volume);
+            while (_cues.TryTake(out var cue))
+            {
+                if (_controller != null && !_controller.LocalEvents.RaiseAbilityCue(cue))
+                    LocalRaise.WarnNobodyListens(_log, nameof(ChickenLocalEvents.AbilityCueRaised), this, _controller.IsDecoy,
+                        "the cancel, fizzle, cargo-full and expire sounds are not played");
+            }
         }
 
         /// <summary>Clears an in-progress hold-to-aim gesture — committed charge AND pending
@@ -928,12 +1275,27 @@ namespace CluckWars.Gameplay
                     _fizzlePending = true;
                     _fizzleSlot = slot;
                     _rearmRemaining[slot] = AbilityFizzleRules.Begin();
-                    PlayLocalSfx(_audioReg != null ? _audioReg.AbilityFizzle : null, FeedbackTuning.FizzleSfxVolume);
+                    _cues.Queue(AbilityCue.Fizzled);
                     return false;
                 }
                 _deniedPressPending = true;
                 _deniedPressSlot = slot;
                 return false;
+            }
+
+            // A press while it runs (Turtle Mode: walk -> lock -> end early): the ability decides the new run time; no new
+            // activation, no cooldown change (it runs from the first press), no cast animation.
+            if (IsSlotActive(slot) && ability.AcceptsPressWhileActive)
+            {
+                float next;
+                _ctx.Slot = slot;
+                try { next = ability.OnPressWhileActive(_ctx); }
+                finally { _ctx.Slot = -1; }
+                if (next > 0f) SetActiveTimer(slot, TickTimer.CreateFromSeconds(Runner, next));
+                else Deactivate(slot);
+                _controller?.SyncAbilityEffects();
+                _log?.Debug(Source, $"Slot {slot} ({ability.DisplayName}) pressed while active -> {(next > 0f ? $"{next:0.0}s more" : "ended")}.");
+                return true;
             }
 
             // Refresh context fields that abilities need for NetworkObject spawning. This has
@@ -967,7 +1329,11 @@ namespace CluckWars.Gameplay
             EndStealthAndPeckForCast(slot);
 
             ActiveMask = AbilityRunRules.Begin(ActiveMask, slot);
-            SetActiveTimer(slot, TickTimer.CreateFromSeconds(Runner, ability.Duration));
+            _followUpCancelled = AbilityRunRules.End(_followUpCancelled, slot);
+            // The run time is the ability's own (the Slow aura's is lengthened by a Relentless caster, and its zone ends
+            // with this timer); the cooldown starts at the cast either way.
+            float activeSeconds = ability.ResolveActiveDuration(_controller);
+            SetActiveTimer(slot, TickTimer.CreateFromSeconds(Runner, activeSeconds));
             SetCooldown(slot, TickTimer.CreateFromSeconds(Runner, ResolveCooldownFor(ability)));
             LastCastSlot = slot;
 
@@ -1017,11 +1383,12 @@ namespace CluckWars.Gameplay
             // Everything else declares one of the eight archetypes on its asset, which selects the
             // matching animator state; the casting class's own clip is bound to that state by the
             // AnimatorOverrideController built at spawn.
-            if (ability is Abilities.PeckAbilitySO)
-            {
-                _animator?.TriggerPeck();
-            }
-            else
+            //
+            // Neither is played from here (A04). This runs on the state authority alone, so rivals never saw a cast
+            // or a peck, and the master heard every bot's cast sound. The animation and the sound are presentation:
+            // every peer plays them from the cast event bumped below (ChickenLocalEvents.Cast, observed by
+            // ChickenAnimator and HitFeedback).
+            if (!(Abilities.AbilityJobs.Is(ability, Abilities.AbilityJob.Peck)))
             {
                 if (ability.CastMotion == Abilities.CastArchetype.None)
                 {
@@ -1034,19 +1401,18 @@ namespace CluckWars.Gameplay
                         "which marks an ability that is never cast. No cast animation will play. " +
                         "Give it an archetype, or keep it off the activation path.");
                 }
-                _animator?.TriggerAbilityCast(ability.CastMotion);
             }
-            _audio?.PlaySFX(_audioReg != null ? _audioReg.AbilityActivate : null);
             LastCastEventId++; // wraps at 255 by design (byte overflow) — a one-shot signal, not a counter
 
             // connected = hitCount > 0 is a verdict only where ability.ReportsCastHits is true.
             // Self-buffs and placed zones (Root Egg, Feather Trap) always count 0 at cast time,
             // so for them false means "unknown", not "missed". UnlockKey is passed through as-is.
-            // Forward ticks only — see ChickenCargo.ReceiveStolen.
+            // Forward ticks only — see ChickenCargo.AnnounceStolen. Announced after ability.OnActivate,
+            // so a cast that threw there is never announced.
             if (Runner.IsForward)
                 _matchEvents?.AbilityResolved(MatchActorId.Of(Object), ability.UnlockKey, hitCount > 0);
 
-            _log?.Info(Source, $"Activated slot {slot} ({ability.DisplayName}) for {ability.Duration:0.00}s, " +
+            _log?.Info(Source, $"Activated slot {slot} ({ability.DisplayName}) for {activeSeconds:0.00}s, " +
                 $"CD {ResolveCooldownFor(ability):0.00}s, hits={hitCount}.");
             _castSlotThisTick = slot;
             return true;
@@ -1078,6 +1444,30 @@ namespace CluckWars.Gameplay
         }
 
         /// <summary>
+        /// A stun, a shove or a pile that ran out of food cuts a running Peck cast: no food lands (D2a). Runs right after the natural-expiry loop, so a stun that
+        /// lands on the completing tick still lets the food land. Reads only <c>IsStunned</c>, <c>KnockbackEventId</c> and the ability's <c>HasLostItsTarget</c>: a slow,
+        /// a robbery, a root and the chicken's own dodge never cut. The chicken's own next move and an execution already end the
+        /// slot through <c>EndStealthAndPeckForCast</c> / <c>EndAllForRemoval</c>.
+        /// </summary>
+        private void CutPeckIfInterrupted()
+        {
+            if (_controller == null) return;
+            byte knock = _controller.KnockbackEventId;
+            bool knocked = PeckCastRules.ObserveKnock(ref _peckCutKnockbackSeen, knock);   // updates the seen id every tick
+            int peck = FindPeckSlot();
+            if (peck == InvalidSlot || !IsSlotActive(peck)) return;
+            bool stunned = _controller.IsStunned;
+            // The pile's Amount on this peer is replicated state and can lag one round trip: a cut may come that much late, never wrong.
+            var ability = GetSlot(peck);
+            bool targetGone = ability != null && ability.HasLostItsTarget(_controller);
+            if (!PeckCastRules.IsCut(stunned, knocked, targetGone)) return;
+            Deactivate(peck);                                 // not natural: no food, no expire cue
+            NotePeckCut();                                    // the one bump per cut: every cutter above passes this single line
+            LogPeckCut(stunned ? MatchTelemetry.CauseStun : knocked ? MatchTelemetry.CauseShove : MatchTelemetry.CauseEmptyPile);
+            _log?.Debug(Source, $"Peck cut: {(stunned ? "a stun" : knocked ? "a shove" : "the pile is empty")}.");
+        }
+
+        /// <summary>
         /// Ends the run in <paramref name="slot"/>: removes that ability's own effect modifiers (never anyone
         /// else's), releases its traversal hold, and clears its active flag. Idempotent for a slot not running.
         /// Only <paramref name="natural"/> expiry plays the expire sound (and only for a human-driven chicken);
@@ -1092,13 +1482,20 @@ namespace CluckWars.Gameplay
             System.Action<int> endTraversal = _controller != null && _controller.Traversal != null
                 ? _controller.Traversal.End
                 : null;
-            AbilityRunRules.ReleaseSlot(slot, ability, _ctx, _controller != null ? _controller.Effects : null, endTraversal);
-            if (ability != null)
+            try
             {
-                if (natural) PlayLocalSfx(_audioReg != null ? _audioReg.AbilityExpire : null, 1f);
-                _log?.Debug(Source, $"Deactivated {ability.DisplayName}.");
+                AbilityRunRules.ReleaseSlot(slot, ability, _ctx, _controller != null ? _controller.Effects : null, endTraversal, natural);
+                if (ability != null)
+                {
+                    if (natural) _cues.Queue(AbilityCue.Expired);
+                    _log?.Debug(Source, $"Deactivated {ability.DisplayName}.");
+                }
             }
-            ActiveMask = AbilityRunRules.End(ActiveMask, slot);
+            finally
+            {
+                // Even if an OnDeactivate throws, the slot must not stay active: Peck would land food again next tick.
+                ActiveMask = AbilityRunRules.End(ActiveMask, slot);
+            }
             _controller?.SyncAbilityEffects();
         }
 
@@ -1124,6 +1521,21 @@ namespace CluckWars.Gameplay
             for (int slot = 0; slot < SlotCount; slot++) SetCooldown(slot, TickTimer.None);
             CancelCharge();   // also drops the pending hold, so a held ability cannot fire in the next round
             if (PeckChainActive) PeckChainActive = false;
+            FedTick = 0;   // a landing of the last round is not "just landed" in this one; the byte ids are never reset (ARCH-EVT-02)
+        }
+
+        /// <summary>An executed chicken: every running slot ends through its own OnDeactivate and any aim / peck chain is
+        /// dropped. Cooldowns are NOT touched: they keep running while it is out. Authority only.</summary>
+        public void EndAllForRemoval()
+        {
+            if (!HasStateAuthority || !_initialized) return;
+            int peck = FindPeckSlot();
+            bool peckRunning = peck != InvalidSlot && IsSlotActive(peck);
+            DeactivateAll();
+            if (peckRunning) NotePeckCut();   // an execution cuts a running Peck like a stun does
+            if (peckRunning) LogPeckCut(MatchTelemetry.CauseExecution);
+            CancelCharge();
+            if (PeckChainActive) PeckChainActive = false;
         }
 
         /// <summary>
@@ -1134,8 +1546,11 @@ namespace CluckWars.Gameplay
         /// </summary>
         private void OnAuthorityGained()
         {
+            // The loadout the previous authority replicated, in case a swap landed since this peer's last Render.
+            ApplyReplicatedLoadout();
             DeactivateAll();
             if (_controller == null) return;
+            _peckCutKnockbackSeen = _controller.KnockbackEventId;
             for (int i = 0; i < SlotCount; i++)
             {
                 _controller.Effects.RemoveSource(i);
@@ -1159,6 +1574,23 @@ namespace CluckWars.Gameplay
             for (int i = 0; i < SlotCount; i++)
             {
                 if (AbilityRunRules.IsActive(ended, i)) Deactivate(i);
+            }
+
+            // A follow-up phase (the Shield's egg) is cancelled by any other cast; the ability says how its run goes on.
+            for (int i = 0; i < SlotCount; i++)
+            {
+                var running = GetSlot(i);
+                if (i == castSlot || !HasLiveFollowUp(i, running)) continue;
+                _followUpCancelled = AbilityRunRules.Begin(_followUpCancelled, i);
+                float remaining = GetActiveTimer(i).RemainingTime(Runner) ?? 0f;
+                float next;
+                _ctx.Slot = i;
+                try { next = running.OnOtherCast(_ctx, remaining); }
+                finally { _ctx.Slot = -1; }
+                if (next > 0f) SetActiveTimer(i, TickTimer.CreateFromSeconds(Runner, next));
+                else Deactivate(i);
+                _log?.Debug(Source, $"Slot {i} ({running.DisplayName}) follow-up cancelled by a cast -> " +
+                                    (next > 0f ? $"{next:0.00}s more" : "ended") + ".");
             }
         }
 

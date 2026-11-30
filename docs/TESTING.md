@@ -15,6 +15,7 @@ Single-keypress builds from the Unity Editor:
 | `Cluck Wars / Build / Windows` | `Ctrl+Shift+W` | `Builds/Windows/CluckWars.exe` |
 | `Cluck Wars / Build / Android` | `Ctrl+Shift+A` | `Builds/Android/CluckWars-<version>.apk` |
 | `Cluck Wars / Build / Windows + Android` | `Ctrl+Shift+B` | both, sequential |
+| `Cluck Wars / Build / Android Play Store bundle (.aab)` | — | `Builds/Android/CluckWars-<version>-<build number>.aab`, signed (see below) |
 | `Cluck Wars / Build / Reveal Builds Folder` | — | opens `Builds/` |
 
 The Android build forces:
@@ -24,6 +25,66 @@ The Android build forces:
 - `buildAppBundle = false` (`.apk`, sideload-friendly — not `.aab`)
 
 `Builds/` is gitignored. APK filename embeds `PlayerSettings.bundleVersion`.
+
+### Building from the command line (`toolsuilduild.bat`)
+
+`toolsuilduild.bat [-Target All|Windows|Android|PlayStore|TestSession]` (default `All`; `TestSession` = dev-tools Windows + Android for the multi-client sessions) runs the batch build through `tools/build/build.ps1`. It replaces `Builds/Windows` and `Builds/Android`, writes one log per attempt to `Captures/build/`, and prints `PASS` or `FAIL`. Exit codes: `0` every requested target built, `1` a target failed after the retries, `2` could not start (Unity or a game client is already running, Unity not found; set `UNITY_EXE` for a non-Hub install). Unity exits 0 even when a build fails, so the verdict comes from the `[Build] <target> OK` lines in the log, not from the exit code.
+- **Why the `DOTNET_*` variables:** the script sets `DOTNET_gcServer=0`, `DOTNET_gcConcurrent=0`, `DOTNET_TieredCompilation=0` and `DOTNET_PROCESSOR_COUNT=4`, which UnityLinker and il2cpp inherit. On 2026-11-26 their runtime crashed (exit `-1073741819`) at a different place on every run; with these set the full Android build passed. Which variable matters was not isolated. A crash with that exit code is retried (2 retries by default); any other failure is not.
+- **URP settings note:** the build rewrites `Assets/UniversalRenderPipelineGlobalSettings.asset` (drops two renderer-feature entries). When that file shows as modified afterwards, the script prints a note with the `git checkout -- <file>` command to restore it.
+- The `-executeMethod CluckWars.EditorTools.CluckWarsBuildMenu.BuildAll` / `BuildPlayStore` forms in this doc stay valid as the underlying command; use `build.bat` for a repeatable build.
+
+### Build number and tag
+
+The **build number** names a commit, not a build moment (Maestro, 2026-11-19): the two-digit UTC year,
+then the minute of that year zero-padded to six digits, always 8 digits (2026-11-14 13:05 UTC is
+`26457265`; 2026-01-01 00:00 is `26000000`). It is committed in the repo-root `BUILD_NUMBER` file, which the
+`tools/hooks/pre-commit` hook (also installed as `pre-merge-commit`) rewrites on every commit and merge on
+`develop` only; other branches never touch it, so merges do not conflict on it. Install per clone with
+`sh tools/hooks/install.sh`. Building a commit again, any day, gives the same number.
+`CluckWarsBuildMenu.HeadBuildNumber` reads the file once per menu run (fallback: HEAD's commit time, then
+the clock with a warning), so in `Windows + Android` both builds share it. Caveats: cherry-picks and
+rebases do not run the hook, so those commits keep their source's number; a dirty tree builds with its last
+commit's number (the build info's `+dirty` tells them apart). The same number is:
+
+- the Android **versionCode** of every Android build (sideload `.apk` and Play `.aab`), set for the
+  build only; ProjectSettings keeps `AndroidBundleVersionCode: 1`. If ProjectSettings ever holds a code
+  at or above the number, the build uses that code + 1 and warns;
+- the `buildNumber` in the in-game build info: the `[Build] BuildInfo: build=...` log line and
+  `build=` in the `Session` line (`unknown` for builds from before it existed, `editor` in the Editor);
+- the git **tag**, in two stages (Maestro, 2026-11-30). A production build on `develop` makes a **release
+  candidate** tag, `v<semver>-rc+<build number>` (e.g. `v0.1-rc+26476131`): `tools\build\build.ps1` creates it on
+  `PASS`, locally, only when the tree had no uncommitted tracked changes when the build started and HEAD did not move
+  (never for `TestSession`); push it with `git push origin "<tag>"`. The **release** tag, `v<semver>+<build number>`,
+  is made at the merge to `main`, once Maestro has approved the candidate: on `main`, run
+  `tools\build\release.ps1 -Candidate "v0.1-rc+26476131"`. It refuses unless the branch is `main`, the candidate
+  exists and `main`'s files are identical to it. The agent that runs the merge Maestro asked for runs it; nobody
+  tags a release without that ask. The Unity log line `tag this commit as v<semver>+<build>` is the plain name;
+  the script adds `-rc`.
+
+### Play Store internal testing (builds arrive as Play updates)
+
+`Cluck Wars / Build / Android Play Store bundle (.aab)` builds a signed bundle,
+`Builds/Android/CluckWars-<version>-<build number>.aab`. Batch form:
+`Unity.exe -batchmode -quit -projectPath . -executeMethod CluckWars.EditorTools.CluckWarsBuildMenu.BuildPlayStore -logFile build.log`
+(add `-cwDevTools` for an instrumented build; a failure exits non-zero).
+
+- **versionCode** = the build number (see "Build number and tag" above), so every bundle outranks the
+  last one (including the old minutes-since-2026-01-01 codes) and Play offers it as an update. It is set
+  for the build only; ProjectSettings keeps `AndroidBundleVersionCode: 1`.
+- **Signing** comes from environment variables, never from the repo or ProjectSettings:
+  `CW_KEYSTORE_PATH`, `CW_KEYSTORE_PASS`, optional `CW_KEY_ALIAS` (default `upload`) and `CW_KEY_PASS`
+  (default = keystore password). Missing ones fail the build with the variable's name. `*.jks` / `*.keystore` are gitignored.
+
+One-time setup (Maestro):
+1. Make the upload key, outside the repo, and back it up (losing it means a key-reset request to Google):
+   `"C:\Program Files\Unity\Hub\Editor\6000.3.14f1\Editor\Data\PlaybackEngines\AndroidPlayer\OpenJDK\bin\keytool.exe" -genkeypair -v -keystore %USERPROFILE%\keys\cluckwars-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
+2. Set the variables (`setx CW_KEYSTORE_PATH %USERPROFILE%\keys\cluckwars-upload.jks`, `setx CW_KEYSTORE_PASS …`), then restart Unity Hub/Editor so it sees them.
+3. Play Console: create the app with package `com.cluckwars.game`, keep **Play App Signing** on (Google holds the app key, ours is only the upload key).
+4. Test and release → Testing → **Internal testing**: add a tester list (your Google account), upload the first `.aab`, roll out, and open the opt-in link on the phone.
+
+Each later build: upload the new `.aab` as a new internal-testing release; the phone gets it as a normal Play update
+(minutes after rollout). A sideloaded APK of `com.cluckwars.game` is signed with a different key, so uninstall it
+once before the first install from Play.
 
 ### Prerequisites
 
@@ -133,7 +194,7 @@ After adding the config and **restarting Claude Code**:
 > ⚠️ **There are no menu keyboard shortcuts.** The old `1-4 / S / H / J / SPACE` bindings
 > belonged to the procedural-UGUI `CharacterSelectController`, which was **deleted** in the
 > UI Toolkit migration. `MenuUiController` never reimplemented them. **Navigate the menus by
-> clicking.** (In-game keys — WASD, Q/E/R, F1, F2 — are unaffected and still work.)
+> clicking.** (In-game keys are unaffected and still work: WASD or the arrows to move, the slot keys of the chosen Settings > Keyboard scheme (A: Down / Up / Right / Left arrows; B: Q W R E; digits 1-4 in both), F1, F2. A gamepad has A / Y / B / X and RB / RT / LB / LT on slots 1-4, L3 cancels, Start opens the Leave sheet.)
 
 ### Solo (PC or Android)
 
@@ -220,7 +281,7 @@ they go green when the class-registry tints are authored.
 
 - movement, knockback, root/slow application, and the whole control-state stack;
 - damage RPCs, kill credit, Spine Coat reflect, death drop;
-- cargo collection, the deposit rate, the optimistic-credit duplication window,
+- cargo collection, the deposit rate, the request / report round trip of a peck, steal or deposit,
   and the two-chickens-deposit-at-once race;
 - match flow ticks — state machine, timer, win check, restart, comeback events;
 - the permanent pile's regen tick and the NavMesh re-carve when a footprint steps;
@@ -432,7 +493,7 @@ First bracket: **UTC wall clock** (merges phone + EXE + Editor logs on one timel
 ^\[(\d\d:\d\d:\d\d\.\d{3})\]\[(\d+:\d\d\.\d{3})\]\[(\w+)\]\[([^\]]+)\] (.*)$
 ```
 
-At boot every build logs one `[Session]` line (`Session sha=<short>[+dirty] built=<UTC|editor> devtools=0|1 platform= device= gpu= api= quality= perfMode=0|1 res=WxH hz= os= unity= date= battery=`), and `SessionChange ...` whenever the quality tier or Performance Mode changes. A player reads its SHA from `Resources/BuildInfo.json`, generated by the build and deleted after it (`BuildInfoWriter`); the Editor reads `.git` directly (`built=editor`, no dirty flag).
+At boot every build logs one `[Session]` line (`Session sha=<short>[+dirty] built=<UTC|editor> devtools=0|1 platform= device= gpu= api= quality= perfMode=0|1 res=WxH hz= os= unity= date= battery= bal=`), and `SessionChange ...` whenever the quality tier, Performance Mode or the balance hash changes. `bal=` is the 8-hex hash of the live-ops balance delta in force (`BalanceBook`, FNV-1a 32 of the canonical delta; the shipped assets alone read `bal=5465b825`, the hash of `{}`); two peers with different `bal=` play different numbers (warn-only; the joiner also logs `Balance mismatch with lobby ...` and the F1 panel shows it in yellow). A player reads its SHA from `Resources/BuildInfo.json`, generated by the build and deleted after it (`BuildInfoWriter`); the Editor reads `.git` directly (`built=editor`, no dirty flag).
 
 ### Dev-tools builds
 
@@ -448,6 +509,44 @@ At boot every build logs one `[Session]` line (`Session sha=<short>[+dirty] buil
 
 In the **Editor** the heavy probes (automatic Visual scans, Sync lines) are off unless an auto-test config is active or **Cluck Wars / Diagnostics / Heavy Probes In Editor** is ticked; F9 still scans, Perf / Net / Session stay on.
 
+The **Editor** also ignores the live-ops balance delta by default: Play Mode runs the assets as they are on disk (`Balance: Remote Config is off in the Editor` at boot). Tick **Cluck Wars / Balance / Remote Config In Editor** to read the dev environment's `balance` key and this machine's cache (`<persistentDataPath>/balance/dev.json`); the assets are restored when Play Mode ends.
+
+#### Publishing a balance delta (`tools/balance/`)
+
+All scripts are Python 3, stdlib only, run with `python -I` from the repo root. Dry run is the default everywhere.
+
+| Script | What |
+|---|---|
+| `make_delta.py proposal.json` | proposal → validated delta (only values that differ from the shipped assets) |
+| `kitlab_to_proposal.py dump.json` / `delta_to_kitlab.py delta.json` | Kit Lab database dump → proposal, and the reverse (reset the page to what is published) |
+| `publish_delta.py publish delta.json [--env dev\|production] [--apply] [--confirm-production]` | re-validates through `make_delta.py`, prints env, delta, expected `bal=` and the diff against what is published; `--apply` publishes to UGS Remote Config key `balance` (JSON type), reads it back, writes `tools/balance/history/<UTC>-<env>.json` + `latest-<env>.json`. Also `fetch --env dev\|production` and `rollback <history file>`. Production needs `--confirm-production` (a human flag) |
+| `apply_delta.py delta.json [--apply]` | promotes a tested delta into the shipped `.asset` files (scalar lines and `Kit:` guids only; refuses enum-by-name fields and files with uncommitted changes) |
+
+**The Balance Oracle reports; it does not gate.** Since 2026-11-20 the old `BalanceOracle` and its SCT pass/fail gate are gone, and no oracle result stops a delta or a publish. Measure a change before it goes out; a delta bypasses the tests that run on the assets, so the report is the check. The only oracle test that can fail is the drift guard `OracleReferenceTests.Measured_EqualsTheAcceptedReference` (accept the new numbers or undo the change). Output goes to `Captures/oracle/` (git-ignored). The six menus sit under `Cluck Wars/Balance/Oracle/`, each with a batch method for `-executeMethod`:
+
+| Menu | Batch method (`CluckWars.EditorTools.`) | What |
+|---|---|---|
+| Bake map | `OracleMapBaker.BakeBatch` | bakes `OracleMapSO` from the scene |
+| Report | `OracleMenu.ReportBatch` | `report-<UTC>.md/.json`: every kit against three plain Warriors |
+| Record baseline (keep prices) | `OracleMenu.RecordBatch -oracleNote "why"` | stores what the assets measure in the reference; keeps the prices |
+| Accept as balanced (recompute prices) | `OracleMenu.AcceptBatch -oracleNote "why"` | stores it and recomputes every kit's price |
+| Sweep food | `OracleMenu.SweepFoodBatch` | `sweep-food-<UTC>.md/.json`: ten pile setups, read-only |
+| Solve | `OracleMenu.SolveBatch` | reads `Captures/oracle/problem.json`, writes `proposal-<UTC>.md/.json` with a schema-1 delta; applies nothing. With a `"match"` block (weight above 0) the score gains the match simulator's term and the search is the guarded one of spec 7.1: see "Problem file, match block" below |
+| Match timing | `OracleMenu.MatchTimingBatch` | plays 1 000 farm-only matches of four standard farmers, then 1 000 P0 mixed-design matches with combat, on one thread each, and logs the milliseconds one match costs (the match simulator's runtime budget); read-only |
+| Match report | menu `Cluck Wars/Balance/Oracle/Match report`, `OracleMenu.MatchReportBatch [-oracleSeed n] [-oracleThreads n]` | plays Mixed (R 10), One per class (R 25) and Seat check (R 25) under P0, P1 and the mixed population, Forced kills (R 5) under P0, and the two head-to-head splits (P1 on seats 0 and 2, then 1 and 3; Mixed R 10); writes `match-report-<UTC>.md/.json` plus `match-sample-<UTC>.md` (six matches event by event). A kit has a call only when the three populations agree, else it is policy-sensitive with its range. Reaction delay baseline 0 s plus 0 to 0.1 s jitter (the first reports ran 0.3 s). Read-only |
+| Match sensitivity | menu `Cluck Wars/Balance/Oracle/Match sensitivity`, `OracleMenu.MatchSensitivityBatch [-oracleSeed n] [-oracleThreads n]` | the match report plus the sweep: a 16-point Latin hypercube (delay 0 to 0.6 s, return threshold, flee radius, hunt detour, target rule, route) x 3 populations over the Mixed design at R 3, the one-factor delay table (0, 0.1, 0.3 s) and the Death Mark `LeaderPickWeight` values (1 to 4, through the balance book); writes `match-sensitivity-<UTC>.md/.json` with the sensitivity tables and the sweep's tags on the calls; read-only |
+| Accept match as balanced | menu `Cluck Wars/Balance/Oracle/Accept match as balanced`, `OracleMenu.AcceptMatchBatch -oracleNote "why" [-oracleSeed n] [-oracleThreads n]` | plays the standard match report (three populations, no splits, about 100 s on 12 threads) and appends a match record (every kit's and class's win rate with its interval, per population) to `OracleReference.asset`'s `MatchRecords`. A record only: part 1's entries, prices and drift guard are untouched, targets stay at 25 %, nothing is learnt (D5 (b)). The match report's drift section compares with the last record |
+| Match what-if | menu `Cluck Wars/Balance/Oracle/Match what-if`, `OracleMenu.MatchWhatIfBatch [-oracleWhatIf file] [-oracleSeed n] [-oracleThreads n]` | reads named balance deltas from `Captures/oracle/whatif.json` (or the file given), plays the standard match report designs for the shipped game and for each delta with the same seeds (common random numbers) and writes `match-whatif-<UTC>.md/.json`: per scenario against the baseline the win rate per kit and class under P0, P1 and mixed with margins and the difference, P1's played Spoiler kills-to-win table with the `KillTargets` labels, the forced kills, Spoiler kills per match, the Thief's steals and income, the share of matches ending on the clock and the mean length. A delta the `BalanceBook` refuses (or part of which it skips) is reported with the book's reason and the other scenarios still run. A scenario may also carry `"roster"`, which gives one passive's seat to another passive's asset, by asset name: `{"Enforcer":"Relentless"}` seats the parked Relentless in the Enforcer's place (`MatchWhatIf`, `OracleRoster`). Read-only: nothing is applied or published. About 25 s a scenario at scale 0.4, 62 s at 1 |
+| Bot arrival radius | `OracleMenu.BotArrivalRadius` | not a menu or `-executeMethod` batch: a public static that reads the arrival radius authored on the chicken prefab's `BotController`, which the simulator's sight rule needs |
+
+**What-if file.** `{"replicateScale":0.4,"scenarios":[{"name":"ExecuteBounty 12","delta":{"schema":1,"assets":{"MatchConfig":{"ExecuteBounty":12}}}}, ...]}`. `replicateScale` (default 1, above 0) multiplies every design's replicates (`MatchReports.ScaledReplicates`; the margins grow by about the square root of its inverse); a scenario's `delta` is a schema-1 delta as an object (or as a string) and goes through `BalanceBook.Evaluate` over the shipped assets, exactly like a solver candidate. Names are unique and `baseline` is reserved (the unchanged game is always played first). In the report a difference marked `*` is larger than the two margins combined as if the runs were independent; the shared seeds make a difference steadier than that. Asset names in a delta are the `m_Name` of the asset (`MatchConfig`, `MarkKill`, `Spoiler`, `Thief`, `Snatch`, `Assassin`).
+
+**Problem file, match block.** `problem.json` keeps its part 1 keys (`bandLow`, `bandHigh`, `maxPasses`, `maxFlatSteps`, `free`). A `"match"` object adds the match simulator's term and switches the search to the guarded one (spec 7.1); every key is optional and an unknown key is an error: `{"match":{"weight":1,"maxMovedValues":3,"screenReplicates":3,"confirmReplicates":10,"confirmBest":3,"threads":12,"seatCheckReplicates":25,"fullReports":true,"seed":"0x00000000012a4c82"}}`. `weight` 0 or absent leaves the solver exactly as part 1 built it and plays no match. The match term is the squared distance, in win-rate points, of each kit's and class's rate from 25 % beyond one interval half-width, averaged over P0, P1 and the mixed population (a kit tagged policy-sensitive adds nothing); it sits next to part 1's seconds squared. Per pass the search screens every one-step move of every free value at `screenReplicates` of the Mixed design, confirms the best `confirmBest` at `confirmReplicates` (each replicate is a block; a move counts only when its gain beats twice the standard error of the paired block differences), takes the best, stops moving new values after `maxMovedValues`, and finishes with a holdout on fresh seeds that reverts the moves that do not hold, last first. A flagged seat check (full mirrors, three populations) at the start aborts the solve and changes nothing. `fullReports` plays the standard match report for the start and the proposal (about 100 s each on 12 threads) so the proposal shows every kit's and class's win rate before and after, the kits still policy-sensitive and the Spoiler kills-to-win table. The proposal is a schema-1 delta; nothing is applied. `OracleProblem.DefaultMatchFree(inputs)` lists the D8 (b) values (the Death Mark `LeaderPickWeight`, the three pile amounts, `PeckCastSeconds` per class, every non-Peck kit ability's cooldown fields and aim radius) with steps 0.25 / 1 / 0.05 / 0.25 / 0.25; the problem file names its own `free` list. `MatchConfig.ExecuteBounty` is a delta field (an integer with `[Min(0)]`, not deny-listed) and may be listed with an explicit `max`.
+
+Leave Play mode first (Solve refuses in Play mode). `-cw_timescale` (above, solo dev builds) is for runs of the real game at speed; the oracle itself does not need it.
+
+`publish_delta.py` reads `UGS_SERVICE_KEY_ID`, `UGS_SERVICE_SECRET`, `UGS_PROJECT_ID` (and optionally `UGS_ENV_DEV_ID` / `UGS_ENV_PRODUCTION_ID`) from the environment only. After a publish, start a build and check `bal=<hash>` in the Session log line or the F1 HUD matches the hash the tool printed; publish to `dev` first, production only as its own deliberate step. Tests: `python -I -m unittest discover -s tools/balance/tests -t tools/balance/tests` (fake HTTP, temporary copies of the Data folder; no network, no writes to `Assets/`). The `/balance` user skill drives all of this.
+
 Always on (breadcrumbs): `MatchOverlays` `Cover on/off`, `Cover off: covered= lateJoin= reducedMotion=`, `GET READY held Xs`; `ArenaReadiness` `Render tier: rp= quality= post= haze=`; `Reveal` `first-use hitspark|invisibility|fencehole|telegraph frame=N` (once per scene load); `Fusion` join / leave / master change / shutdown with `cover= revealed= state=`.
 
 ### Auto-test (dev-tools builds)
@@ -460,10 +559,14 @@ Always on (breadcrumbs): `MatchOverlays` `Cover on/off`, `Cover off: covered= la
 | `cw_autostart N` | host: press the waiting room's START once N humans are in (1 = at once) |
 | `cw_autostart_timeout S` | …or after S seconds with whoever is there (default 90) |
 | `cw_autoloop N` | host: PLAY AGAIN for N extra rounds (round 2+ re-STARTs as soon as the previous round's humans are back, max 15 s: `AutoTest loop restart humans=k wait=Xs`), then stay on the results; joiners just follow. Every peer logs `AutoTest loop round=k/N`; the host logs an Error if its PLAY AGAIN did not restart the round within 10 s |
-| `cw_autoplay 1` | fake local input: piles → base, weave, unstick, an ability every 3 s |
+| `cw_autoplay 1` | fake local input: piles → base, weave, unstick, an ability every 3 s. Runs on **simulation time** (BL-208): one decision per two ticks (`AutoPlayInputProvider.DecisionStepSeconds`), holds and press latches in sim seconds, so a time scale changes the speed of the match, not what the bird decides per second of it |
+| `cw_personality aggressive\|runner\|balanced\|fighter` | this seat's auto-play style (default: PlayerId mod 3, which never gives the fighter). **fighter** plays the kit's attacks at legal targets through the normal input path: Stun / Shove at the nearest rival in reach, a rival with a Peck cast running first; Steal at a loaded rival in reach; Spoiler: mark, chase the marked rival, stun it so the stun outlives the 3 s arm, press Kill; Thief (`-cw_perk Assassin_Thief`): walk at the rival carrying the loot mark from any distance and Steal it in reach, whatever it carries (BL-217; abandoned while it is shelled or behind its base wall). It forages and banks in between and casts nothing else (`FighterTactics`) |
+| `cw_seed N` | dev tools, solo: fixes the arena's interior obstacles, the corner permutation, the bot kit lineup and `UnityEngine.Random` (`DevSeed`); the MapGen line reads `solo-random (seed N)`. Windows command line only. Same seed + same `cw_perk` / `cw_botperks` / `cw_personality` = the same match to start from |
 | `cw_devmode 1` | Developer Mode on |
 | `cw_profile NAME` | Unity Services authentication profile (A-Z a-z 0-9 - _, max 30; other characters dropped). Give each EXE on one PC its own (`-cw_profile client2`): they otherwise share one anonymous identity and the second join fails with "player is already a member of the lobby". Unset: default profile |
+| `cw_timescale N` | simulation speed of a **solo** match (dev tools only; 1 to 20, clamped; shared matches ignore it). Auto-play, the invariant probes and the Telemetry first-contact check run on simulation time (`SimClock`), so the round-start probes hold at any speed; what still varies between speeds is in "Accelerated runs" below |
 | `cw_hud 1` / `cw_hud 2` | overlay at boot: 1 = compact one-line strip (FPS \| p95 \| hitches \| Visual \| RTT, top-left, translucent; leaves the match HUD visible), 2 = full panel |
+| `cw_warriorshots 1` | dev tools: photographs the Warrior kits' feedback (BL-227), one PNG per state into the shot folder, the first time the HUD really draws it (`AutoTestDriver.Warrior.cs`; the Enforcer shots rely on the fighter auto-play, so add `cw_autoplay`). As the Enforcer (`-cw_perk Warrior_Enforcer -cw_personality fighter`): `warrior-fresh`, `warrior-pips`, `warrior-hex-amount`, `warrior-pop-debt`, `warrior-pop-fresh`, `warrior-pop-cash` (pops are shot 0.25 s after the event). As the Bully (`-cw_perk Warrior_Bully`): `warrior-lock`, `warrior-pop-take`. With a bot Enforcer in the match (`-cw_botperks Warrior_Enforcer,...`): `warrior-owe`, the victim's YOU OWE cue. **One dev hook, logged:** if no `warrior-owe` has been shot 6 s into a round, one bot Enforcer reports a Stun hit on the local chicken through `EnforcerDebts.OnHit` (authority only; in a solo match this peer owns every bot), repeated every 4 s until the cue is shot; the debt is real and decays as any. Log line `AutoTest warriorshots dev-hook`. |
 
 Android (`-e` string extras; `--ei` / `--ez` work too). **Always use `am start -S`** (force-stop first): the extras are read once per process and then removed from the intent, and an activity re-opened from Recents ignores them, so a run never re-hosts / re-joins by accident:
 
@@ -486,6 +589,16 @@ CluckWars.Diagnostics.AutoTest.EditorClear();
 ```
 
 A production build given any `cw_*` key logs one Warn (`AutoTest ignored: dev tools not available in this build`) and does nothing else.
+
+### Accelerated runs and the fighter (BL-208, slice 1, 2026-11-21)
+
+`tools/test-session/scenario-bots.ps1` (Windows EXE only, no adb) drives both runs; `tools/test-session/bots-compare.py LABEL=client1.log ...` tables per-seat banked food from the MATCH SUMMARY blocks and counts Invariant FAIL / Error / Telemetry lines. Output goes to `Captures/bots-<date>/<Label>`.
+
+- **Accelerated solo:** `scenario-bots.ps1 -Mode timescale -Scale 5 -Seed 20261121 -Perk Warrior_Enforcer -BotPerks Warrior_Bully,Fatty_Hoarder,Speedy_Slippery -Personality runner`. Same seed and seat flags give the same world (`World ... static=` hash and the corner permutation match at every speed).
+- **Fixed in slice 1:** auto-play and the invariant probes (round-start delay, base-intrusion and aura-orphan timers) read the runner's simulation time (`SimClock`), not `Time.unscaledTime` / `realtimeSinceStartup`; auto-play decides once per two ticks (`TickCadence`, `AutoPlayInputProvider.DecisionStepSeconds`). Before: the round-start probe waited a real 0.5 s, which is 5 s of match at x10 (chickens already walking, pile eaten, timer down), so x10 and x20 logged 74 and 83 Error lines; the peck cadence (0.8 s), cast cadence (3 s), stuck window (2 s) and press holds were real seconds, i.e. N times slower in game terms. After: 0 Invariant FAIL and 0 Error at x1, x5 and x10.
+- **Still varies (measured):** per-seat banked food. Two runs at the SAME speed and seed differ as much as runs at different speeds (x1 against x1: up to 31 food on a seat in a round), so the spread is run-to-run chaos, not the time scale: the stick is set once per rendered frame and Fusion reads it per tick, so the tick at which an input starts depends on the frame phase, and the bots, collisions and Peck cuts amplify that. Seat means over 3 rounds x 4 seats stay within 22.7 to 29.6 food at x1, x1 repeat, x5, x5 repeat and x10, no trend with speed. Use means over many matches (the simulator's validation does), never one seat of one match. Full determinism needs the stick computed inside `OnInput` per tick; not done.
+- **Four clients, fighters:** `scenario-bots.ps1 -Mode fighters -Rounds 6`: Spoiler/fighter (host), Warrior_Bully/fighter, Fatty_Hoarder/runner, Speedy_Slippery/runner. The fighter plays Stun / Shove / Steal at legal targets and the Spoiler marks, chases, stuns and kills (`FighterTactics`).
+- **Telemetry** lines: see the `Telemetry` row under Source tags. Check one against `MatchConfig.asset` (`ExecuteBounty`): `kill ... bounty=` must equal it.
 
 ---
 
@@ -513,6 +626,7 @@ A production build given any `cw_*` key logs one Warn (`AutoTest ignored: dev to
 | `CargoHud` | (legacy IMGUI, disabled by MatchHud on Awake) |
 | `Session` | boot / quality / Performance Mode identity line (every build) |
 | `Perf`, `Sync`, `Visual`, `AutoTest` | test-session probes (dev-tools builds) |
+| `Telemetry` | match events for Balance Oracle v2 (BL-208), `Info`, every build: `steal tick= thief= victim= amount=` (victim's authority, what really drained), `peckcut tick= pecker= class= cause=stun\|shove\|execution\|empty-pile` (pecker's authority), `kill tick= killer= victim= payout= bounty= victim_cargo= gained= unfit= victim_pecking=` (killer's authority; payout = bounty + victim_cargo, bounty = `MatchConfig.ExecuteBounty`, victim_cargo = what the victim carried and the execute drained; the loot is ordinary cargo held to the killer's free room since 2026-11-24, so `gained` is what really went into his cargo and `unfit` = payout - gained is what did not fit and is gone, victim's beak first, then the bounty), `lootdraw tick= thief= victim= candidates= chance=` (a Thief's loot mark was drawn; the Thief's authority; chance = the victim's share of the lottery's weights), `loottake tick= thief= victim= stolen= bounty= unfit=` (a marked steal was paid, written by the Thief's authority after the victim's authority confirmed it; stolen = the victim's food that fitted, bounty = the loot bounty that fitted, unfit = the bounty that did not fit and is lost; the victim's own `steal` line carries the drain, so a marked steal is one `steal` line on the victim's peer and one `loottake` line on the Thief's, none when the take was 0), `lootmove tick= thief= victim= age= reason=timeout\|gone` (a mark ended unpaid: it was old with Steal on cooldown, or its bird left play), `contact tick= seat= rival= round= t= dist=` (first time per round a chicken is within the smallest offensive reach of another; the invariant probe, authority chickens only). Seats are `B<corner>` for a bot, `P<playerId>` for a human. Each event is written by one peer, so a session log set holds each once; a solo log holds all |
 | `Reveal`, `ArenaReadiness`, `MatchOverlays` | reveal gate + first-use breadcrumbs |
 
 ---
@@ -628,7 +742,7 @@ F1 toggles the Debug HUD for live state; F2 shows the balance panel.
 
 ### T2 — Intro input latch (Stage I.3 edge case)
 
-During the 3-2-1 countdown, **mash Q / E / R and the touch ability hexes**.
+During the 3-2-1 countdown, **mash the four slot keys (Scheme A arrows, or Q / W / R / E on Scheme B) and the touch ability hexes**.
 
 **Pass:** nothing fires on match frame one — no `[Ability]` activation logs until
 after `GO!`. A cast landing at t=0 means the latch-clear regressed.

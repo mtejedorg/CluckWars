@@ -93,8 +93,8 @@ namespace CluckWars.Tests
         {
             var a = Shipped();
             Assert.AreEqual(0.55f, a.AuraSlowFactor, 1e-6f, "slow factor (WP4 moves no number)");
-            Assert.AreEqual(5.4f, a.AuraRadius, 1e-6f, "radius");
-            Assert.AreEqual(3f, a.Duration, 1e-6f, "duration");
+            Assert.AreEqual(6.48f, a.AuraRadius, 1e-6f, "radius (5.4 x1.2, Maestro 2026-11-05)");
+            Assert.AreEqual(5f, a.Duration, 1e-6f, "duration (Slow Area placeholder, Maestro 2026-11-13)");
             Assert.AreEqual(AreaEffectKind.Aura, a.AreaKind);
         }
 
@@ -115,13 +115,12 @@ namespace CluckWars.Tests
             Assert.IsNull(AreaEffectSpawner.Refusal(spec, 1), "the spawner accepts the shipped aura");
 
             string activate = Body(AuraPath, "public override void OnActivate(AbilityContext ctx)");
-            StringAssert.Contains("AreaEffectSpawner.Spawn(ctx, spec,", activate);
+            StringAssert.Contains("SpawnArea(ctx, Spec(ResolveActiveDuration(ctx.Controller)));", activate);
             StringAssert.DoesNotContain("Effects.", activate, "no effect-stack channel any more");
-            string deactivate = Body(AuraPath, "public override void OnDeactivate(AbilityContext ctx)");
-            StringAssert.DoesNotContain("Effects.", deactivate);
-            StringAssert.DoesNotContain("Despawn", deactivate, "the zone despawns itself (slot-inactive rule)");
+            Assert.AreEqual(typeof(AbilityBaseSO), typeof(FeatherAuraAbilitySO).GetMethod(nameof(AbilityBaseSO.OnDeactivate)).DeclaringType,
+                "nothing to undo at the end of the run: the zone despawns itself (slot-inactive rule)");
             string gate = Body(AuraPath, "public override bool CanActivate(AbilityContext ctx)");
-            StringAssert.Contains("if (!ctx.CanSpawnZone(Source, \"Feather Aura\")) return false;", gate,
+            StringAssert.Contains("if (!base.CanActivate(ctx)) return false;", gate,
                 "refuses before the cast and its cooldown when PrefabRegistrySO.AbilityZone is unassigned");
             StringAssert.Contains("AreaEffectSpawner.Refusal(spec, ctx.Slot)", gate,
                 "the spawner's one failure (a refused spec) is checked BEFORE the cooldown is charged, so OnActivate's spawn cannot fail");
@@ -203,7 +202,7 @@ namespace CluckWars.Tests
 
             string confirm = Body(ZonePath, "private void ConfirmEachFirstEntry()");
             StringAssert.Contains("if (!IsCaught(chicken, center, radius) || !_confirmed.Add(chicken.Id)) continue;", confirm);
-            StringAssert.Contains("NotifyAttacker(center)", confirm, "B6: the bearing points at the centre = the caster");
+            StringAssert.Contains("RaiseAttackerNamed(center)", confirm, "B6: the bearing points at the centre = the caster");
             StringAssert.Contains("NotifyOwnerZoneTriggered(Runner)", confirm);
             StringAssert.DoesNotContain("_slowZoneOccupied", confirm);
         }
@@ -219,24 +218,24 @@ namespace CluckWars.Tests
 
             // "Aura already up": bots go through the same TryActivate -> CanActivate gate as players (no overlapping
             // auras, see the next test), and also refuse while any of their slots runs.
-            StringAssert.Contains("if (AnyAbilityActive) return false;", Body(AbilityCtlPath, "public bool BotTryActivate(int slot)"));
+            StringAssert.Contains("if (!BotMayPress(AnyAbilityActive, repress,", Body(AbilityCtlPath, "public bool BotTryActivate(int slot)"));
             StringAssert.Contains("TryActivate(slot);", Body(AbilityCtlPath, "public bool BotTryActivate(int slot)"));
         }
 
         [Test]
         public void ASecondAura_IsRefusedWhileTheFirstLives_EvenAtAQuarterCooldown()
         {
-            // The shipped numbers alone (7 s cooldown > 3 s aura) are not the guarantee: a cooldown passive can go to x0.25.
+            // The shipped numbers alone (7 s cooldown > 5 s aura) are not the guarantee: a cooldown passive can go to x0.25.
             var a = Shipped();
-            var relentless = ScriptableObject.CreateInstance<RelentlessPassiveSO>();
+            var bully = ScriptableObject.CreateInstance<BullyPassiveSO>();   // the cooldown passive since 2026-11-05
             try
             {
-                relentless.CooldownMultiplier = 0.25f;
-                float cd = relentless.ModifyCooldown(a.Cooldown, a, null);
-                Assert.AreEqual(1.75f, cd, 1e-4f);
+                bully.CooldownMultiplier = 0.25f;
+                float cd = bully.ModifyCooldown(a.Cooldown, a, null);
+                Assert.AreEqual(1.75f, cd, 1e-4f);   // 7 s x 0.25 (Slow Area cooldown, 2026-11-13)
                 Assert.Less(cd, a.Duration, "fixture: at x0.25 the cooldown is up while the aura still lives");
             }
-            finally { UnityEngine.Object.DestroyImmediate(relentless); }
+            finally { UnityEngine.Object.DestroyImmediate(bully); }
 
             // So the refusal is explicit: a live aura of this owner that ends with this slot blocks the re-cast.
             Assert.IsTrue(AreaEffectRules.BlocksRecast(ZoneAnchor.Caster, sameOwner: true, zoneSlot: 1, castSlot: 1));
@@ -264,7 +263,8 @@ namespace CluckWars.Tests
 
         private static RoundInvariants.AuraVictimTally Run(RoundInvariants.AuraVictimTally t, float from, float to, bool deep, bool snared)
         {
-            for (float now = from; now < to; now += 1f / 60f) t = RoundInvariants.SampleAuraVictim(t, deep, snared, now);
+            for (float now = from; now < to; now += 1f / 60f)
+                t = RoundInvariants.SampleAuraVictim(t, deep, snared, RoundInvariants.AuraExcuse.None, now);
             return t;
         }
 

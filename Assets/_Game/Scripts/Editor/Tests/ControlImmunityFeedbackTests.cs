@@ -124,6 +124,8 @@ namespace CluckWars.Tests
         private static readonly string[] ControlDelivery =
         {
             "RPC_ApplyStun", "RPC_ApplyRoot", "RPC_ApplyAbilitySlow", "RPC_ApplyKnockback",
+            // A20: abilities reach those four through the caster's two senders.
+            "SendControl(", "KnockAway(",
         };
 
         /// <summary>Anything a target receives that immunity does <i>not</i> stop. Cargo is
@@ -131,7 +133,9 @@ namespace CluckWars.Tests
         /// the wrong thing — so an ability that also robs is never "immune-proof".</summary>
         private static readonly string[] NonControlDelivery =
         {
-            "RPC_DrainStolen", "CreditStealAndDrain", "AssassinExecute",
+            "RPC_DrainStolen", "RequestSteal", "AssassinExecute",
+            // A20: the one steal entry point.
+            "StealFrom(",
         };
 
         // ---- 1. The split itself: eligibility must not have moved ------------
@@ -426,8 +430,10 @@ namespace CluckWars.Tests
             foreach (var path in new[] { HitFeedbackPath, ControlVfxPath })
             {
                 string src = StripComments(Read(path));
-                StringAssert.Contains("KnockbackEventId", src,
-                    $"{Path.GetFileName(path)} must still observe real knockbacks.");
+                StringAssert.Contains(".Knockback += OnKnockback", src,
+                    $"{Path.GetFileName(path)} must still observe real knockbacks (ChickenLocalEvents.Knockback).");
+                StringAssert.DoesNotContain(".SelfImpulse +=", src,
+                    $"{Path.GetFileName(path)} must not subscribe to the self-applied impulse.");
                 StringAssert.DoesNotContain("SelfImpulseEventId", src,
                     $"{Path.GetFileName(path)} drives the vocabulary of BEING HIT — flash, recoil, " +
                     "victim-tier shake, ground shockwave. A self-applied dodge must not reach it.");

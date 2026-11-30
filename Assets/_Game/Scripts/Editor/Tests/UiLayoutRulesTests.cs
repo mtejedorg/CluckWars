@@ -210,8 +210,8 @@ namespace CluckWars.Tests
             Assert.IsTrue(UiLayoutRules.BelowFontFloor(21f, 28f), "a 28 px hex label at 0.75 scale");
             Assert.IsFalse(UiLayoutRules.BelowFontFloor(30f, 30f));
 
-            Assert.IsNotNull(UiLayoutAllowList.Find(UiRule.U4, s => s == ".cw-menu-build", null, 28f), "the build stamp may sit at 28 px");
-            Assert.IsNull(UiLayoutAllowList.Find(UiRule.U4, s => s == ".cw-menu-build", null, 24f), "but never under its entry's floor");
+            Assert.IsNotNull(UiLayoutAllowList.Find(UiRule.U4, s => s == ".cw-slot-box__num", null, 28f), "the slot number badge may sit at 28 px");
+            Assert.IsNull(UiLayoutAllowList.Find(UiRule.U4, s => s == ".cw-slot-box__num", null, 24f), "but never under its entry's floor");
             Assert.IsNull(UiLayoutAllowList.Find(UiRule.U4, s => s == ".cw-btn", null, 28f), "a button label is load-bearing");
         }
 
@@ -385,7 +385,13 @@ namespace CluckWars.Tests
             Assert.Greater(installer.IndexOf("Bind<MenuShotsDriver>()", diag, System.StringComparison.Ordinal), diag);
 
             string menu = Read("Assets/_Game/Scripts/UI/MenuUiController.cs");
-            StringAssert.Contains("AutoTestIdle => AutoTestPagesReady && !CluckWars.Diagnostics.MenuShotsDriver.Holding", menu);
+            // A5 (audit batch 4): the hold is combined by the auto-test driver; the menu (presentation) names no diagnostics type.
+            string driver = Read("Assets/_Game/Scripts/Diagnostics/AutoTestDriver.cs");
+            StringAssert.Contains("menu != null && menu.AutoTestPagesReady && !MenuShotsDriver.Holding;", driver);
+            StringAssert.Contains("while (!MenuIsIdle(menu))", driver, "the menu flow waits on the pages AND the menu-shot hold");
+            StringAssert.Contains("public bool AutoTestPagesReady =>", menu);
+            StringAssert.DoesNotContain("MenuShotsDriver", menu);
+            StringAssert.DoesNotContain("AutoTestIdle", menu);
             StringAssert.Contains("public bool AutoTestShowPage(string id)", menu);
 
             string probe = Read("Assets/_Game/Scripts/Diagnostics/UiLayoutProbe.cs");

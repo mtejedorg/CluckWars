@@ -42,7 +42,7 @@ namespace CluckWars.Abilities
         [Min(1f)] public float SidestepImpulse = 11f;
 
         // Self-only: nothing is aimed at, so the indicator marks the caster's own ring.
-        public override AbilityAimShape AimShape => AbilityAimShape.None;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.None;
         public override bool AffectsSelf => true;
         public override bool AffectsEnemies => false;
 
@@ -51,7 +51,7 @@ namespace CluckWars.Abilities
             var caster = ctx.Controller;
 
             var right = caster.transform.right;
-            right.y = 0f;
+            right = Planar.Flat(right);
             if (right.sqrMagnitude < 0.0001f) return;
 
             // RPC_ApplySelfImpulse, not RPC_ApplyKnockback — same impulse, same physics, same
@@ -63,7 +63,5 @@ namespace CluckWars.Abilities
             // direction is exactly how the game says "you were hit from off-screen".
             caster.RPC_ApplySelfImpulse(right.normalized * SidestepImpulse);
         }
-
-        public override void OnDeactivate(AbilityContext ctx) { }
     }
 }

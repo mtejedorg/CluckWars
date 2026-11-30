@@ -4,8 +4,9 @@ using CluckWars.Localization;
 namespace CluckWars.Abilities
 {
     /// <summary>
-    /// <b>Speedy.</b> Dumps the whole beakful into the base in one motion instead of unloading
-    /// at a walk.
+    /// <b>Retired 2026-11-05</b> (Maestro): its job became Featherfoot's permanent deposit-rate multiplier
+    /// (<see cref="FeatherfootPassiveSO.DepositRateMultiplier"/>). Kept in the repo, out of the registry and every kit.
+    /// Was: <b>Speedy.</b> Dumps the whole beakful into the base in one motion instead of unloading at a walk.
     /// </summary>
     /// <remarks>
     /// <b>This was a passive until 2026-08-23, and moving it is a balance fix, not a
@@ -23,13 +24,15 @@ namespace CluckWars.Abilities
     /// gain costs a slot".
     ///
     /// <b>Still SCT-sensitive.</b> It moves banking time directly, so its multiplier and
-    /// duration belong to <c>BalanceOracle</c>, not to hand-tuning — the values here are a
+    /// duration move the Balance Oracle's numbers (it reports them; read its report before tuning) — the values here are a
     /// starting point deliberately well below the passive's old permanent 6x.
     /// </remarks>
     [CreateAssetMenu(fileName = "QuickDrop",
         menuName = "Cluck Wars/Ability/Utility/Quick Drop", order = 7)]
     public sealed class QuickDropAbilitySO : AbilityBaseSO
     {
+        public override AbilityJob Job => AbilityJob.Bank;
+
         public override string DescriptionKey => UiKeys.AbilityQuickDropDesc;
         public override (string name, object value)[] DescriptionArgs() =>
             new (string, object)[] { ("mult", Num(DepositRateMultiplier)), ("secs", Num(Duration)) };
@@ -56,7 +59,7 @@ namespace CluckWars.Abilities
         [Range(1.1f, 8f)] public float DepositRateMultiplier = 4f;
 
         // Self-only: nothing is aimed at, so the indicator marks the caster's own ring.
-        public override AbilityAimShape AimShape => AbilityAimShape.None;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.None;
         public override bool AffectsSelf => true;
         public override bool AffectsEnemies => false;
 

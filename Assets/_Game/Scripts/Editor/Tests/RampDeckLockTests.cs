@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
@@ -12,11 +13,15 @@ namespace CluckWars.Tests
     /// </summary>
     public class RampDeckLockTests
     {
-        private const string Menu = "Assets/_Game/Scripts/UI/MenuUiController.cs";
+        private const string Menu = "Assets/_Game/Scripts/UI/MenuUiController (partials)";
         private const string Theme = "Assets/UI/Styles/CluckWarsTheme.uss";
 
         private static string Read(string rel) =>
             File.ReadAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), rel));
+
+        private static string ReadMenu() =>
+            string.Concat(Directory.GetFiles(Path.Combine(Path.GetDirectoryName(Application.dataPath), "Assets/_Game/Scripts/UI"),
+                "MenuUiController*.cs").Select(File.ReadAllText));
 
         private static string Body(string src, string signature)
         {
@@ -35,7 +40,7 @@ namespace CluckWars.Tests
         [Test]
         public void AddDeckCard_DecidesNoLockAtBuildTime()
         {
-            string body = Body(Read(Menu), "private void AddDeckCard(");
+            string body = Body(ReadMenu(), "private void AddDeckCard(");
             StringAssert.DoesNotContain("IsAbilityLocked(", body, "a build-time lock is stale once the journal loads");
             StringAssert.DoesNotContain("IsRampLockedCard(", body, "a build-time lock is stale once the journal loads");
         }
@@ -43,7 +48,7 @@ namespace CluckWars.Tests
         [Test]
         public void RefreshDeck_TogglesTheRampLock_UnderItsOwnClass()
         {
-            string body = Body(Read(Menu), "private void RefreshDeck(");
+            string body = Body(ReadMenu(), "private void RefreshDeck(");
             StringAssert.Contains("\"cw-ability-card--ramp-locked\"", body);
             StringAssert.Contains("IsRampLockedCard(", body);
         }
@@ -51,7 +56,7 @@ namespace CluckWars.Tests
         [Test]
         public void UnlockChanges_RefreshTheDeck()
         {
-            string src = Read(Menu);
+            string src = ReadMenu();
             StringAssert.Contains("OnUnlocksChanged += OnUnlocksChanged", src);
             StringAssert.Contains("OnUnlocksChanged -= OnUnlocksChanged", src);
             StringAssert.Contains("RefreshDeck()", Body(src, "private void OnUnlocksChanged("));

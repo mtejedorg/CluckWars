@@ -62,18 +62,18 @@ namespace CluckWars.Abilities
         /// </summary>
         public override bool RequiresEnemyInRange => false;
 
-        public override AbilityAimShape AimShape => AbilityAimShape.SelfCircle;
+        public override AbilityAimShape AuthoredAimShape => AbilityAimShape.SelfCircle;
         public override float AimRadius => Reach;
 
         /// <summary>Only rivals in the rear arc eat the dust.</summary>
         protected override bool ExtraTargetFilter(ChickenController caster, ChickenController candidate)
         {
             var toTarget = candidate.transform.position - caster.transform.position;
-            toTarget.y = 0f;
+            toTarget = Planar.Flat(toTarget);
             if (toTarget.sqrMagnitude < 0.0001f) return false;
 
             var back = -caster.transform.forward;
-            back.y = 0f;
+            back = Planar.Flat(back);
 
             float angle = Vector3.Angle(back, toTarget.normalized);
             return angle <= RearArcAngle;
@@ -92,9 +92,7 @@ namespace CluckWars.Abilities
 
             GatherTargets(caster, _scratch);
             for (int i = 0; i < _scratch.Count; i++)
-                _scratch[i].RPC_ApplyAbilitySlow(SlowSeconds, SlowFactor, caster.Id);
+                SendControl(caster, _scratch[i]);
         }
-
-        public override void OnDeactivate(AbilityContext ctx) { }
     }
 }
