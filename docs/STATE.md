@@ -11,6 +11,22 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## Progression on develop (merge 2026-11-30, branch `feature/progression`)
+
+- **What the merge did.** `develop` was merged into `feature/progression` (`384fb789`): progression slices 0-4 now sit on the current gameplay. Its own older state log is archived in `docs/progression/STATE_LOG.md`. Layout: `Scripts/Progression/` (29 files) compiles into `CluckWars.Gameplay` through an `.asmref` (rows: `docs/FILE_STRUCTURE.md`, `AssemblyLayoutTests`); the menu side is `UI/MenuUiController.Progression.cs` and `UI/ProfileController.cs`. Rules: ARCH-PRG-01 to ARCH-PRG-06 and gap G-23 (hard-coded text) in the rules docs.
+- **Decisions taken in the merge.** (1) The onboarding ramp gates CLASSES only (fixed kits make ability locks meaningless); ramp grants carry no ability keys; step 2 clears at 20 banked in total. (2) The progression folder goes into Gameplay by `.asmref`, not a sixth assembly; the gameplay-to-progression boundary is a source scan, not the compiler. (3) Events are announced at settlement, after the credit: `ResourceStolen` at the three thief-side settlements in `ChickenCargo`, `ResourceBanked` at `RPC_SettleDeposit`, `AbilityResolved` in `AbilityController.TryActivate`, `OpponentDisabled` in `ChickenMatchStats.RPC_CreditKill`; the round end is polled, never `ChangeDetector`. The old `AnnounceExecuteSteal`, `ReceiveStolen` and `CreditStealAndDrain` are gone.
+- **Test result.** EditMode batch 4890/4892. Open: `OracleReferenceTests.Measured_EqualsTheAcceptedReference` and `MatchSimFarmTests` CentreFirst fail, not caused by progression: they need an oracle "Record baseline" decision after the 2026-11 speed flatten. `MarkScreenEffect` render flake passes on rerun.
+- **Open items.**
+  - DQ2: the control goal and the "Disable a Rival" daily are unreachable for some kits (Thief, Hoarder; Death Mark exists only in the Spoiler kit).
+  - DQ3: bonus Grain is re-derived from live content on every load (fine until a Grain sink exists; no player journal exists).
+  - DQ4: mastery is per class, not per kit.
+  - B5: progression text is hard-coded English, not scanned by `UiTextTests` (CODE_RULES G-23).
+  - B6: the locked-class refusal message lands on GEAR UP; the mastery ring overlaps the selected check.
+  - `AutoTestDriver` now sets `MenuUiController.AutoTestBypassRamp` (dev-tools only).
+  - NOT done: delete the dead `AbilityBaseSO.DefaultIcon` (re-added by the merge, nothing reads it).
+
+---
+
 ## 2026-11-27 - Thief loot mark v2 and flatter class speeds, shipped to Play (BL-217, `develop`)
 
 - **Two commits on `develop`:** `4ffb32f3` the loot mark rule v2 (candidates carry 6, last resort 1; soft 8 m home radius; never the same victim twice in a row; kept through Steal cooldown unless he goes home or drops below 3; stalled draw after 5 s of nothing; the bot drops a mark it cannot reach); `d052ff55` class speeds Fatty 10.9, Warrior 11.3, Sneaky 11.4 (Speedy 12.15 unchanged). Detail: the design doc's "v2" section and its 2026-11-27 additions.
@@ -368,7 +384,7 @@ The four Notion pages (GDD v0.3, TDD v0.1, Art Direction v0.1, Classes) were mig
 ## 🌿 2026-11-19 - Branches: develop = balance, progression parked (Maestro)
 
 - `develop` now points at the tip of `balance` (`e177474a`), local and origin (forced with a lease pinned to the old tip `f9a72a3e`). The old `develop` (progression slices 0-4 merged as `c74e5903`, plus the 16 site/docs commits on top) is kept as `feature/progression`, pushed to origin at `f9a72a3e`; nothing was lost (0 commits missing, checked). `main` untouched (`384cfa6e`, 6 ahead and 2 behind origin).
-- **Next:** human test BL-124, then `balance` into `main` (BL-163, closes PR 3), then fast-forward `develop` to `main`. There is no rebase of `develop` any more: read the older "rebase `develop` onto `main`" lines below as this. Progression returns by merging `feature/progression`; its `ability.egg_shell` unlock key must then be dropped or remapped (Egg Shell is out of the registry).
+- **Next:** human test BL-124, then `balance` into `main` (BL-163, closes PR 3), then fast-forward `develop` to `main`. There is no rebase of `develop` any more: read the older "rebase `develop` onto `main`" lines below as this. Progression returns by merging `feature/progression`; its `ability.egg_shell` unlock key must then be dropped or remapped (Egg Shell is out of the registry). *(2026-11-30: settled by the merge, see "Progression on develop" at the top; the ramp carries no ability keys now.)*
 
 ---
 
@@ -999,7 +1015,7 @@ Maestro's answers of 10 Nov (spec §12): e9c + note "always draw the player abov
 - **Bot fix (pre-existing):** a Spoiler bot never pressed Kill: the one-at-a-time gate refused it while its own Ambush (1 s run = the stun) was active. `AbilityBaseSO.BotIgnoresOneAtATime` (Death Mark only).
 - **Diagnostics:** the round-start `cooldowns-zero` invariant expects Death Mark's opening cooldown; a proxy (which cannot see a remote loadout) accepts either nothing or the opening cooldown on any slot.
 - **Protocol: CHANGED.** New RPC `AssassinExecute.RPC_RefundShelledKill`; `RPC_ExecuteRemoval` is bounded by the attacker's `RemovalSeconds` (3 s), so an older receiver (2 s bound) refuses this build's kills. **All peers must run one SHA.** No `[Networked]` field added or removed.
-- **Rebasing `develop`:** progression's `ability.egg_shell` unlock key must be dropped or remapped (Egg Shell is out of the registry).
+- **Rebasing `develop`:** progression's `ability.egg_shell` unlock key must be dropped or remapped (Egg Shell is out of the registry). *(2026-11-30: settled by the merge, see "Progression on develop" at the top; the ramp carries no ability keys now.)*
 - **Open (Maestro):** BL-119 Featherfoot + Quick Drop; Free-mode pools are now Warrior 6, Speedy 6, Fatty 7, Assassin 7 (`EveryClass_HasEnoughLegalAbilities` relaxed from +4 to +3); Shadowstep with Underdog Surge (x1.4, about 12.8 m) can still cross two pinwheel arms (closest pair 9.85 m), and 9.1 m can cross an arm plus a pile (7.66 m) - 0.18 s, or no Underdog on Shadowstep, would close it; a marked Assassin who places his own mark sees his own hunt, not the victim darkness (one mark per viewer). Watch list: `docs/balance/human-test-baseline.md`.
 
 ---

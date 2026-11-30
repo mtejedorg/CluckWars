@@ -1485,6 +1485,7 @@ Highest regression risk first. Each gap was re-checked at b7c2616e (the evidence
 | G-20 | CODE-UI-08 | Gameplay-meaning colours outside `FeedbackTuning`: only player colours guarded | Scan `Visuals/`, `UI/`, `Input/` for `new Color(` outside the palette files, counted allow-list | M |
 | G-21 | CODE-DESIGN-16 | No frame-time check on the 30 fps Android target | Dev-tools p95 frame-time probe and a `verify.ps1` threshold | M |
 | G-22 | CODE-DESIGN-01 | `CooldownsKitsSlipperyTests.EachNewHook_HasExactlyOneProductionCallSite` does not cover reads of the new `PassiveAbilitySO.LootMark` property (known gap, 2026-11-24) | Add `LootMark` to the hook call-site list | S |
+| G-23 | CODE-TEXT-01, CODE-TEXT-03, CODE-TEXT-04, CODE-TEXT-10 | OPEN, not fixed (2026-11-30): progression strings are hard-coded English that `UiTextTests` never scans: `MenuUiController.Progression.cs` (the `" GRAIN"` suffix, line 145), `MatchOverlaysController.GrainLineText` (`"+N Grain"`, in `MatchOverlaysController.MatchEnd.cs`), `ProfileController.cs`, `Profile.uxml` text, `DailyTask.cs`, and the prose of the ramp, record and goal assets. No `UiKeys` constants or csv rows exist for them | Move the strings to `UiKeys` and `UiText.csv`; extend `LiteralTextHits` and the UXML test to `Progression/`, `ProfileController.cs` and `Profile.uxml` (same fix as G-01); read the asset prose through keys | M |
 
 **The ten highest-risk unenforced rules, one line each:** G-10 nothing runs the suite; G-01 literal-text guard blind to nine partial files; G-03 passive description prose hand-typed; G-02 placeholders not bound to their field; G-06 csv roster numbers typed; G-13 four wire/serialized enums without ordinal pins; G-09b audio service boundary unguarded; G-11 `UiElements` plumbing unguarded; G-12 compendium numbers hand-copied (stale now); G-09 magic-number thresholds and tunables unscanned.
 
@@ -1538,7 +1539,7 @@ Each line was confirmed at b7c2616e (repo files with `git show HEAD:`, `.claude/
 | All Android testing on the Pixel 9 | The device is the Pixel 10 Pro (ruling D16, 2026-11-14); PC EXE clients only while no phone is connected: CODE-TEST-11 |
 | Fixed, non-following camera (TDD) | Follow camera: Appendix A |
 | `IAudioService.PlaySFX(AudioClip, Vector3)` | Typed `SfxId`: CODE-AUD-01 |
-| Progression rules (one `IMatchEventSink`, `ChickenCargo.ReceiveStolen` chokepoint, two wallets, commit each slice on QA plus green suite) | Not on this branch: `IMatchEventSink` does not exist at b7c2616e; the rules apply on `develop` / `feature/progression` |
+| Progression rules (one `IMatchEventSink`, `ChickenCargo.ReceiveStolen` chokepoint, two wallets, commit each slice on QA plus green suite) | In force since the 2026-11-30 merge: ARCH-PRG-01 to ARCH-PRG-06. `ReceiveStolen` is gone; a steal is announced at the three thief-side settlements (ARCH-PRG-02). The wallet and commit-per-slice lines are history |
 | Assassin execute counts as a steal for transferred cargo only (2026-09-12) | Reworked with the Death Mark / Hunt kit; check against current code before relying on it |
 
 ## 10. Open questions for the owner

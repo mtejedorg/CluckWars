@@ -24,7 +24,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 - Status:        CURRENT (the rule is in force) | PARTIAL (in force, but only part of it is enforced; the entry says which part)
 ```
 
-**IDs are permanent.** `ARCH-<AREA>-nn`. A rule is never renumbered. A rule that dies moves to Appendix B with its ID, and its number is never reused. Areas: `LAY` layering, assemblies, weaving, constants placement, dependency direction · `DI` injection, services behind interfaces, scene-object lookup, registries and singletons · `NET` authority, RPCs, claims, latency, transfers, loadouts, networked layout · `EVT` replicated moments, observers, presenter inversion, presentation reading state, audio audience, the local-player accessor · `DATA` data-driven abilities, effects and classes, traits instead of types, one path per primitive, tables with totality tests · `ERR` logging and error surfacing.
+**IDs are permanent.** `ARCH-<AREA>-nn`. A rule is never renumbered. A rule that dies moves to Appendix B with its ID, and its number is never reused. Areas: `LAY` layering, assemblies, weaving, constants placement, dependency direction · `DI` injection, services behind interfaces, scene-object lookup, registries and singletons · `NET` authority, RPCs, claims, latency, transfers, loadouts, networked layout · `EVT` replicated moments, observers, presenter inversion, presentation reading state, audio audience, the local-player accessor · `DATA` data-driven abilities, effects and classes, traits instead of types, one path per primitive, tables with totality tests · `ERR` logging and error surfacing · `PRG` the progression layer: the match-event sink, where moments are announced, unlock keys, the onboarding ramp.
 
 ## Enforcement vocabulary
 
@@ -40,7 +40,7 @@ The index uses the first (primary) mechanism of each entry. An entry whose Statu
 
 **Path shorthand:** `Scripts/` = `Assets/_Game/Scripts/`; `Tests/` = `Assets/_Game/Scripts/Editor/Tests/`; `M/<file>` = the project's auto-memory folder `C:\Users\MARCO\.claude\projects\C--Users-MARCO-Documents-GitHub-CluckWars\memory\<file>`, which is outside the repo; `.claude/CLAUDE.md` is git-ignored and was read from disk. A bare `:N` after a test name is a line in that test's file.
 
-**Not covered here.** Progression-system rules, such as polling round end and never using a ChangeDetector for it (M/progression-system-plan.md:15), live on the progression branch. No progression code exists at `b7c2616e`.
+**Progression rules** are in section 3.7 (ARCH-PRG); the open gap in progression text is CODE_RULES G-23. Progression code lives in `Scripts/Progression/` and compiles into `CluckWars.Gameplay` by `.asmref` (FILE_STRUCTURE section 2).
 
 ## 2. Index
 
@@ -139,6 +139,12 @@ Every rule in this document. "Enforced" is the primary mechanism (the first one 
 | ARCH-ERR-06 | Log an RPC rejection as one rate-limited Warn with the stable prefix | TEST | PARTIAL |
 | ARCH-ERR-07 | Report a missing sound clip; keep silence only where it is designed and say so | TEST | PARTIAL |
 | ARCH-ERR-08 | Look up UXML elements through UiElements so a missing element is reported | NONE | CURRENT |
+| ARCH-PRG-01 | Let gameplay reach progression only through the IMatchEventSink contract, and progression import no gameplay | TEST | CURRENT |
+| ARCH-PRG-02 | Announce a steal only at the three thief-side settlements, after the credit; each other moment at its one settlement | TEST | CURRENT |
+| ARCH-PRG-03 | Poll the round end in GameManager.LateUpdate; never use a ChangeDetector for it | TEST | CURRENT |
+| ARCH-PRG-04 | Wrap the sink so a throwing sink never reaches gameplay | TEST | CURRENT |
+| ARCH-PRG-05 | Key every unlockable by a stable string key and pin the key set in a manifest | TEST | CURRENT |
+| ARCH-PRG-06 | Gate classes only with the onboarding ramp; a ramp step grants no ability key | TEST | PARTIAL |
 
 ## 3. Rules
 
@@ -890,6 +896,54 @@ One log path, a fixed line format, and one rule for which failures are loud: a w
 - Source: docs/CONVENTIONS.md:267, docs/STATE.md:60, docs/STATE.md:69
 - Status: CURRENT, but **not followed**: at `b7c2616e` the two audit greps find 182 bare `.Q` lookups in 9 files under `UI/` and `Input/`, and 53 inline `style.display =` assignments outside `UiElements.cs` in 11 files (for example Scripts/Input/TouchControlsController.Hud.cs:135). `UiElements.Bind` / `Query` are used only in `MenuUiController.cs`. The A22 pass converted `MenuUiController` only (docs/STATE.md:60).
 
+## 3.7 The progression layer (ARCH-PRG)
+
+Progression (profile, ledger, ramp, goals, mastery) is a meta layer: it listens to what gameplay announces and never changes core systems. Its code is `Scripts/Progression/`, in `CluckWars.Gameplay` by `.asmref`, so the compiler does not separate it from gameplay and source scans do.
+
+### ARCH-PRG-01 — Let gameplay reach progression only through the IMatchEventSink contract, and progression import no gameplay
+- Rule: Gameplay code names only the progression contract surface (`IMatchEventSink` and its payload types); UI code names only the read surface; progression code uses generic vocabulary and imports no gameplay namespace. No steal path writes cargo directly, and no bounty bag exists.
+- Why: both sit in one assembly (asmref), so only a scan keeps the layers apart.
+- Enforced by: TEST `ProgressionBoundaryTests.GameplayCode_NamesOnlyTheProgressionContractSurface`, `ProgressionBoundaryTests.UiCode_NamesOnlyTheProgressionReadSurface`, `ProgressionBoundaryTests.ProgressionCode_UsesGenericVocabulary_AndImportsNoGameplay`, `ProgressionBoundaryTests.ContractScan_IsNotBlind_ItSeesTheSinkInEveryConsumer`; the assembly row in `AssemblyLayoutTests`
+- Source: docs/progression/STATE_LOG.md (archived slice log); M/progression-system-plan.md
+- Status: CURRENT
+
+### ARCH-PRG-02 — Announce a steal only at the three thief-side settlements, after the credit; each other moment at its one settlement
+- Rule: `ResourceStolen` is announced only in `ChickenCargo`, through `AnnounceStolen`, at `RPC_SettleSteal`, `RPC_SettleMarkedSteal` and `RPC_CreditExecuteLoot`, after the thief's cargo is credited, and only for a positive amount. `ResourceBanked` is announced at `RPC_SettleDeposit`, `AbilityResolved` in `AbilityController.TryActivate`, `OpponentDisabled` in `ChickenMatchStats.RPC_CreditKill`. A request the victim can still refuse is never announced.
+- Why: an announcement before the settlement counts food nobody got.
+- Enforced by: TEST `MatchEventSinkTests.EmitSite_ResourceStolen_IsAnnouncedOnlyByChickenCargo_ThroughAnnounceStolen`, `EmitSite_AnnounceStolen_IsAnnounceOnly_Positive_AndForwardOnly`, `EmitSite_RpcSettleDeposit_AnnouncesBanked_OnlyWhatTheBaseBanked_BesideTheDepositStat`, `EmitSite_RpcCreditKill_AnnouncesOpponentDisabled`, `EmitSite_TryActivate_AnnouncesAbilityResolved_BesideTheCastEvent`, `StealPaths_DoNotUseTheRetiredCreditMethods`, `AssassinExecute_Press_AnnouncesNothing_TheLootSettlementDoes`
+- Source: Tests/MatchEventSinkTests.cs; ARCH-NET-07 (the food transfer it follows)
+- Status: CURRENT
+
+### ARCH-PRG-03 — Poll the round end in GameManager.LateUpdate; never use a ChangeDetector for it
+- Rule: The round start and end edges come from an announcer that `GameManager.LateUpdate` ticks on every peer by polling the round state. A `ChangeDetector` is never used for it.
+- Why: a detector misses the end on late joins and restarts (M/progression-system-plan.md:15). This is the poll case of ARCH-EVT-06.
+- Enforced by: TEST `MatchEventSinkTests.EmitSite_GameManagerLateUpdate_TicksTheAnnouncer_OnEveryPeer_AndNeverUsesAChangeDetector`, plus the edge tests `Edges_*` and `Announcer_*` in the same file
+- Source: M/progression-system-plan.md:15
+- Status: CURRENT
+
+### ARCH-PRG-04 — Wrap the sink so a throwing sink never reaches gameplay
+- Rule: The bound sink is `GuardedMatchEventSink`: an inner sink that throws is caught and logged once per event kind through `ILogService`; gameplay never sees the exception. `ProjectInstaller` binds it.
+- Why: progression is a listener; a profile bug must not stop a match (ARCH-EVT-09 for sinks).
+- Enforced by: TEST `MatchEventSinkTests.Guard_AThrowingInnerSink_NeverThrows_AndLogsExactlyOneErrorPerKind`, `Guard_AHealthyInnerSink_ReceivesEveryCallUnchanged_AndNothingIsLogged`, `ProjectInstaller_BindsTheMatchEventSink_AndItResolves`
+- Source: Scripts/Progression/GuardedMatchEventSink.cs
+- Status: CURRENT
+
+### ARCH-PRG-05 — Key every unlockable by a stable string key and pin the key set in a manifest
+- Rule: Each ability asset has a well-formed unique unlock key, filled once and never overwritten (a rename keeps its key); role keys are pinned; the set matches the committed manifest `Tests/UnlockKeyManifest.json`, so a changed key is a deliberate edit.
+- Why: profiles on disk refer to the keys; a silent change would lock or unlock the wrong thing.
+- Enforced by: TEST `UnlockKeyTests.UnlockKeys_MatchTheCommittedManifest`, `UnlockKeys_AreUnique`, `EveryAbilityAsset_HasANonEmptyWellFormedKey`, `RoleKeys_ArePinnedAndCoverEveryRole`, `AssignUnlockKeyIfMissing_NeverOverwrites_SoARenameKeepsTheKey`
+- Source: Tests/UnlockKeyTests.cs
+- Status: CURRENT
+
+### ARCH-PRG-06 — Gate classes only with the onboarding ramp; a ramp step grants no ability key
+- Rule: The ramp (four steps) unlocks CLASSES only, because fixed kits make an ability lock meaningless; every shipped `RampStepSO.AbilityKeysGranted` is empty. A step carries stable string keys, never an asset reference. Step 2 clears at 20 banked in total. `AutoTestDriver` skips the ramp only through `MenuUiController.AutoTestBypassRamp`, and only with dev tools.
+- Why: an ability lock the kit cannot honour only strands the player; a baked reference goes stale when the roster changes (M/bot-loadout-staleness-bug.md).
+- Enforced by: TEST (the structure) `RampStepStructuralTests.RampStepSO_HasNoDirectUnityObjectReference_OnlyStableStringKeys`, `ProgressionRampGoalsTests.ShippedRampSteps_HasExactlyFourSteps`, `Fold_Bank20Cumulative_ClearsStep2`, `Fold_Bank19_IsNotEnoughForStep2`, `RampDeckLockTests.RefreshDeck_TogglesTheRampLock_UnderItsOwnClass`; NONE for "the shipped steps carry no ability key" (the ability-key tests still pass with keys present)
+- Audit check: `git grep -n "AbilityKeysGranted:" -- Assets/_Game/Data/Progression/Ramp`; every hit must read `[]`.
+- Proposed guard: assert `AbilityKeysGranted` is empty on every shipped ramp step, in `ProgressionRampGoalsTests`.
+- Source: docs/STATE.md "Progression on develop (merge 2026-11-30)"
+- Status: PARTIAL (the empty-keys part is unenforced)
+
 ## 4. The audit lens criteria
 
 This is how the 2026-11-12/13 architecture audit was run, reproduced here so it can be re-run. Each lens was one read-only agent with one concern.
@@ -1065,6 +1119,7 @@ This table lists every rule whose Enforced-by line includes CONVENTION or NONE, 
 | 58 | ARCH-ERR-03 | The silent-failure sorting rule | Review only (judgement) | — |
 | 59 | ARCH-ERR-05 | No rollback; no despawn in `onBeforeSpawned` | Review only | — |
 | 60 | Blind spot 2 (see below) | SO suffix for SO types with no asset in `Data/` | Reflection over every `ScriptableObject` subclass in `CluckWars.*` | S |
+| 61 | ARCH-PRG-06 | Shipped ramp steps carry no ability key (holds today, 4/4 assets) | Assert `AbilityKeysGranted` empty per step in `ProgressionRampGoalsTests` | S |
 
 **Blind spot 1 (verified).** `UiTextTests.MenuController_HasNoPlayerFacingStringLiterals` and `UiTextTests.MatchHud_HasNoPlayerFacingStringLiterals` read single files with `File.ReadAllText` (`ReadCode`, Tests/UiTextTests.cs:209-210). `UiTextTests.CodeNeverPassesAKeyLiteral_ToUiText` reads a fixed list that names `MenuUiController.cs` and `MatchOverlaysController.cs` only (Tests/UiTextTests.cs:193-203). Since the partial-class splits, `MenuUiController.{Chrome,Coop,GearUp,PickBird,Sheets,Stage}.cs` and `MatchOverlaysController.{Intro,Lobby,MatchEnd}.cs` exist at `b7c2616e` and are not scanned. That breaks "a source-scan guard is about the CLASS" (docs/CONVENTIONS.md:275). Fix: read through `TestSources.ReadClass`. The rule itself belongs to CODE_RULES.md.
 
