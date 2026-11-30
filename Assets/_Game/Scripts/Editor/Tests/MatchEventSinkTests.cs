@@ -783,8 +783,9 @@ namespace CluckWars.Tests
             Assert.Greater(resolvedAt, castEvent,
                 "AbilityResolved must be announced after LastCastEventId++, once the cast is committed.");
             Assert.Greater(resolvedAt, onActivate,
-                "AbilityResolved must be announced after ability.OnActivate, so a steal cast's ResourceStolen " +
-                "precedes its AbilityResolved and a cast that threw in OnActivate is never announced.");
+                "AbilityResolved must be announced after ability.OnActivate, so a cast that threw in OnActivate " +
+                "is never announced. (A steal's ResourceStolen can arrive after its AbilityResolved in Shared PvP; " +
+                "nothing depends on the order.)");
         }
 
         [Test]

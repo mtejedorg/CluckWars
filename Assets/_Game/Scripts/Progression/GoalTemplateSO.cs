@@ -44,10 +44,10 @@ namespace CluckWars.Progression
     /// Assets live in <c>Assets/_Game/Data/Progression/Goals/</c>. Nothing about a goal is ever
     /// written to the journal — like a record, it is re-evaluated over the ledger's rounds every
     /// fold, grouped by the ISO week they fall in, so a template added later can credit a week
-    /// that already happened to have been rotated onto it (it cannot: rotation is seeded by
-    /// week key and template identity together, so a new template simply never appears in a past
-    /// week's three — but the completed weeks it IS rotated into from here on are still derived
-    /// from history, never journaled as their own fact).
+    /// that already happened to have been rotated onto it. <c>GoalRotation.ForWeek</c> shuffles
+    /// over the usable list, so adding or removing a template re-deals past weeks too: a past
+    /// week's three can change. Whatever a week's three are, they are derived from history on
+    /// every fold, never journaled as their own fact.
     /// </remarks>
     [CreateAssetMenu(fileName = "Goal", menuName = "Progression/Goal Template")]
     public sealed class GoalTemplateSO : ScriptableObject

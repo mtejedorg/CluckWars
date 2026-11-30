@@ -29,7 +29,8 @@ namespace CluckWars.Progression
 
         /// <summary><paramref name="actorId"/> banked <paramref name="amount"/> of the scoring resource.</summary>
         /// <remarks>
-        /// This is the flush attempt, one per batched deposit: the receiving side can still refuse it.
+        /// Announced at <c>ChickenCargo.RPC_SettleDeposit</c> with the confirmed <c>settled.Banked</c>,
+        /// not at the flush attempt, so a refused deposit is never announced.
         /// A match-end bonus paid straight into a total is not announced here either, so per-actor
         /// sums of this event need not equal the final totals. Rewards based on what was banked should
         /// read the totals in <see cref="RoundEnded"/>'s standings.

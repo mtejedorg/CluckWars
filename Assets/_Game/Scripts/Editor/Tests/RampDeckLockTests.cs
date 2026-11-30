@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using CluckWars.Progression;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -60,6 +61,63 @@ namespace CluckWars.Tests
             StringAssert.Contains("OnUnlocksChanged += OnUnlocksChanged", src);
             StringAssert.Contains("OnUnlocksChanged -= OnUnlocksChanged", src);
             StringAssert.Contains("RefreshDeck()", Body(src, "private void OnUnlocksChanged("));
+        }
+
+        // ---- The ramp gates classes only (decision 2026-11-30) --------------------------------------
+
+        /// <summary>An expression-bodied member (<c>sig => expr;</c>): the text from the signature to its closing semicolon.</summary>
+        private static string ExpressionOf(string src, string signature)
+        {
+            int at = src.IndexOf(signature, System.StringComparison.Ordinal);
+            Assert.GreaterOrEqual(at, 0, signature + " not found in the MenuUiController partials");
+            int end = src.IndexOf(';', at);
+            Assert.Greater(end, at);
+            return src.Substring(at, end - at + 1);
+        }
+
+        [Test]
+        public void IsAbilityLocked_NeverLocks_SoNoCardIsRampLocked()
+        {
+            string body = ExpressionOf(ReadMenu(), "private bool IsAbilityLocked(");
+            StringAssert.Contains("false", body);
+            StringAssert.DoesNotContain("RampGatesAnything", body, "no ability is ever ramp-locked: the ramp gates classes only");
+            StringAssert.DoesNotContain("IsAbilityUnlocked", body);
+        }
+
+        [Test]
+        public void ClassLock_StillGatesOnTheRoleKey()
+        {
+            string body = ExpressionOf(ReadMenu(), "private bool IsClassLocked(");
+            StringAssert.Contains("RampGatesAnything", body);
+            StringAssert.Contains("IsRoleUnlocked(", body);
+        }
+
+        [Test]
+        public void TryGetLastSetup_DoesNotOfferASetupOfARampLockedClass()
+        {
+            // Every reader (PLAY AGAIN row, OpenLobbyWithLastSetup, the post-match intent) goes through
+            // TryGetLastSetup, so a locked class there falls back to the normal class pick everywhere.
+            string src = ReadMenu();
+            string body = Body(src, "private bool TryGetLastSetup(");
+            StringAssert.Contains("IsClassLocked(setup.Class)", body);
+            StringAssert.Contains("TryGetLastSetup(out", Body(src, "public bool OpenLobbyWithLastSetup("));
+            StringAssert.Contains("TryGetLastSetup(out", Body(src, "private void RefreshPlayAgain("));
+        }
+
+        [Test]
+        public void EveryShippedRampStep_GrantsNoAbilityKeys()
+        {
+            // The ramp is class-only: a step that granted ability keys would be dead data (nothing locks abilities).
+            var guids = UnityEditor.AssetDatabase.FindAssets("t:RampStepSO");
+            Assert.IsNotEmpty(guids, "no shipped RampStepSO found");
+            foreach (var guid in guids)
+            {
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                var step = UnityEditor.AssetDatabase.LoadAssetAtPath<RampStepSO>(path);
+                Assert.IsNotNull(step, path);
+                Assert.IsTrue(step.AbilityKeysGranted == null || step.AbilityKeysGranted.Length == 0,
+                    $"{path} grants ability keys; the ramp gates classes only");
+            }
         }
 
         [Test]

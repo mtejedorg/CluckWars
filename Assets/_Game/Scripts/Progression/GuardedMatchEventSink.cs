@@ -9,7 +9,7 @@ namespace CluckWars.Progression
     /// </summary>
     /// <remarks>
     /// Every announcement is an inline call made in the middle of a gameplay effect — a steal
-    /// announces just before the victim's drain RPC — so an exception escaping the sink would leave
+    /// is announced at the thief-side settlement, after the credit — so an exception escaping the sink would leave
     /// that effect half-applied. <c>ProjectInstaller</c> binds the sink as guard(<see cref="MatchTracker"/>).
     /// Callers may therefore rely on the bound sink never throwing.
     /// <para>

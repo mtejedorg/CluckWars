@@ -112,8 +112,9 @@ namespace CluckWars.Progression
         }
 
         /// <remarks>
-        /// Deliberately not tallied: bank rewards read the round's standings, because a flush can be
-        /// refused and a round-end bonus is never announced here (<see cref="IMatchEventSink.ResourceBanked"/>).
+        /// Deliberately not tallied: bank rewards read the round's standings. The event is announced at
+        /// <c>ChickenCargo.RPC_SettleDeposit</c> with the confirmed settled amount (not at the flush attempt),
+        /// but a round-end bonus is never announced here (<see cref="IMatchEventSink.ResourceBanked"/>).
         /// </remarks>
         public void ResourceBanked(int actorId, float amount) { }
 

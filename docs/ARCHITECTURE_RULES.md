@@ -144,7 +144,8 @@ Every rule in this document. "Enforced" is the primary mechanism (the first one 
 | ARCH-PRG-03 | Poll the round end in GameManager.LateUpdate; never use a ChangeDetector for it | TEST | CURRENT |
 | ARCH-PRG-04 | Wrap the sink so a throwing sink never reaches gameplay | TEST | CURRENT |
 | ARCH-PRG-05 | Key every unlockable by a stable string key and pin the key set in a manifest | TEST | CURRENT |
-| ARCH-PRG-06 | Gate classes only with the onboarding ramp; a ramp step grants no ability key | TEST | PARTIAL |
+| ARCH-PRG-06 | Gate classes only with the onboarding ramp; a ramp step grants no ability key | TEST | CURRENT |
+| ARCH-PRG-07 | Every progression goal, daily task and record is reachable by every kit, or says which kits can (PROPOSED) | NONE | PROPOSED |
 
 ## 3. Rules
 
@@ -675,8 +676,8 @@ Presentation (visuals, animation, audio, HUD) learns about gameplay by reading r
 ### ARCH-EVT-12 — Find the local chicken through ChickenController.Local, never by scanning for input authority
 - Rule: "The chicken this peer drives" is `ChickenController.Local` (`LocalDriven` for device input, which is never a bot), resolved by the pure `LocalChickenRules.Pick`. "Do not scan for `HasInputAuthority`: a Doppelganger decoy shares its caster's."
 - Why: a decoy was taken for the local chicken by range guides, the HUD and touch controls.
-- Enforced by: TEST `LocalChickenRulesTests.NoCopyOfTheRule_ScansTheSceneForInputAuthority` (Tests/LocalChickenRulesTests.cs:51; eight listed files; `FusionNetworkService` left the list on 2026-11-20 because it no longer resolves the local chicken at all), `LocalChickenRulesTests.ADecoyThatSharesInputAuthority_IsSkipped_WhicheverComesFirst`; CONVENTION for files outside the list
-- Audit check: `git grep -n "HasInputAuthority" -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Editor'`. No hit may be a "which chicken is mine" loop over chickens. `ArenaReadinessDriver` is the one documented exception (docs/STATE.md:172).
+- Enforced by: TEST `LocalChickenRulesTests.NoCopyOfTheRule_ScansTheSceneForInputAuthority` (Tests/LocalChickenRulesTests.cs:51; eight listed files; `FusionNetworkService` left the list on 2026-11-20 because it no longer resolves the local chicken at all), `LocalChickenRulesTests.ADecoyThatSharesInputAuthority_IsSkipped_WhicheverComesFirst`; CONVENTION for files outside the list (`GameManager.cs` is a documented, unscanned exception, see the audit check)
+- Audit check: `git grep -n "HasInputAuthority" -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Editor'`. No hit may be a "which chicken is mine" loop over chickens. `ArenaReadinessDriver` is the one documented exception (docs/STATE.md:172). Second known exception (2026-11-30): `GameManager.CaptureEndSnapshot` / `RoundSnapshotSelector` (Scripts/Gameplay/GameManager.cs:267, :286) re-implement the local-chicken rule from `HasInputAuthority`; equivalent today because bots spawn with `PlayerRef.None`, and `GameManager.cs` is not in the `LocalChickenRulesTests` scan list. Not fixed, documented.
 - Source: docs/CONVENTIONS.md:19, docs/STATE.md:172; rule set B.6
 - Status: PARTIAL
 
@@ -938,11 +939,18 @@ Progression (profile, ledger, ramp, goals, mastery) is a meta layer: it listens 
 ### ARCH-PRG-06 — Gate classes only with the onboarding ramp; a ramp step grants no ability key
 - Rule: The ramp (four steps) unlocks CLASSES only, because fixed kits make an ability lock meaningless; every shipped `RampStepSO.AbilityKeysGranted` is empty. A step carries stable string keys, never an asset reference. Step 2 clears at 20 banked in total. `AutoTestDriver` skips the ramp only through `MenuUiController.AutoTestBypassRamp`, and only with dev tools.
 - Why: an ability lock the kit cannot honour only strands the player; a baked reference goes stale when the roster changes (M/bot-loadout-staleness-bug.md).
-- Enforced by: TEST (the structure) `RampStepStructuralTests.RampStepSO_HasNoDirectUnityObjectReference_OnlyStableStringKeys`, `ProgressionRampGoalsTests.ShippedRampSteps_HasExactlyFourSteps`, `Fold_Bank20Cumulative_ClearsStep2`, `Fold_Bank19_IsNotEnoughForStep2`, `RampDeckLockTests.RefreshDeck_TogglesTheRampLock_UnderItsOwnClass`; NONE for "the shipped steps carry no ability key" (the ability-key tests still pass with keys present)
+- Enforced by: TEST (the structure) `RampStepStructuralTests.RampStepSO_HasNoDirectUnityObjectReference_OnlyStableStringKeys`, `ProgressionRampGoalsTests.ShippedRampSteps_HasExactlyFourSteps`, `Fold_Bank20Cumulative_ClearsStep2`, `Fold_Bank19_IsNotEnoughForStep2`, `RampDeckLockTests.RefreshDeck_TogglesTheRampLock_UnderItsOwnClass`, `RampDeckLockTests.EveryShippedRampStep_GrantsNoAbilityKeys` (loads the real `RampStepSO` assets, Tests/RampDeckLockTests.cs:108), `RampDeckLockTests.IsAbilityLocked_NeverLocks_SoNoCardIsRampLocked`, `RampDeckLockTests.ClassLock_StillGatesOnTheRoleKey`, `RampDeckLockTests.TryGetLastSetup_DoesNotOfferASetupOfARampLockedClass` (the "last setup" shortcut cannot bypass the class gate)
 - Audit check: `git grep -n "AbilityKeysGranted:" -- Assets/_Game/Data/Progression/Ramp`; every hit must read `[]`.
-- Proposed guard: assert `AbilityKeysGranted` is empty on every shipped ramp step, in `ProgressionRampGoalsTests`.
 - Source: docs/STATE.md "Progression on develop (merge 2026-11-30)"
-- Status: PARTIAL (the empty-keys part is unenforced)
+- Status: CURRENT (enforced since the 2026-11-30 review fixes; the old unenforced row 61 is closed)
+
+### ARCH-PRG-07 — Make every progression goal, daily task and record reachable by every kit, or say which kits can (PROPOSED)
+- Rule: PROPOSED, not adopted by the owner yet (decision D4 on the progression decision page, docs/STATE.md "Progression on develop"). A goal template, daily task or journal record either can be earned by every fixed kit, or names the kits that can, so no player is shown an objective their kit cannot complete (today the control goal and the "Disable a Rival" daily are unreachable for Thief and Hoarder; Death Mark exists only in the Spoiler kit).
+- Why: fixed kits (LoadoutMode) mean a kit's abilities are not a choice; an objective its kit cannot reach is a dead end for the player.
+- Enforced by: NONE
+- Proposed guard: a data test over a kit x metric matrix: for every shipped fixed kit and every goal/daily/record metric, assert the kit can produce the metric, or the asset lists the kits that can.
+- Source: docs/STATE.md "Progression on develop" (DQ2, D4)
+- Status: PROPOSED (unenforced)
 
 ## 4. The audit lens criteria
 
@@ -1119,7 +1127,8 @@ This table lists every rule whose Enforced-by line includes CONVENTION or NONE, 
 | 58 | ARCH-ERR-03 | The silent-failure sorting rule | Review only (judgement) | — |
 | 59 | ARCH-ERR-05 | No rollback; no despawn in `onBeforeSpawned` | Review only | — |
 | 60 | Blind spot 2 (see below) | SO suffix for SO types with no asset in `Data/` | Reflection over every `ScriptableObject` subclass in `CluckWars.*` | S |
-| 61 | ARCH-PRG-06 | Shipped ramp steps carry no ability key (holds today, 4/4 assets) | Assert `AbilityKeysGranted` empty per step in `ProgressionRampGoalsTests` | S |
+| 61 | ARCH-PRG-06 | CLOSED 2026-11-30: enforced by `RampDeckLockTests.EveryShippedRampStep_GrantsNoAbilityKeys` | none needed | - |
+| 62 | ARCH-PRG-07 (proposed) | Every progression goal, daily and record reachable by every kit, or names the kits | Kit x metric matrix data test over the shipped kits and progression assets | M |
 
 **Blind spot 1 (verified).** `UiTextTests.MenuController_HasNoPlayerFacingStringLiterals` and `UiTextTests.MatchHud_HasNoPlayerFacingStringLiterals` read single files with `File.ReadAllText` (`ReadCode`, Tests/UiTextTests.cs:209-210). `UiTextTests.CodeNeverPassesAKeyLiteral_ToUiText` reads a fixed list that names `MenuUiController.cs` and `MatchOverlaysController.cs` only (Tests/UiTextTests.cs:193-203). Since the partial-class splits, `MenuUiController.{Chrome,Coop,GearUp,PickBird,Sheets,Stage}.cs` and `MatchOverlaysController.{Intro,Lobby,MatchEnd}.cs` exist at `b7c2616e` and are not scanned. That breaks "a source-scan guard is about the CLASS" (docs/CONVENTIONS.md:275). Fix: read through `TestSources.ReadClass`. The rule itself belongs to CODE_RULES.md.
 

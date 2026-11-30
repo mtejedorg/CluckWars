@@ -49,7 +49,7 @@ $S = (Get-ChildItem (Join-Path $root 'Captures') -Directory | Where-Object { $_.
 Write-Host "session: $S   mode: $Mode   label: $Label"
 
 function Start-Exe([string]$name, [string[]]$extra) {
-    $a = @('-screen-fullscreen','0','-screen-width',"$Width",'-screen-height',"$Height",'-logFile',"`"$S\$name.log`"",'-cw_autoplay','-cw_hud','-cw_profile',$name) + $extra
+    $a = @('-screen-fullscreen','0','-screen-width',"$Width",'-screen-height',"$Height",'-logFile',"`"$S\$name.log`"",'-cw_autoplay','-cw_hud','-cw_profile',$name,'-progressionDir',"`"$S\progression-$name`"") + $extra
     Start-Process $exe -ArgumentList $a | Out-Null
 }
 function Wait-Code([string]$log) {

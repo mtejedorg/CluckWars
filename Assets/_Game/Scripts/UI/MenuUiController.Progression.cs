@@ -257,10 +257,11 @@ namespace CluckWars.UI
         private bool IsClassLocked(ChickenClass cls) =>
             RampGatesAnything && !_progression.Unlocks.Ramp.IsRoleUnlocked(UnlockKeyTable.RoleKey(cls));
 
-        private bool IsAbilityLocked(AbilityBaseSO ab) =>
-            ab != null && RampGatesAnything && !_progression.Unlocks.Ramp.IsAbilityUnlocked(ab.UnlockKey);
+        // The ramp gates CLASSES only (decision 2026-11-30): every shipped ramp step grants no ability keys, so
+        // under free picking a fresh profile would have every card locked. An ability is never ramp-locked.
+        private bool IsAbilityLocked(AbilityBaseSO ab) => false;
 
-        // A class starter is equipped whatever the ramp says (Headbutt before step 2), so it never reads as locked.
+        // A class starter is equipped whatever the ramp says, so it never reads as locked (and no ability is ramp-locked at all).
         private bool IsRampLockedCard(AbilityBaseSO ab) => IsAbilityLocked(ab) && !IsPreEquipped(ab);
 
         private string RampStepText()
