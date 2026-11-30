@@ -190,7 +190,7 @@ namespace CluckWars.Progression
                 }
                 else
                 {
-                    outcome = BuildOutcome(entry, durationSeconds);
+                    outcome = BuildOutcome(entry, standings, durationSeconds);
                 }
             }
             finally
@@ -234,8 +234,14 @@ namespace CluckWars.Progression
             return false;
         }
 
-        private RoundOutcome BuildOutcome(RoundStandingEntry entry, float durationSeconds)
+        private RoundOutcome BuildOutcome(RoundStandingEntry entry, RoundStandings standings, float durationSeconds)
         {
+            // Orphaned bases count: they were in the round, and an orphan is a person who left (bots never leave).
+            int actorCount = standings.Entries.Length;
+            int humanCount = 0;
+            foreach (var other in standings.Entries)
+                if (!other.IsAutomated) humanCount++;
+
             _buckets.TryGetValue(entry.ActorId, out var bucket); // an actor that did nothing has no bucket
 
             var abilities = new List<AbilityTally>();
@@ -256,6 +262,10 @@ namespace CluckWars.Progression
                 Ruleset = _ruleset,
                 DurationSeconds = durationSeconds,
                 RoleKey = entry.RoleKey,
+                VariantKey = entry.VariantKey,
+                ActorCount = actorCount,
+                HumanCount = humanCount,
+                GameWinner = entry.IsGameWinner ? RoundOutcome.GameWinnerYes : RoundOutcome.GameWinnerNo,
                 Placement = entry.Placement,
                 BankedTotal = entry.ResourceTotal,
                 StolenTotal = bucket?.Stolen ?? 0f,

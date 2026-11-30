@@ -1,4 +1,5 @@
 using CluckWars.Audio;
+using CluckWars.Balance;
 using CluckWars.Injection;
 using CluckWars.Logging;
 using CluckWars.Progression;
@@ -74,6 +75,8 @@ namespace CluckWars.Gameplay
         private PrefabRegistrySO _prefabRegistry;
         private IMatchEventSink _matchEvents;
         private RoundAnnouncer _roundAnnouncer;
+        // Optional: only the round journal's balance hash reads it (GameInstaller already reports a missing book).
+        private BalanceBook _balance;
         private float _winCheckIntervalSeconds = 0.25f;
         private float _nextWinCheckTime;
 
@@ -149,9 +152,10 @@ namespace CluckWars.Gameplay
 
         [Inject]
         public void Construct(MatchConfigSO config, ILogService log, IAudioService audio, AudioRegistrySO audioReg, PrefabRegistrySO prefabRegistry, IMatchEventSink matchEvents,
-            [InjectOptional] IArenaReadiness arenaReadiness = null)
+            [InjectOptional] IArenaReadiness arenaReadiness = null, [InjectOptional] BalanceBook balance = null)
         {
             _arenaReadiness = arenaReadiness;
+            _balance = balance;
             _config = config;
             _log = log;
             _audio = audio;
@@ -227,7 +231,9 @@ namespace CluckWars.Gameplay
             // instead, see Spawned), the music this peer started at GO must not run on into the next waiting room.
             if (_audioCues.RoundAudible) _audio?.StopMusic();
 
-            // An abandoned session emits no RoundEnded: nobody finished that round.
+            // An abandoned session emits no RoundEnded: nobody finished that round. A round that already ended
+            // but is still inside the announcer's settle window did finish, so it is recorded now.
+            _roundAnnouncer?.FlushPendingEnd();
             _roundAnnouncer = null;
         }
 
@@ -246,15 +252,38 @@ namespace CluckWars.Gameplay
         private void LateUpdate()
         {
             if (Object == null || !Object.IsValid || _roundAnnouncer == null) return;
-            _roundAnnouncer.Tick(State, TimeRemaining);
+            _roundAnnouncer.Tick(State, TimeRemaining, Time.unscaledTime);
         }
 
-        RoundRuleset IRoundSnapshotSource.CaptureRuleset() => new RoundRuleset
+        RoundRuleset IRoundSnapshotSource.CaptureRuleset()
         {
-            ResourceTargetToWin  = (float)FoodTargetToWin,
-            RoundDurationSeconds = MatchDurationSeconds,
-            MaxActors            = _config != null ? _config.MaxPlayers : 4,
-        };
+            if (_balance == null)
+            {
+                _log?.Warn(Source, "BalanceBook was not injected, so this round's journal line carries no balance hash. " +
+                    "Check the BalanceBook binding in ProjectInstaller.");
+            }
+
+            return new RoundRuleset
+            {
+                ResourceTargetToWin  = (float)FoodTargetToWin,
+                RoundDurationSeconds = MatchDurationSeconds,
+                MaxActors            = _config != null ? _config.MaxPlayers : 4,
+                SessionMode          = SessionModeNow(),
+                BalanceHash          = _balance != null ? _balance.Hash : null,
+            };
+        }
+
+        /// <summary>How this round is hosted, as the journal's <see cref="RoundRuleset.SessionMode"/>. Taken once, on the Started edge.</summary>
+        private string SessionModeNow()
+        {
+            if (Runner == null) return RoundRuleset.ModeOther;
+            switch (Runner.GameMode)
+            {
+                case GameMode.Single: return RoundRuleset.ModeSolo;
+                case GameMode.Shared: return HasStateAuthority ? RoundRuleset.ModeSharedHost : RoundRuleset.ModeSharedGuest;
+                default: return RoundRuleset.ModeOther;
+            }
+        }
 
         /// <remarks>
         /// Called once, on the Ended edge — before <see cref="RestartMatch"/> zeroes
@@ -276,17 +305,18 @@ namespace CluckWars.Gameplay
             }
 
             var chickens = ChickenController.ActiveControllers;
-            var live = new System.Collections.Generic.List<(int corner, bool isDecoy, bool isLocal, int actorId, string roleKey)>(chickens.Count);
+            var live = new System.Collections.Generic.List<(int corner, bool isDecoy, bool isLocal, int actorId, string roleKey, string variantKey, bool isAutomated)>(chickens.Count);
             for (int i = 0; i < chickens.Count; i++)
             {
                 var c = chickens[i];
                 if (c == null || c.Object == null || !c.Object.IsValid) continue;
-                // A decoy never owns a row, so it needs no role key.
+                // A decoy never owns a row, so it needs no role or kit key.
                 string roleKey = c.IsDecoy ? null : UnlockKeyTable.RoleKey(c.Class);
-                live.Add((c.HomeCornerIndex, c.IsDecoy, c.HasInputAuthority, MatchActorId.Of(c), roleKey));
+                string variantKey = c.IsDecoy ? null : c.Passive?.UnlockKey;
+                live.Add((c.HomeCornerIndex, c.IsDecoy, c.HasInputAuthority, MatchActorId.Of(c), roleKey, variantKey, c.IsBot));
             }
 
-            var (rows, localActorId) = RoundSnapshotSelector.Select(claimed, live);
+            var (rows, localActorId) = RoundSnapshotSelector.Select(claimed, live, WinnerCorner);
 
             for (int i = 0; i < rows.Count; i++)
             {

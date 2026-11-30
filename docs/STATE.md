@@ -11,6 +11,17 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## Progression on fixed kits, batch A (2026-11-30, branch `feature/progression`, not yet run or committed)
+
+Spec: `docs/superpowers/plans/2026-11-30-progression-fixed-kits.md`. Batch A is code and data only; the menu (B) and the nameplate (C) are not started.
+- **Journal facts (D2a).** `RoundOutcome` gains `VariantKey` (kit), `ActorCount`, `HumanCount`, `GameWinner` (0 unknown, 1 yes, 2 no); `RoundRuleset` gains `SessionMode` (`solo` / `shared_host` / `shared_guest` / `other`) and `BalanceHash`; `RoundStandingEntry` gains `VariantKey`, `IsAutomated`, `IsGameWinner`. Schema stays 1: an old line loads with the unknown defaults and folds to the same Grain. `GameManager` injects `BalanceBook` optionally; `Placement == 1` stays the win rule everywhere.
+- **Round end settle (BL-240).** `RoundAnnouncer` arms the end on the Ended edge and captures it `RoundAnnouncer.EndSettleSeconds` (0.5 s, unscaled) later, or earlier when the state leaves Ended, or on `GameManager.Despawned` (`FlushPendingEnd`). Batch C must populate the results panel at the same moment. Residual risk: a peer above about 400 ms RTT can still read a stale total (pending P1: authoritative final totals, protocol bump). BL-240's manual 4-client check stays open.
+- **Kit-neutral content (D4a).** Goals: play rounds, bank total, use moves (new), land hits (new), class mission (new, every 4th week, cycling classes); the steal, disable and control goals and three dailies are gone. Dailies: play a round, bank 5, use 10 moves, land 3 hits. Goal and daily catalogues are append-only and date-gated (`ActiveFromDay`, re-baselined 2026-11-30: nothing before pays); goals and dailies count only rounds after the round that completed the ramp. Three steal records are class-labelled (Thief mark: Warrior; Highway Hen and Empty Beak: Assassin). Enforced by `ProgressionKitReachTests` (ARCH-PRG-07) and `ProgressionCatalogueTests`.
+- **Ramp with kits (D1a), fold only.** `RampStepSO` now has a `_key` (`ramp.*`), `Grants` (class plus kit) and `Sequential`; step 4 opens one kit per round, each after a round with the previous kit; a round with no recorded kit matches by class (the old ramp stays complete). New views: `RampView.StepKey/IsVariantUnlocked/PendingRoleKey/PendingVariantKey`, `GoalView.RoleKey/IsClassMission`, `DailyTaskView.GrainReward` (now the daily bonus), `RecordView.RoleKey`.
+- **Outstanding Maestro steps.** None for prefabs or scenes. Batch B owns the menu lock and text; until then the menu still gates classes only and the new goal, daily and ramp-step texts are the asset prose (editor labels). Oracle measurement of moves and hits per round per kit is still pending (goal tiers 150/250 moves and 40/70 hits are estimates).
+
+---
+
 ## Progression on develop (merge 2026-11-30, branch `feature/progression`)
 
 - **What the merge did.** `develop` was merged into `feature/progression` (`384fb789`): progression slices 0-4 now sit on the current gameplay. Its own older state log is archived in `docs/progression/STATE_LOG.md`. Layout: `Scripts/Progression/` (29 files) compiles into `CluckWars.Gameplay` through an `.asmref` (rows: `docs/FILE_STRUCTURE.md`, `AssemblyLayoutTests`); the menu side is `UI/MenuUiController.Progression.cs` and `UI/ProfileController.cs`. Rules: ARCH-PRG-01 to ARCH-PRG-06 and gap G-23 (hard-coded text) in the rules docs.

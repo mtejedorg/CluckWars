@@ -24,16 +24,27 @@ namespace CluckWars.Progression
     }
 
     /// <summary>A fact of one round a condition can test. Every one of these is already in the journal.</summary>
+    /// <remarks>
+    /// Values are serialized in record and condition data: never renumber, only append with an explicit value.
+    /// <c>ARCH-PRG-07</c>: a record that needs a steal or a disable names its class (<see cref="RecordDefinitionSO.RoleKey"/>),
+    /// and every kit of that class can earn it; goals and dailies use only metrics every kit can feed.
+    /// </remarks>
     public enum RecordMetric
     {
-        BankedTotal,
-        StolenTotal,
-        RivalsRobbed,
-        OpponentsDisabled,
-        Placement,
+        BankedTotal = 0,
+        StolenTotal = 1,
+        RivalsRobbed = 2,
+        OpponentsDisabled = 3,
+        Placement = 4,
 
         /// <summary><c>StolenTotal - BankedTotal</c>: the "took more than I earned" shape.</summary>
-        StolenMinusBanked,
+        StolenMinusBanked = 5,
+
+        /// <summary>Moves used in the round: the sum of <see cref="AbilityTally.Casts"/> over every ability.</summary>
+        AbilityCasts = 6,
+
+        /// <summary>Hits landed in the round: the sum of <see cref="AbilityTally.Connected"/> over every ability.</summary>
+        AbilitiesConnected = 7,
     }
 
     /// <summary>How a metric is compared with a condition's value.</summary>

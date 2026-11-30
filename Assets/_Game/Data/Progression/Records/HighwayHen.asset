@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.RecordDefinitionSO
   _key: record.highway_hen
   DisplayName: Highway Hen
-  Description: Steal 20 in a single round.
+  Description: Steal 20 in a single round as Assassin.
   Title: Highway Hen
   Group: 1
   AchievableWhileLosing: 1
@@ -23,6 +23,6 @@ MonoBehaviour:
   - Metric: 1
     Comparison: 0
     Value: 20
-  RoleKey: 
+  RoleKey: class.assassin
   CareerKind: 0
   CareerValue: 0

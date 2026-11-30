@@ -626,9 +626,10 @@ namespace CluckWars.Tests
             Assert.IsFalse(midnight.Owned);
             Assert.IsTrue(locked.Banners.Single(b => b.Key == "banner.barnwood").Owned, "The starter banner is always owned.");
 
-            var earned = Build(new[] { Rec("r1", Noon, stolen: 25f) }, Array.Empty<ProfileEvent>());
+            // Highway Hen is an Assassin record (kit-neutral content, 2026-11-30): the round is played as Assassin.
+            var earned = Build(new[] { Rec("r1", Noon, stolen: 25f, roleKey: "class.assassin") }, Array.Empty<ProfileEvent>());
             Assert.IsTrue(earned.Banners.Single(b => b.Key == "banner.midnight").Owned,
-                "Stealing 20 earns Highway Hen, which unlocks Midnight.");
+                "Stealing 20 as Assassin earns Highway Hen, which unlocks Midnight.");
         }
     }
 

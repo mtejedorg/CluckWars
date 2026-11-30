@@ -191,11 +191,22 @@ namespace CluckWars.Progression
             RecordMetric.OpponentsDisabled => round.OpponentsDisabled,
             RecordMetric.Placement => round.Placement,
             RecordMetric.StolenMinusBanked => round.StolenTotal - round.BankedTotal,
+            RecordMetric.AbilityCasts => SumTallies(round, connected: false),
+            RecordMetric.AbilitiesConnected => SumTallies(round, connected: true),
 
             // A metric added to the enum and not here. NaN fails every comparison, so the record stays
             // unearned rather than being handed to everyone.
             _ => float.NaN,
         };
+
+        private static float SumTallies(RoundOutcome round, bool connected)
+        {
+            if (round.Abilities == null) return 0f;
+
+            float sum = 0f;
+            foreach (var tally in round.Abilities) sum += connected ? tally.Connected : tally.Casts;
+            return sum;
+        }
 
         // ---- Career ---------------------------------------------------------------------
 

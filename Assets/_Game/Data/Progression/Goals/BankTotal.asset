@@ -16,6 +16,9 @@ MonoBehaviour:
   DisplayNameFormat: Bank {0}
   DescriptionFormat: Bank {0} total this week.
   Metric: 0
+  ActiveFromDay: 2026-11-30
+  RetiredFromDay: 
+  IsClassMission: 0
   Tiers:
   - Threshold: 100
     GrainReward: 40

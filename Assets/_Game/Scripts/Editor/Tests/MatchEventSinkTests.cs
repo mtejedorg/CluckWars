@@ -173,7 +173,7 @@ namespace CluckWars.Tests
         // ==== RoundStandingsBuilder =====================================================
 
         private static RoundStandings Build(params (int actorId, string roleKey, float total)[] results) =>
-            RoundStandingsBuilder.Build(results);
+            RoundStandingsBuilder.Build(results.Select(r => (r.actorId, r.roleKey, r.total, (string)null, false, false)).ToArray());
 
         private static int[] Actors(RoundStandings s) => s.Entries.Select(e => e.ActorId).ToArray();
         private static int[] Placements(RoundStandings s) => s.Entries.Select(e => e.Placement).ToArray();
@@ -331,10 +331,13 @@ namespace CluckWars.Tests
             }
         }
 
+        // One second per frame on the unscaled clock, so a second consecutive Ended frame is already past the settle window.
         private static void Feed(RoundAnnouncer announcer, params (MatchState state, float timeRemaining)[] frames)
         {
-            foreach (var (state, time) in frames) announcer.Tick(state, time);
+            foreach (var (state, time) in frames) announcer.Tick(state, time, _clock++);
         }
+
+        private static float _clock;
 
         [Test]
         public void Announcer_EmitsTheRulesetAtStart_AndAsksForItOnlyOnTheStartedEdge()
@@ -375,13 +378,13 @@ namespace CluckWars.Tests
             var sink = new RecordingMatchEventSink();
             var announcer = new RoundAnnouncer(sink, new FakeSnapshotSource());
 
-            Feed(announcer, (MatchState.Active, 50f), (MatchState.Ended, 0f));
+            Feed(announcer, (MatchState.Active, 50f), (MatchState.Ended, 0f), (MatchState.Ended, 0f));
 
             Assert.AreEqual(0f, sink.OfKind(Kind.RoundEnded).Single().DurationSeconds);
         }
 
         [Test]
-        public void Announcer_TakesTheEndSnapshotExactlyOnce_OnTheEdge_AndPassesItThrough()
+        public void Announcer_TakesTheEndSnapshotExactlyOnce_AfterTheSettleWindow_AndPassesItThrough()
         {
             var sink = new RecordingMatchEventSink();
             var source = new FakeSnapshotSource
@@ -395,7 +398,11 @@ namespace CluckWars.Tests
             Assert.AreEqual(0, source.SnapshotCalls);
 
             Feed(announcer, (MatchState.Ended, 0f));
-            Assert.AreEqual(1, source.SnapshotCalls, "The end snapshot must be taken on the Ended edge itself.");
+            Assert.AreEqual(0, source.SnapshotCalls, "The Ended edge only arms the end: a deposit settle may still be in flight.");
+            Assert.IsEmpty(sink.OfKind(Kind.RoundEnded));
+
+            Feed(announcer, (MatchState.Ended, 0f));
+            Assert.AreEqual(1, source.SnapshotCalls, "The first frame past the settle window takes the snapshot.");
 
             Feed(announcer, (MatchState.Ended, 0f), (MatchState.Ended, 0f), (MatchState.Ended, 0f));
             Assert.AreEqual(1, source.SnapshotCalls,
@@ -407,6 +414,62 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void Announcer_Settle_NoEmitBeforeTheWindow_OneEmitAtIt()
+        {
+            var sink = new RecordingMatchEventSink();
+            var source = new FakeSnapshotSource();
+            var announcer = new RoundAnnouncer(sink, source);
+
+            announcer.Tick(MatchState.Active, 45f, 10f);
+            announcer.Tick(MatchState.Active, 12f, 20f);
+            announcer.Tick(MatchState.Ended, 0f, 100f);
+            announcer.Tick(MatchState.Ended, 0f, 100f + RoundAnnouncer.EndSettleSeconds - 0.01f);
+            Assert.AreEqual(0, source.SnapshotCalls, "No emit before EndSettleSeconds have passed.");
+
+            announcer.Tick(MatchState.Ended, 0f, 100f + RoundAnnouncer.EndSettleSeconds);
+            announcer.Tick(MatchState.Ended, 0f, 102f);
+            Assert.AreEqual(1, source.SnapshotCalls);
+            var ended = sink.OfKind(Kind.RoundEnded).Single();
+            Assert.AreEqual(45f - 12f, ended.DurationSeconds, 1e-4f, "Duration is the last Active value, unaffected by the wait.");
+        }
+
+        [Test]
+        public void Announcer_Settle_StateLeavingEnded_EmitsEarly_BeforeTheNextStart()
+        {
+            var sink = new RecordingMatchEventSink();
+            var source = new FakeSnapshotSource();
+            var announcer = new RoundAnnouncer(sink, source);
+
+            announcer.Tick(MatchState.Active, 45f, 10f);
+            announcer.Tick(MatchState.Ended, 0f, 100f);
+            announcer.Tick(MatchState.Active, 45f, 100.1f); // the next round, inside the window
+
+            CollectionAssert.AreEqual(new[] { Kind.RoundStarted, Kind.RoundEnded, Kind.RoundStarted }, sink.Kinds,
+                "A state that leaves Ended before the window closes emits the pending end first, then the new start.");
+            Assert.AreEqual(1, source.SnapshotCalls);
+        }
+
+        [Test]
+        public void Announcer_FlushPendingEnd_EmitsOnce_AndNeverTwice()
+        {
+            var sink = new RecordingMatchEventSink();
+            var source = new FakeSnapshotSource();
+            var announcer = new RoundAnnouncer(sink, source);
+
+            announcer.FlushPendingEnd();
+            Assert.AreEqual(0, source.SnapshotCalls, "Nothing pending: a flush is a no-op.");
+
+            announcer.Tick(MatchState.Active, 45f, 10f);
+            announcer.Tick(MatchState.Ended, 0f, 100f);
+            announcer.FlushPendingEnd();
+            announcer.FlushPendingEnd();
+            announcer.Tick(MatchState.Ended, 0f, 105f);
+
+            Assert.AreEqual(1, source.SnapshotCalls);
+            Assert.AreEqual(1, sink.OfKind(Kind.RoundEnded).Count());
+        }
+
+        [Test]
         public void Announcer_RestartPath_YieldsTwoCompleteRounds()
         {
             var sink = new RecordingMatchEventSink();
@@ -415,7 +478,7 @@ namespace CluckWars.Tests
 
             Feed(announcer,
                 (MatchState.Active, 45f), (MatchState.Active, 5f), (MatchState.Ended, 0f), (MatchState.Ended, 0f),
-                (MatchState.Active, 45f), (MatchState.Active, 40f), (MatchState.Active, 33f), (MatchState.Ended, 0f));
+                (MatchState.Active, 45f), (MatchState.Active, 40f), (MatchState.Active, 33f), (MatchState.Ended, 0f), (MatchState.Ended, 0f));
 
             CollectionAssert.AreEqual(
                 new[] { Kind.RoundStarted, Kind.RoundEnded, Kind.RoundStarted, Kind.RoundEnded }, sink.Kinds);
@@ -433,7 +496,7 @@ namespace CluckWars.Tests
             var sink = new RecordingMatchEventSink();
             var announcer = new RoundAnnouncer(sink, new FakeSnapshotSource());
 
-            Feed(announcer, (MatchState.Active, 20f), (MatchState.Active, 10f), (MatchState.Ended, 0f));
+            Feed(announcer, (MatchState.Active, 20f), (MatchState.Active, 10f), (MatchState.Ended, 0f), (MatchState.Ended, 0f));
 
             CollectionAssert.AreEqual(new[] { Kind.RoundStarted, Kind.RoundEnded }, sink.Kinds);
             Assert.AreEqual(35f, sink.OfKind(Kind.RoundEnded).Single().DurationSeconds, 1e-4f,
@@ -472,14 +535,15 @@ namespace CluckWars.Tests
                 new[] { (2, 10f), (0, 5f), (1, 0f) },
                 new[]
                 {
-                    (0, false, false, 100, "class.speedy"),
-                    (1, false, true,  101, "class.warrior"),
-                    (2, false, false, 102, "class.fatty"),
-                    (3, false, false, 103, "class.assassin"), // corner 3 has no claimed base: no row
-                });
+                    (0, false, false, 100, "class.speedy", (string)null, false),
+                    (1, false, true,  101, "class.warrior", (string)null, false),
+                    (2, false, false, 102, "class.fatty", (string)null, false),
+                    (3, false, false, 103, "class.assassin", (string)null, false), // corner 3 has no claimed base: no row
+                }, NoWinner);
 
             CollectionAssert.AreEqual(
-                new[] { (102, "class.fatty", 10f), (100, "class.speedy", 5f), (101, "class.warrior", 0f) }, rows,
+                new[] { (102, "class.fatty", 10f), (100, "class.speedy", 5f), (101, "class.warrior", 0f) },
+                rows.Select(r => (r.actorId, r.roleKey, r.total)).ToArray(),
                 "One row per claimed base, in base order, carrying that corner's actor, role and total.");
         }
 
@@ -487,11 +551,11 @@ namespace CluckWars.Tests
         [TestCase(true)]
         public void Selector_ADecoyAtItsCastersCorner_NeverOwnsTheBase_NorIsLocal(bool decoyListedFirst)
         {
-            var real  = (corner: 1, isDecoy: false, isLocal: true, actorId: 201, roleKey: "class.assassin");
-            var decoy = (corner: 1, isDecoy: true,  isLocal: true, actorId: 202, roleKey: "class.assassin");
+            var real  = (corner: 1, isDecoy: false, isLocal: true, actorId: 201, roleKey: "class.assassin", variantKey: "passive.thief", isAutomated: false);
+            var decoy = (corner: 1, isDecoy: true,  isLocal: true, actorId: 202, roleKey: "class.assassin", variantKey: (string)null, isAutomated: false);
             var chickens = decoyListedFirst ? new[] { decoy, real } : new[] { real, decoy };
 
-            var (rows, local) = RoundSnapshotSelector.Select(new[] { (1, 7f) }, chickens);
+            var (rows, local) = RoundSnapshotSelector.Select(new[] { (1, 7f) }, chickens, NoWinner);
 
             Assert.AreEqual(1, rows.Count);
             Assert.AreEqual(201, rows[0].actorId,
@@ -505,10 +569,10 @@ namespace CluckWars.Tests
         {
             var (_, local) = RoundSnapshotSelector.Select(new[] { (0, 0f), (1, 0f) }, new[]
             {
-                (corner: 0, isDecoy: true,  isLocal: true,  actorId: 301, roleKey: "class.assassin"), // the human's decoy, listed first
-                (corner: 1, isDecoy: false, isLocal: false, actorId: 302, roleKey: "class.speedy"),   // a bot
-                (corner: 0, isDecoy: false, isLocal: true,  actorId: 303, roleKey: "class.assassin"), // the human
-            });
+                (corner: 0, isDecoy: true,  isLocal: true,  actorId: 301, roleKey: "class.assassin", variantKey: (string)null, isAutomated: false), // the human's decoy, listed first
+                (corner: 1, isDecoy: false, isLocal: false, actorId: 302, roleKey: "class.speedy", variantKey: "passive.slippery", isAutomated: true), // a bot
+                (corner: 0, isDecoy: false, isLocal: true,  actorId: 303, roleKey: "class.assassin", variantKey: "passive.thief", isAutomated: false), // the human
+            }, NoWinner);
 
             Assert.AreEqual(303, local);
         }
@@ -520,13 +584,13 @@ namespace CluckWars.Tests
 
             Assert.AreEqual(MatchActorId.None, RoundSnapshotSelector.Select(bases, new[]
             {
-                (corner: 0, isDecoy: false, isLocal: false, actorId: 401, roleKey: "class.fatty"),
-            }).localActorId, "No chicken this peer has input authority over: the local actor is None.");
+                (corner: 0, isDecoy: false, isLocal: false, actorId: 401, roleKey: "class.fatty", variantKey: (string)null, isAutomated: false),
+            }, NoWinner).localActorId, "No chicken this peer has input authority over: the local actor is None.");
 
             Assert.AreEqual(MatchActorId.None, RoundSnapshotSelector.Select(bases, new[]
             {
-                (corner: 0, isDecoy: true, isLocal: true, actorId: 402, roleKey: "class.fatty"),
-            }).localActorId, "A decoy is never the local actor, even when it is the only locally-owned chicken left.");
+                (corner: 0, isDecoy: true, isLocal: true, actorId: 402, roleKey: "class.fatty", variantKey: (string)null, isAutomated: false),
+            }, NoWinner).localActorId, "A decoy is never the local actor, even when it is the only locally-owned chicken left.");
         }
 
         [Test]
@@ -534,15 +598,64 @@ namespace CluckWars.Tests
         {
             var (rows, _) = RoundSnapshotSelector.Select(new[] { (0, 12f), (3, 4f) }, new[]
             {
-                (corner: 0, isDecoy: false, isLocal: true,  actorId: 501, roleKey: "class.warrior"),
-                (corner: 3, isDecoy: true,  isLocal: false, actorId: 502, roleKey: "class.assassin"), // only a decoy left at corner 3
-            });
+                (corner: 0, isDecoy: false, isLocal: true,  actorId: 501, roleKey: "class.warrior", variantKey: "passive.enforcer", isAutomated: false),
+                (corner: 3, isDecoy: true,  isLocal: false, actorId: 502, roleKey: "class.assassin", variantKey: (string)null, isAutomated: true), // only a decoy left at corner 3
+            }, NoWinner);
 
             Assert.AreEqual(2, rows.Count, "A claimed base keeps its row even when its player left.");
-            Assert.AreEqual((501, "class.warrior", 12f), rows[0]);
+            Assert.AreEqual((501, "class.warrior", 12f), (rows[0].actorId, rows[0].roleKey, rows[0].total));
             Assert.AreEqual(MatchActorId.None, rows[1].actorId, "An orphaned base carries MatchActorId.None, never the decoy.");
             Assert.IsNull(rows[1].roleKey);
             Assert.AreEqual(4f, rows[1].total, "The orphaned base's banked total still counts toward everyone's placement.");
+            Assert.IsNull(rows[1].variantKey, "An orphaned base has no kit (the decoy's must not leak in).");
+            Assert.IsFalse(rows[1].isAutomated, "An orphaned base was a person who left: bots never leave.");
+        }
+
+        private const int NoWinner = -1;
+
+        [Test]
+        public void Selector_CarriesKitAndAutomationPerRow_AndTheWinnerFollowsWinnerCorner()
+        {
+            var chickens = new[]
+            {
+                (corner: 0, isDecoy: false, isLocal: true,  actorId: 601, roleKey: "class.assassin", variantKey: "passive.thief", isAutomated: false),
+                (corner: 1, isDecoy: false, isLocal: false, actorId: 602, roleKey: "class.fatty", variantKey: "passive.hoarder", isAutomated: true),
+                (corner: 2, isDecoy: false, isLocal: false, actorId: 603, roleKey: "class.speedy", variantKey: "passive.featherfoot", isAutomated: false),
+            };
+            var bases = new[] { (0, 5f), (1, 9f), (2, 7f), (3, 1f) }; // corner 3: a claimed base nobody stands at
+
+            var (rows, _) = RoundSnapshotSelector.Select(bases, chickens, winnerCorner: 1);
+
+            Assert.AreEqual("passive.thief", rows[0].variantKey);
+            Assert.IsFalse(rows[0].isAutomated);
+            Assert.AreEqual("passive.hoarder", rows[1].variantKey);
+            Assert.IsTrue(rows[1].isAutomated);
+            Assert.AreEqual("passive.featherfoot", rows[2].variantKey);
+            CollectionAssert.AreEqual(new[] { false, true, false, false }, rows.Select(r => r.isGameWinner).ToArray(),
+                "Exactly the row whose corner is the game's winner corner is flagged.");
+
+            var (noWinner, _) = RoundSnapshotSelector.Select(bases, chickens, NoWinner);
+            Assert.IsFalse(noWinner.Any(r => r.isGameWinner), "A negative winner corner (the game named none) flags nobody.");
+
+            var (orphanWins, _) = RoundSnapshotSelector.Select(bases, chickens, winnerCorner: 3);
+            Assert.IsTrue(orphanWins[3].isGameWinner, "The winner flag follows the corner even when the base is orphaned.");
+        }
+
+        [Test]
+        public void StandingsBuilder_CarriesKitAutomationAndWinnerOntoTheEntries()
+        {
+            var s = RoundStandingsBuilder.Build(new (int, string, float, string, bool, bool)[]
+            {
+                (1, "class.fatty", 4f, "passive.bulwark", true, false),
+                (2, "class.warrior", 9f, "passive.bully", false, true),
+            });
+
+            Assert.AreEqual("passive.bully", s.Entries[0].VariantKey);
+            Assert.IsFalse(s.Entries[0].IsAutomated);
+            Assert.IsTrue(s.Entries[0].IsGameWinner);
+            Assert.AreEqual("passive.bulwark", s.Entries[1].VariantKey);
+            Assert.IsTrue(s.Entries[1].IsAutomated);
+            Assert.IsFalse(s.Entries[1].IsGameWinner);
         }
 
         // ==== GuardedMatchEventSink ======================================================
@@ -794,8 +907,14 @@ namespace CluckWars.Tests
             var body = SourceScan.MethodBody(GameManagerPath, "void LateUpdate(");
             Assert.IsTrue(body.Any(l => l.Code.Contains("_roundAnnouncer.Tick(")),
                 "GameManager.LateUpdate must poll State into the RoundAnnouncer.");
+            Assert.IsTrue(body.Any(l => l.Code.Contains("Time.unscaledTime")),
+                "The announcer's settle window runs on the unscaled clock (Fusion and the results panel ignore timeScale).");
             Assert.IsFalse(body.Any(l => l.Code.Contains("HasStateAuthority")),
                 "The round poll runs on every peer — each peer's progression hears its own round.");
+
+            var despawned = SourceScan.MethodBody(GameManagerPath, "void Despawned(");
+            Assert.IsTrue(despawned.Any(l => l.Code.Contains("FlushPendingEnd(")),
+                "GameManager.Despawned must flush a pending round end, or leaving inside the settle window loses the round.");
 
             // A ChangeDetector on the round STATE is the bug this guards against. GameManager's one
             // detector observes ResetTickRaw (the round-reset event, WP0), a separate property that the

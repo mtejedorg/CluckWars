@@ -5,25 +5,46 @@ using UnityEngine;
 namespace CluckWars.Progression
 {
     /// <summary>What a weekly goal template counts, cumulative across every evaluable round in one ISO week.</summary>
+    /// <remarks>
+    /// Values are serialized in the goal assets: never renumber, only append with an explicit value.
+    /// <c>ARCH-PRG-07</c>: a goal must be reachable by every kit, so only the metrics every kit can feed
+    /// (<see cref="BankedTotal"/>, <see cref="RoundsPlayed"/>, <see cref="AbilitiesCast"/>,
+    /// <see cref="AbilitiesConnected"/>, <see cref="RoundsAsRole"/>) may be used by a goal; the older steal,
+    /// disable and control metrics stay for the saved values and are forbidden in goals by
+    /// <c>ProgressionKitReachTests</c>.
+    /// </remarks>
     public enum GoalMetric
     {
         /// <summary>Sum of <see cref="RoundOutcome.BankedTotal"/> across the week.</summary>
-        BankedTotal,
+        BankedTotal = 0,
 
-        /// <summary>Sum of <see cref="RoundOutcome.RivalsRobbed"/> across the week.</summary>
-        RivalsRobbed,
+        /// <summary>Sum of <see cref="RoundOutcome.RivalsRobbed"/> across the week. Steal-only: not for new goals.</summary>
+        RivalsRobbed = 1,
 
-        /// <summary>Count of the week's rounds where <c>StolenTotal &gt; BankedTotal</c>.</summary>
-        RoundsStolenExceededBanked,
+        /// <summary>Count of the week's rounds where <c>StolenTotal &gt; BankedTotal</c>. Steal-only: not for new goals.</summary>
+        RoundsStolenExceededBanked = 2,
 
         /// <summary>
         /// Sum of <see cref="AbilityTally.Connected"/> across the week for every ability whose category
-        /// (<see cref="IAbilityCategoryIndex"/>) is <see cref="UnlockKeyTable.CategoryControl"/>.
+        /// (<see cref="IAbilityCategoryIndex"/>) is <see cref="UnlockKeyTable.CategoryControl"/>. Not every kit
+        /// has a control move: not for new goals.
         /// </summary>
-        ControlAbilitiesConnected,
+        ControlAbilitiesConnected = 3,
 
         /// <summary>Count of evaluable rounds played in the week.</summary>
-        RoundsPlayed,
+        RoundsPlayed = 4,
+
+        /// <summary>Sum of <see cref="AbilityTally.Casts"/> over every ability across the week ("moves used").</summary>
+        AbilitiesCast = 5,
+
+        /// <summary>Sum of <see cref="AbilityTally.Connected"/> over every ability across the week ("hits landed").</summary>
+        AbilitiesConnected = 6,
+
+        /// <summary>
+        /// Count of the week's rounds played as the goal's class (the role the rotation names for a class mission
+        /// week). Only a goal with <see cref="GoalTemplateSO.IsClassMission"/> may use it.
+        /// </summary>
+        RoundsAsRole = 7,
     }
 
     /// <summary>One difficulty tier of a goal: the cumulative target and what it pays.</summary>
@@ -45,9 +66,11 @@ namespace CluckWars.Progression
     /// written to the journal — like a record, it is re-evaluated over the ledger's rounds every
     /// fold, grouped by the ISO week they fall in, so a template added later can credit a week
     /// that already happened to have been rotated onto it. <c>GoalRotation.ForWeek</c> shuffles
-    /// over the usable list, so adding or removing a template re-deals past weeks too: a past
-    /// week's three can change. Whatever a week's three are, they are derived from history on
-    /// every fold, never journaled as their own fact.
+    /// over the templates <b>active that week</b> (<see cref="ActiveFromDay"/> / <see cref="RetiredFromDay"/>),
+    /// so a template added later, with a later <see cref="ActiveFromDay"/>, never re-deals a past week. The
+    /// catalogue is append-only: a shipped template is retired by date, never removed or reordered
+    /// (<c>ProgressionCatalogueTests</c> pins it against a committed snapshot). Whatever a week's goals
+    /// are, they are derived from history on every fold, never journaled as their own fact.
     /// </remarks>
     [CreateAssetMenu(fileName = "Goal", menuName = "Progression/Goal Template")]
     public sealed class GoalTemplateSO : ScriptableObject
@@ -71,6 +94,18 @@ namespace CluckWars.Progression
 
         public GoalMetric Metric;
 
+        [Tooltip("The Monday (yyyy-MM-dd) this template first enters the rotation. Weeks before it never deal it, so " +
+                 "adding a template cannot re-deal a past week. Required.")]
+        public string ActiveFromDay;
+
+        [Tooltip("Optional. The Monday (yyyy-MM-dd) from which this template no longer enters the rotation. " +
+                 "Retire by date; never delete a shipped template.")]
+        public string RetiredFromDay;
+
+        [Tooltip("True for the occasional class mission: dealt on top of the normal pool in a mission week " +
+                 "(ProgressionConfig.ClassMissionEveryWeeks), counting rounds as the week's class. Needs the RoundsAsRole metric.")]
+        public bool IsClassMission;
+
         [Tooltip("Difficulty ladder. GoalRotation picks one tier per week this template is rotated in; at least one is required.")]
         public GoalTier[] Tiers = Array.Empty<GoalTier>();
 
@@ -86,6 +121,16 @@ namespace CluckWars.Progression
             if (string.IsNullOrEmpty(DisplayNameFormat)) return "it has no display name";
             if (Tiers == null || Tiers.Length == 0) return "it has no tiers";
 
+            string dayProblem = DayProblem(ActiveFromDay, "ActiveFromDay", required: true);
+            if (dayProblem != null) return dayProblem;
+            dayProblem = DayProblem(RetiredFromDay, "RetiredFromDay", required: false);
+            if (dayProblem != null) return dayProblem;
+            if (!string.IsNullOrEmpty(RetiredFromDay) && string.CompareOrdinal(RetiredFromDay, ActiveFromDay) <= 0)
+                return "RetiredFromDay must be after ActiveFromDay";
+
+            if (IsClassMission != (Metric == GoalMetric.RoundsAsRole))
+                return "IsClassMission and the RoundsAsRole metric go together: a class mission counts rounds as its class, and nothing else has a class to count";
+
             float previous = float.NegativeInfinity;
             foreach (var tier in Tiers)
             {
@@ -95,6 +140,24 @@ namespace CluckWars.Progression
                 previous = tier.Threshold;
             }
 
+            return null;
+        }
+
+        /// <summary>
+        /// True when this template may be dealt for the week starting <paramref name="weekStartDay"/>
+        /// (<c>yyyy-MM-dd</c>, a Monday): it has started and has not been retired. <c>yyyy-MM-dd</c> sorts as
+        /// text, so the comparison is ordinal.
+        /// </summary>
+        public bool IsActiveForWeek(string weekStartDay) =>
+            !string.IsNullOrEmpty(weekStartDay) &&
+            string.CompareOrdinal(weekStartDay, ActiveFromDay) >= 0 &&
+            (string.IsNullOrEmpty(RetiredFromDay) || string.CompareOrdinal(weekStartDay, RetiredFromDay) < 0);
+
+        private static string DayProblem(string day, string field, bool required)
+        {
+            if (string.IsNullOrEmpty(day)) return required ? $"it has no {field}" : null;
+            if (!ProgressionCalendar.TryParseDay(day, out var parsed)) return $"{field} '{day}' is not a yyyy-MM-dd date";
+            if (parsed.DayOfWeek != DayOfWeek.Monday) return $"{field} '{day}' is not a Monday (weeks start on Mondays)";
             return null;
         }
 

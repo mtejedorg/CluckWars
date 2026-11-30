@@ -133,8 +133,10 @@ namespace CluckWars.Progression
         public sealed class RecordView
         {
             public RecordView(string key, string name, string description, string title, string group,
-                bool achievableWhileLosing, bool earned, string earnedOnDay, bool hasProgress, float progress, float target)
+                bool achievableWhileLosing, bool earned, string earnedOnDay, bool hasProgress, float progress, float target,
+                string roleKey = "")
             {
+                RoleKey = roleKey ?? string.Empty;
                 Key = key;
                 Name = name;
                 Description = description;
@@ -171,6 +173,9 @@ namespace CluckWars.Progression
             public float Progress { get; }
 
             public float Target { get; }
+
+            /// <summary>The class (role key) a class-labelled record can only be earned as, or empty for a record any class can earn.</summary>
+            public string RoleKey { get; }
         }
 
         /// <summary>One banner in the catalogue, and whether the player has it.</summary>

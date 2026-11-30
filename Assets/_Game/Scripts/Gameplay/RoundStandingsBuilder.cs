@@ -34,15 +34,19 @@ namespace CluckWars.Gameplay
     public static class RoundStandingsBuilder
     {
         /// <summary>One entry per element of <paramref name="results"/>, ranked. Never null.</summary>
-        public static RoundStandings Build(IReadOnlyList<(int actorId, string roleKey, float total)> results)
+        public static RoundStandings Build(IReadOnlyList<(int actorId, string roleKey, float total, string variantKey, bool isAutomated, bool isGameWinner)> results)
         {
             if (results == null) throw new ArgumentNullException(nameof(results));
 
             var entries = new RoundStandingEntry[results.Count];
             for (int i = 0; i < entries.Length; i++)
             {
-                var (actorId, roleKey, total) = results[i];
-                var entry = new RoundStandingEntry { ActorId = actorId, RoleKey = roleKey, ResourceTotal = total };
+                var (actorId, roleKey, total, variantKey, isAutomated, isGameWinner) = results[i];
+                var entry = new RoundStandingEntry
+                {
+                    ActorId = actorId, RoleKey = roleKey, ResourceTotal = total,
+                    VariantKey = variantKey, IsAutomated = isAutomated, IsGameWinner = isGameWinner,
+                };
 
                 // Stable insertion sort: shift every entry that ranks after this one.
                 int j = i - 1;

@@ -8,6 +8,11 @@ namespace CluckWars.Progression
     /// today's task. Pure and total, in the same style as <see cref="IdentityFold"/> — everything here
     /// is a function of <see cref="ProgressionLedger.EvaluableRounds"/>, never a second canonical walk
     /// of the journal, and nothing it meets throws.
+    /// <para>
+    /// <b>Goals and dailies count only rounds after the ramp.</b> Both the shown progress and the paid bonus read
+    /// the rounds after the one that completed the ramp (<see cref="RampState.CompletedAtRoundIndex"/>), so what the
+    /// player sees and what is paid never disagree, and the ramp's own rounds pay no bonus.
+    /// </para>
     /// </summary>
     public static class UnlocksFold
     {
@@ -36,15 +41,17 @@ namespace CluckWars.Progression
                 return new ProgressionUnlocks(rampView, Array.Empty<ProgressionUnlocks.GoalView>(), null);
             }
 
-            var goals = BuildGoals(rounds, config, categoryIndex, zone, localNow, problems);
-            var dailyTask = BuildDailyTask(rounds, zone, localNow);
+            var counted = RoundsAfterRamp(rounds, rampState);
+            var goals = BuildGoals(counted, config, categoryIndex, zone, localNow, problems);
+            var dailyTask = BuildDailyTask(counted, config, zone, localNow);
             return new ProgressionUnlocks(rampView, goals, dailyTask);
         }
 
         /// <summary>
         /// The Grain every completed goal-week and daily-task-day has ever paid, lifetime, re-derived
         /// from the same rounds. A separate figure from <see cref="ProgressionLedger.GrainBalance"/>
-        /// (decision D6) — nothing about a round's own Grain changes meaning.
+        /// (decision D6) — nothing about a round's own Grain changes meaning. Pays nothing until the ramp is
+        /// complete, and counts only rounds after the one that completed it.
         /// </summary>
         public static long ComputeBonusGrain(IReadOnlyList<RoundOutcome> rounds, ProgressionConfigSO config,
             IAbilityCategoryIndex categoryIndex, TimeZoneInfo zone)
@@ -52,15 +59,19 @@ namespace CluckWars.Progression
             if (config == null || rounds == null || rounds.Count == 0) return 0;
             zone = zone ?? TimeZoneInfo.Local;
 
-            var byWeek = new Dictionary<string, List<RoundOutcome>>(StringComparer.Ordinal);
+            var ramp = RampController.Fold(rounds, config.RampSteps);
+            if (!ramp.IsComplete) return 0;
+
+            var byWeek = new Dictionary<string, WeekBucket>(StringComparer.Ordinal);
             var byDay = new Dictionary<string, List<RoundOutcome>>(StringComparer.Ordinal);
-            foreach (var round in rounds)
+            foreach (var round in RoundsAfterRamp(rounds, ramp))
             {
                 if (!TryDayOf(round, zone, out var day)) continue;
 
-                string weekKey = ProgressionCalendar.IsoWeekKey(day);
-                if (!byWeek.TryGetValue(weekKey, out var weekList)) byWeek[weekKey] = weekList = new List<RoundOutcome>();
-                weekList.Add(round);
+                var weekStart = ProgressionCalendar.IsoWeekStart(day);
+                string weekKey = ProgressionCalendar.FormatDay(weekStart);
+                if (!byWeek.TryGetValue(weekKey, out var week)) byWeek[weekKey] = week = new WeekBucket(weekStart);
+                week.Rounds.Add(round);
 
                 string dayKey = ProgressionCalendar.FormatDay(day);
                 if (!byDay.TryGetValue(dayKey, out var dayList)) byDay[dayKey] = dayList = new List<RoundOutcome>();
@@ -70,10 +81,10 @@ namespace CluckWars.Progression
             long total = 0;
             foreach (var pair in byWeek)
             {
-                foreach (var selection in GoalRotation.ForWeek(pair.Key, config.GoalTemplates))
+                foreach (var selection in GoalRotation.ForWeek(pair.Value.Start, config.GoalTemplates, config))
                 {
                     var tier = selection.Template.Tiers[selection.TierIndex];
-                    float progress = MetricSum(pair.Value, selection.Template.Metric, categoryIndex);
+                    float progress = MetricSum(pair.Value.Rounds, selection.Template.Metric, categoryIndex, selection.RoleKey);
                     if (progress >= tier.Threshold) total += tier.GrainReward;
                 }
             }
@@ -81,6 +92,8 @@ namespace CluckWars.Progression
             foreach (var pair in byDay)
             {
                 var task = DailyTask.ForDay(pair.Key);
+                if (task == null) continue; // no task was dealt that day (before the catalogue started)
+
                 bool met = false;
                 foreach (var round in pair.Value)
                 {
@@ -90,6 +103,27 @@ namespace CluckWars.Progression
             }
 
             return total;
+        }
+
+        private sealed class WeekBucket
+        {
+            public WeekBucket(DateTime start) { Start = start; }
+            public DateTime Start { get; }
+            public List<RoundOutcome> Rounds { get; } = new List<RoundOutcome>();
+        }
+
+        /// <summary>The rounds after the one that completed the ramp, in order; null entries dropped. Empty while the ramp runs.</summary>
+        private static List<RoundOutcome> RoundsAfterRamp(IReadOnlyList<RoundOutcome> rounds, RampState ramp)
+        {
+            var counted = new List<RoundOutcome>();
+            if (rounds == null || !ramp.IsComplete) return counted;
+
+            for (int i = ramp.CompletedAtRoundIndex + 1; i < rounds.Count; i++)
+            {
+                if (rounds[i] != null) counted.Add(rounds[i]);
+            }
+
+            return counted;
         }
 
         // ---- Ramp -------------------------------------------------------------------------
@@ -105,8 +139,11 @@ namespace CluckWars.Progression
                 objective = usable[displayIndex].ObjectiveDescription;
             }
 
+            string stepKey = !state.IsComplete && displayIndex >= 0 && displayIndex < usable.Count ? usable[displayIndex].Key : string.Empty;
+
             return new ProgressionUnlocks.RampView(state.StepNumber, state.IsComplete,
-                state.UnlockedAbilityKeys, state.UnlockedRoleKeys, name, objective, string.Empty);
+                state.UnlockedAbilityKeys, state.UnlockedRoleKeys, name, objective, string.Empty,
+                stepKey, state.UnlockedVariantKeys, state.PendingRoleKey, state.PendingVariantKey);
         }
 
         // ---- Goals ------------------------------------------------------------------------
@@ -116,7 +153,8 @@ namespace CluckWars.Progression
             List<string> problems)
         {
             string weekKey = ProgressionCalendar.IsoWeekKey(localNow);
-            string refreshesOn = ProgressionCalendar.FormatDay(ProgressionCalendar.IsoWeekStart(localNow).AddDays(7));
+            var weekStart = ProgressionCalendar.IsoWeekStart(localNow);
+            string refreshesOn = ProgressionCalendar.FormatDay(weekStart.AddDays(7));
 
             var thisWeekRounds = new List<RoundOutcome>();
             for (int i = 0; rounds != null && i < rounds.Count; i++)
@@ -128,24 +166,24 @@ namespace CluckWars.Progression
                 }
             }
 
-            var selections = GoalRotation.ForWeek(weekKey, config.GoalTemplates);
+            var selections = GoalRotation.ForWeek(weekStart, config.GoalTemplates, config);
             var views = new List<ProgressionUnlocks.GoalView>(selections.Count);
             foreach (var selection in selections)
             {
                 var template = selection.Template;
                 var tier = template.Tiers[selection.TierIndex];
-                float progress = MetricSum(thisWeekRounds, template.Metric, categoryIndex);
+                float progress = MetricSum(thisWeekRounds, template.Metric, categoryIndex, selection.RoleKey);
                 bool completed = progress >= tier.Threshold;
 
                 views.Add(new ProgressionUnlocks.GoalView(template.Key, template.NameFor(selection.TierIndex),
                     template.DescriptionFor(selection.TierIndex), progress, tier.Threshold, completed,
-                    tier.GrainReward, refreshesOn));
+                    tier.GrainReward, refreshesOn, selection.RoleKey ?? string.Empty, selection.IsClassMission));
             }
 
             if (selections.Count == 0 && config.GoalTemplates != null && config.GoalTemplates.Length > 0)
             {
-                Report(problems, "Every goal template in ProgressionConfig.GoalTemplates has a Problem(), so no " +
-                    "weekly goals could be selected this week.");
+                Report(problems, "No goal template in ProgressionConfig.GoalTemplates is usable and active this week " +
+                    "(each has a Problem() or an ActiveFromDay still in the future), so no weekly goals could be selected.");
             }
 
             return views;
@@ -154,10 +192,11 @@ namespace CluckWars.Progression
         // ---- Daily task ---------------------------------------------------------------------
 
         private static ProgressionUnlocks.DailyTaskView BuildDailyTask(IReadOnlyList<RoundOutcome> rounds,
-            TimeZoneInfo zone, DateTime localNow)
+            ProgressionConfigSO config, TimeZoneInfo zone, DateTime localNow)
         {
             string dayKey = ProgressionCalendar.FormatDay(localNow);
             var task = DailyTask.ForDay(dayKey);
+            if (task == null) return null; // nothing is dealt before the catalogue started: no daily, nothing paid
 
             bool completed = false;
             for (int i = 0; rounds != null && i < rounds.Count && !completed; i++)
@@ -168,12 +207,14 @@ namespace CluckWars.Progression
                 completed = DailyTask.IsSatisfiedBy(task, round);
             }
 
-            return new ProgressionUnlocks.DailyTaskView(task.Key, task.DisplayName, task.Description, completed, 0);
+            return new ProgressionUnlocks.DailyTaskView(task.Key, task.DisplayName, task.Description, completed,
+                Math.Max(0, config.DailyTaskBonus));
         }
 
         // ---- Helpers ------------------------------------------------------------------------
 
-        private static float MetricSum(IReadOnlyList<RoundOutcome> rounds, GoalMetric metric, IAbilityCategoryIndex categoryIndex)
+        private static float MetricSum(IReadOnlyList<RoundOutcome> rounds, GoalMetric metric, IAbilityCategoryIndex categoryIndex,
+            string roleKey)
         {
             float sum = 0f;
             for (int i = 0; i < rounds.Count; i++)
@@ -197,6 +238,16 @@ namespace CluckWars.Progression
                         break;
                     case GoalMetric.RoundsPlayed:
                         sum += 1f;
+                        break;
+                    case GoalMetric.AbilitiesCast:
+                        foreach (var tally in round.Abilities ?? Array.Empty<AbilityTally>()) sum += tally.Casts;
+                        break;
+                    case GoalMetric.AbilitiesConnected:
+                        foreach (var tally in round.Abilities ?? Array.Empty<AbilityTally>()) sum += tally.Connected;
+                        break;
+                    case GoalMetric.RoundsAsRole:
+                        // A class mission names its class; with none to name, nothing counts rather than everything.
+                        if (!string.IsNullOrEmpty(roleKey) && string.Equals(round.RoleKey, roleKey, StringComparison.Ordinal)) sum += 1f;
                         break;
                     default:
                         // A metric added to the enum and not here contributes nothing rather than throwing.

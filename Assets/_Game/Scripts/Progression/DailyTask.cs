@@ -17,18 +17,29 @@ namespace CluckWars.Progression
     /// <see cref="GoalTemplateSO"/>, there is no asset catalogue for these: the pool is small, fixed
     /// for this pitch milestone, and not designer-authored per the plan, so it is a plain in-code
     /// table rather than a folder of near-identical assets.
+    /// <para>
+    /// <b>Append-only, kit-neutral.</b> A day is dealt only over the templates active that day
+    /// (<see cref="Template.ActiveFromDay"/> / <see cref="Template.RetiredFromDay"/>), in catalogue order, so
+    /// appending a template with a later start never re-deals a past day (<c>ProgressionCatalogueTests</c> pins
+    /// the shipped entries against a committed snapshot; retire by date, never delete). Every template must be
+    /// reachable by every kit (<c>ARCH-PRG-07</c>, <c>ProgressionKitReachTests</c>): only banking, finishing a
+    /// round, moves used and hits landed qualify.
+    /// </para>
     /// </remarks>
     public static class DailyTask
     {
         /// <summary>One candidate daily task: a stable key, display text and the conditions a round must meet.</summary>
         public sealed class Template
         {
-            public Template(string key, string displayName, string description, RecordCondition[] conditions)
+            public Template(string key, string displayName, string description, RecordCondition[] conditions,
+                string activeFromDay = "", string retiredFromDay = "")
             {
                 Key = key;
                 DisplayName = displayName;
                 Description = description;
                 Conditions = conditions ?? Array.Empty<RecordCondition>();
+                ActiveFromDay = activeFromDay ?? string.Empty;
+                RetiredFromDay = retiredFromDay ?? string.Empty;
             }
 
             public string Key { get; }
@@ -37,33 +48,71 @@ namespace CluckWars.Progression
 
             /// <summary>Every condition must hold on the same round. Empty means "finish any round".</summary>
             public RecordCondition[] Conditions { get; }
+
+            /// <summary>The first local day (<c>yyyy-MM-dd</c>) this template is dealt. Empty means "always" (test fixtures only).</summary>
+            public string ActiveFromDay { get; }
+
+            /// <summary>The first local day (<c>yyyy-MM-dd</c>) this template is no longer dealt. Empty means never retired.</summary>
+            public string RetiredFromDay { get; }
+
+            /// <summary><c>yyyy-MM-dd</c> sorts as text, so the comparison is ordinal.</summary>
+            public bool IsActiveOn(string dayKey) =>
+                !string.IsNullOrEmpty(dayKey) &&
+                string.CompareOrdinal(dayKey, ActiveFromDay) >= 0 &&
+                (RetiredFromDay.Length == 0 || string.CompareOrdinal(dayKey, RetiredFromDay) < 0);
         }
 
+        /// <summary>The Monday the shipped catalogue was re-baselined on: nothing is dealt, counted or paid before it.</summary>
+        public const string ShippedFromDay = "2026-11-30";
+
         /// <summary>
-        /// The fixed daily-task catalogue. Every one is completable while losing (Maestro's ruling,
-        /// restated for slice 4): none of these conditions touch <see cref="RecordMetric.Placement"/>.
+        /// The fixed daily-task catalogue, append-only. Every one is completable while losing (Maestro's ruling,
+        /// restated for slice 4): none of these conditions touch <see cref="RecordMetric.Placement"/>. Every one is
+        /// reachable by every kit: none asks for a steal, a disable or a control hit.
         /// </summary>
         public static readonly IReadOnlyList<Template> Templates = new[]
         {
             new Template("daily.play_a_round", "Play a Round", "Finish one round — any placement.",
-                Array.Empty<RecordCondition>()),
+                Array.Empty<RecordCondition>(), ShippedFromDay),
             new Template("daily.bank_5", "Bank 5", "Bank at least 5 in one round.",
-                new[] { new RecordCondition { Metric = RecordMetric.BankedTotal, Comparison = RecordComparison.AtLeast, Value = 5f } }),
-            new Template("daily.rob_2_rivals", "Rob 2 Rivals", "Take from 2 different rivals in one round.",
-                new[] { new RecordCondition { Metric = RecordMetric.RivalsRobbed, Comparison = RecordComparison.AtLeast, Value = 2f } }),
-            new Template("daily.steal_3", "Steal 3", "Take at least 3 total from rivals in one round.",
-                new[] { new RecordCondition { Metric = RecordMetric.StolenTotal, Comparison = RecordComparison.AtLeast, Value = 3f } }),
-            new Template("daily.disable_1", "Disable a Rival", "Take an opponent out of play once in a round.",
-                new[] { new RecordCondition { Metric = RecordMetric.OpponentsDisabled, Comparison = RecordComparison.AtLeast, Value = 1f } }),
+                new[] { new RecordCondition { Metric = RecordMetric.BankedTotal, Comparison = RecordComparison.AtLeast, Value = 5f } },
+                ShippedFromDay),
+            new Template("daily.moves_10", "Use 10 Moves", "Use your moves 10 times in one round.",
+                new[] { new RecordCondition { Metric = RecordMetric.AbilityCasts, Comparison = RecordComparison.AtLeast, Value = 10f } },
+                ShippedFromDay),
+            new Template("daily.hits_3", "Land 3 Hits", "Land 3 hits with any move in one round.",
+                new[] { new RecordCondition { Metric = RecordMetric.AbilitiesConnected, Comparison = RecordComparison.AtLeast, Value = 3f } },
+                ShippedFromDay),
         };
 
         /// <summary>
         /// The day's task, seeded by <paramref name="dayKey"/> (<see cref="ProgressionCalendar.FormatDay"/>
-        /// shape) so every device and every reload picks the same one without storing a choice. Never
-        /// null and never throws: an empty or unrecognised key still resolves to a real template.
+        /// shape) so every device and every reload picks the same one without storing a choice. Dealt over the
+        /// templates active that day, in catalogue order. Null when none is active that day (before the catalogue
+        /// started): the day has no task and pays nothing. Never throws: an empty or unrecognised key still
+        /// resolves, to null or a real template.
         /// </summary>
-        public static Template ForDay(string dayKey) =>
-            Templates[(int)((uint)StableHash(dayKey ?? string.Empty) % (uint)Templates.Count)];
+        public static Template ForDay(string dayKey) => ForDay(dayKey, Templates);
+
+        /// <summary><see cref="ForDay(string)"/> over an explicit catalogue (the shipped one in play, a synthetic one in tests).</summary>
+        public static Template ForDay(string dayKey, IReadOnlyList<Template> templates)
+        {
+            if (templates == null) return null;
+
+            int active = 0;
+            for (int i = 0; i < templates.Count; i++)
+                if (templates[i].IsActiveOn(dayKey)) active++;
+            if (active == 0) return null;
+
+            int pick = (int)((uint)StableHash(dayKey ?? string.Empty) % (uint)active);
+            for (int i = 0; i < templates.Count; i++)
+            {
+                if (!templates[i].IsActiveOn(dayKey)) continue;
+                if (pick-- == 0) return templates[i];
+            }
+
+            return null; // unreachable: pick < active
+        }
 
         /// <summary>True when every condition of <paramref name="template"/> holds on <paramref name="round"/>. Total: a null template or round is not satisfied.</summary>
         public static bool IsSatisfiedBy(Template template, RoundOutcome round)

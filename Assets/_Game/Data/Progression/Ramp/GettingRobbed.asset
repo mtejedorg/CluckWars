@@ -12,8 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0ad7943a586e530418b54387bdda2cf9, type: 3}
   m_Name: GettingRobbed
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.RampStepSO
+  _key: ramp.getting_robbed
   DisplayName: Getting Robbed
   ObjectiveDescription: Bank 20 in total.
   AbilityKeysGranted: []
-  RoleKeysGranted: []
-  GrantRolesSequentially: 0
+  Grants:
+  - RoleKey: class.warrior
+    VariantKey: passive.bully
+  Sequential: 0

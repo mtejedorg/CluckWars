@@ -7,7 +7,7 @@ namespace CluckWars.Progression
     /// The ramp's state: pure and total, folded fresh from <see cref="ProgressionLedger.EvaluableRounds"/>
     /// every time — nothing about "which step" or "what is unlocked" is ever stored. A step, once
     /// cleared, stays cleared for the same reason a record, once earned, stays earned: the underlying
-    /// sums (banked, stolen) and role-played facts are monotonic over the journal's history.
+    /// sums (banked, stolen) and role-and-kit-played facts are monotonic over the journal's history.
     /// </summary>
     public sealed class RampState
     {
@@ -15,12 +15,17 @@ namespace CluckWars.Progression
             Array.Empty<string>(), Array.Empty<string>());
 
         public RampState(int stepNumber, bool isComplete, IReadOnlyList<string> unlockedAbilityKeys,
-            IReadOnlyList<string> unlockedRoleKeys)
+            IReadOnlyList<string> unlockedRoleKeys, IReadOnlyList<string> unlockedVariantKeys = null,
+            int completedAtRoundIndex = -1, string pendingRoleKey = "", string pendingVariantKey = "")
         {
             StepNumber = stepNumber;
             IsComplete = isComplete;
             UnlockedAbilityKeys = unlockedAbilityKeys ?? Array.Empty<string>();
             UnlockedRoleKeys = unlockedRoleKeys ?? Array.Empty<string>();
+            UnlockedVariantKeys = unlockedVariantKeys ?? Array.Empty<string>();
+            CompletedAtRoundIndex = isComplete ? completedAtRoundIndex : -1;
+            PendingRoleKey = pendingRoleKey ?? string.Empty;
+            PendingVariantKey = pendingVariantKey ?? string.Empty;
         }
 
         /// <summary>1-based current step, capped at <see cref="RampController.StepCount"/> even once <see cref="IsComplete"/>.</summary>
@@ -31,12 +36,37 @@ namespace CluckWars.Progression
 
         public IReadOnlyList<string> UnlockedAbilityKeys { get; }
         public IReadOnlyList<string> UnlockedRoleKeys { get; }
+
+        /// <summary>Kit keys (progression's "variants") the ramp has opened so far. Not meaningful once <see cref="IsComplete"/> (everything is open).</summary>
+        public IReadOnlyList<string> UnlockedVariantKeys { get; }
+
+        /// <summary>
+        /// Index, in the list given to <see cref="RampController.Fold"/>, of the round that completed the ramp;
+        /// -1 while it runs. Goals and daily tasks count only rounds after it.
+        /// </summary>
+        public int CompletedAtRoundIndex { get; }
+
+        /// <summary>
+        /// While the sequential step is running: the class of the kit the player must play a round with to move on
+        /// (the first opened entry no round has matched yet). Empty otherwise.
+        /// </summary>
+        public string PendingRoleKey { get; }
+
+        /// <summary>The kit key paired with <see cref="PendingRoleKey"/>; empty when that entry names only a class, or nothing is pending.</summary>
+        public string PendingVariantKey { get; }
     }
 
     /// <summary>
     /// Folds the ramp's four fixed steps over the journal's rounds. See <see cref="RampStepSO"/>'s
     /// remarks for why the advance conditions are hard-coded here rather than data on the asset.
     /// </summary>
+    /// <remarks>
+    /// <b>Matching a round against a sequential entry.</b> A round satisfies an entry when
+    /// <c>round.RoleKey == entry.RoleKey</c> and either the round carries no kit (a line written before the
+    /// journal recorded kits: it matches by class alone, so a profile that finished the older ramp stays complete
+    /// and nobody is re-locked) or <c>round.VariantKey == entry.VariantKey</c>. An entry that names only a class
+    /// is satisfied by any round of that class. Order does not matter: like the sums, "a round exists".
+    /// </remarks>
     public static class RampController
     {
         public const int StepCount = 4;
@@ -58,7 +88,8 @@ namespace CluckWars.Progression
 
             float bankedTotal = 0f;
             float stolenTotal = 0f;
-            var rolesPlayed = new HashSet<string>(StringComparer.Ordinal);
+            var played = new PlayedSet();
+            int completedAt = -1;
 
             for (int i = 0; rounds != null && i < rounds.Count; i++)
             {
@@ -67,59 +98,52 @@ namespace CluckWars.Progression
 
                 bankedTotal += round.BankedTotal;
                 stolenTotal += round.StolenTotal;
-                if (!string.IsNullOrEmpty(round.RoleKey)) rolesPlayed.Add(round.RoleKey);
+                played.Add(round);
+
+                // Every input is monotonic over the rounds, so the first prefix that is complete is the round
+                // that completed the ramp.
+                if (completedAt < 0 && IsComplete(usableSteps, ReachedStep(usableSteps.Count, bankedTotal, stolenTotal), played))
+                    completedAt = i;
             }
 
-            bool step1Cleared = bankedTotal >= Step1BankTarget;
-            bool step2Cleared = step1Cleared && bankedTotal >= Step2BankTarget;
-            bool step3Cleared = step2Cleared && stolenTotal >= Step3StealTarget;
-
-            int reachedStep = 1;
-            if (step1Cleared && usableSteps.Count >= 2) reachedStep = 2;
-            if (step2Cleared && usableSteps.Count >= 3) reachedStep = 3;
-            if (step3Cleared && usableSteps.Count >= 4) reachedStep = 4;
+            int reachedStep = ReachedStep(usableSteps.Count, bankedTotal, stolenTotal);
 
             var abilityKeys = new List<string>();
             var roleKeys = new List<string>();
-            bool complete = false;
+            var variantKeys = new List<string>();
+            string pendingRole = string.Empty, pendingVariant = string.Empty;
 
             for (int stepIndex = 0; stepIndex < reachedStep; stepIndex++)
             {
                 var step = usableSteps[stepIndex];
                 foreach (string key in step.AbilityKeysGranted) if (!string.IsNullOrEmpty(key)) abilityKeys.Add(key);
 
-                if (!step.GrantRolesSequentially)
+                if (!step.Sequential)
                 {
-                    foreach (string key in step.RoleKeysGranted) if (!string.IsNullOrEmpty(key)) roleKeys.Add(key);
+                    foreach (var grant in step.Grants) Open(grant, roleKeys, variantKeys);
                     continue;
                 }
 
-                // Sequential grant: RoleKeysGranted[0] the moment the step is active; each next entry
-                // only once a round exists with the PREVIOUS entry's role key. The step (and the whole
-                // ramp, since this is the last step by construction) completes once a round exists with
-                // the LAST entry's role key.
+                // Sequential grant: Grants[0] the moment the step is active; each next entry only once a round
+                // matches the PREVIOUS entry. The first opened entry no round has matched yet is what the player
+                // has to play next.
                 bool isLastStep = stepIndex == reachedStep - 1;
-                for (int j = 0; j < step.RoleKeysGranted.Length; j++)
+                for (int j = 0; j < step.Grants.Length; j++)
                 {
-                    string key = step.RoleKeysGranted[j];
-                    if (string.IsNullOrEmpty(key)) continue;
-                    if (j > 0 && !rolesPlayed.Contains(step.RoleKeysGranted[j - 1])) break;
-                    roleKeys.Add(key);
-                }
+                    if (j > 0 && !played.Matches(step.Grants[j - 1])) break;
+                    Open(step.Grants[j], roleKeys, variantKeys);
 
-                if (isLastStep && step.RoleKeysGranted.Length > 0)
-                {
-                    string finalKey = step.RoleKeysGranted[step.RoleKeysGranted.Length - 1];
-                    complete = !string.IsNullOrEmpty(finalKey) && rolesPlayed.Contains(finalKey);
+                    if (isLastStep && pendingRole.Length == 0 && !played.Matches(step.Grants[j]))
+                    {
+                        pendingRole = step.Grants[j].RoleKey ?? string.Empty;
+                        pendingVariant = step.Grants[j].VariantKey ?? string.Empty;
+                    }
                 }
             }
 
-            // The ramp is only ever "complete" by clearing the LAST usable step's sequential chain.
-            // A ramp shorter than 4 usable steps (a misconfigured build) never claims completion from a
-            // non-sequential step alone — nothing else in this fold sets `complete`.
-            if (reachedStep < usableSteps.Count) complete = false;
-
-            return new RampState(Math.Min(reachedStep, StepCount), complete, abilityKeys, roleKeys);
+            bool complete = IsComplete(usableSteps, reachedStep, played);
+            return new RampState(Math.Min(reachedStep, StepCount), complete, abilityKeys, roleKeys, variantKeys,
+                completedAt, complete ? string.Empty : pendingRole, complete ? string.Empty : pendingVariant);
         }
 
         /// <summary>
@@ -139,6 +163,65 @@ namespace CluckWars.Progression
             }
 
             return usable;
+        }
+
+        private static int ReachedStep(int usableCount, float bankedTotal, float stolenTotal)
+        {
+            bool step1Cleared = bankedTotal >= Step1BankTarget;
+            bool step2Cleared = step1Cleared && bankedTotal >= Step2BankTarget;
+            bool step3Cleared = step2Cleared && stolenTotal >= Step3StealTarget;
+
+            int reachedStep = 1;
+            if (step1Cleared && usableCount >= 2) reachedStep = 2;
+            if (step2Cleared && usableCount >= 3) reachedStep = 3;
+            if (step3Cleared && usableCount >= 4) reachedStep = 4;
+            return reachedStep;
+        }
+
+        /// <summary>
+        /// The ramp is only ever "complete" by clearing the LAST usable step's sequential chain: every usable step
+        /// reached, and a round matching the chain's last entry. A ramp shorter than <see cref="StepCount"/> usable
+        /// steps, or one whose last step is not sequential (a misconfigured build), never claims completion.
+        /// </summary>
+        private static bool IsComplete(List<RampStepSO> usableSteps, int reachedStep, PlayedSet played)
+        {
+            if (reachedStep < usableSteps.Count) return false;
+
+            var last = usableSteps[usableSteps.Count - 1];
+            if (!last.Sequential || last.Grants.Length == 0) return false;
+            return played.Matches(last.Grants[last.Grants.Length - 1]);
+        }
+
+        private static void Open(RampGrant grant, List<string> roleKeys, List<string> variantKeys)
+        {
+            if (!string.IsNullOrEmpty(grant.RoleKey) && !roleKeys.Contains(grant.RoleKey)) roleKeys.Add(grant.RoleKey);
+            if (!string.IsNullOrEmpty(grant.VariantKey) && !variantKeys.Contains(grant.VariantKey)) variantKeys.Add(grant.VariantKey);
+        }
+
+        /// <summary>The (class, kit) pairs the journal's rounds have been played as, and the classes played with no kit recorded.</summary>
+        private sealed class PlayedSet
+        {
+            private readonly HashSet<string> _anyOfRole = new HashSet<string>(StringComparer.Ordinal);
+            private readonly HashSet<string> _roleWithoutKit = new HashSet<string>(StringComparer.Ordinal);
+            private readonly HashSet<string> _pairs = new HashSet<string>(StringComparer.Ordinal);
+
+            public void Add(RoundOutcome round)
+            {
+                if (string.IsNullOrEmpty(round.RoleKey)) return;
+
+                _anyOfRole.Add(round.RoleKey);
+                if (string.IsNullOrEmpty(round.VariantKey)) _roleWithoutKit.Add(round.RoleKey);
+                else _pairs.Add(PairKey(round.RoleKey, round.VariantKey));
+            }
+
+            public bool Matches(RampGrant entry)
+            {
+                if (string.IsNullOrEmpty(entry.RoleKey)) return false;
+                if (string.IsNullOrEmpty(entry.VariantKey)) return _anyOfRole.Contains(entry.RoleKey);
+                return _roleWithoutKit.Contains(entry.RoleKey) || _pairs.Contains(PairKey(entry.RoleKey, entry.VariantKey));
+            }
+
+            private static string PairKey(string role, string variant) => role + "|" + variant;
         }
     }
 }

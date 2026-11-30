@@ -46,8 +46,14 @@ namespace CluckWars.Progression
                 string.Empty, string.Empty, string.Empty);
 
             public RampView(int stepNumber, bool isComplete, IReadOnlyList<string> unlockedAbilityKeys,
-                IReadOnlyList<string> unlockedRoleKeys, string stepName, string objectiveText, string refreshesOnDay)
+                IReadOnlyList<string> unlockedRoleKeys, string stepName, string objectiveText, string refreshesOnDay,
+                string stepKey = "", IReadOnlyList<string> unlockedVariantKeys = null,
+                string pendingRoleKey = "", string pendingVariantKey = "")
             {
+                StepKey = stepKey ?? string.Empty;
+                PendingRoleKey = pendingRoleKey ?? string.Empty;
+                PendingVariantKey = pendingVariantKey ?? string.Empty;
+                _variantKeys = new HashSet<string>(unlockedVariantKeys ?? Array.Empty<string>(), StringComparer.Ordinal);
                 StepNumber = stepNumber;
                 IsComplete = isComplete;
                 StepName = stepName ?? string.Empty;
@@ -59,6 +65,7 @@ namespace CluckWars.Progression
 
             private readonly HashSet<string> _abilityKeys;
             private readonly HashSet<string> _roleKeys;
+            private readonly HashSet<string> _variantKeys;
 
             /// <summary>1-based current step, capped at <see cref="RampController.StepCount"/>.</summary>
             public int StepNumber { get; }
@@ -68,6 +75,21 @@ namespace CluckWars.Progression
 
             public string StepName { get; }
             public string ObjectiveText { get; }
+
+            /// <summary>
+            /// The stable key (<c>ramp.*</c>) of the step being shown, so the UI can look its text up; empty once
+            /// <see cref="IsComplete"/>.
+            /// </summary>
+            public string StepKey { get; }
+
+            /// <summary>
+            /// While the sequential step runs: the class of the kit to play a round with next. Empty otherwise, and
+            /// once <see cref="IsComplete"/>.
+            /// </summary>
+            public string PendingRoleKey { get; }
+
+            /// <summary>The kit key paired with <see cref="PendingRoleKey"/>; empty when none is pending or only a class is named.</summary>
+            public string PendingVariantKey { get; }
 
             /// <summary>Unused while the ramp runs (there is no weekly rotation yet); kept for symmetry with <see cref="GoalView"/>.</summary>
             public string RefreshesOnDay { get; }
@@ -79,6 +101,10 @@ namespace CluckWars.Progression
             public bool IsAbilityUnlocked(string abilityKey) =>
                 IsComplete || (!string.IsNullOrEmpty(abilityKey) && _abilityKeys.Contains(abilityKey));
 
+            /// <summary>True for every kit once <see cref="IsComplete"/>; see <see cref="IsAbilityUnlocked"/>.</summary>
+            public bool IsVariantUnlocked(string variantKey) =>
+                IsComplete || (!string.IsNullOrEmpty(variantKey) && _variantKeys.Contains(variantKey));
+
             /// <summary>True for every role once <see cref="IsComplete"/>; see <see cref="IsAbilityUnlocked"/>.</summary>
             public bool IsRoleUnlocked(string roleKey) =>
                 IsComplete || (!string.IsNullOrEmpty(roleKey) && _roleKeys.Contains(roleKey));
@@ -88,8 +114,10 @@ namespace CluckWars.Progression
         public sealed class GoalView
         {
             public GoalView(string key, string displayName, string description, float progress, float target,
-                bool completed, int grainReward, string refreshesOnDay)
+                bool completed, int grainReward, string refreshesOnDay, string roleKey = "", bool isClassMission = false)
             {
+                RoleKey = roleKey ?? string.Empty;
+                IsClassMission = isClassMission;
                 Key = key;
                 DisplayName = displayName;
                 Description = description;
@@ -114,6 +142,12 @@ namespace CluckWars.Progression
 
             /// <summary>The local day (<c>yyyy-MM-dd</c>) the week's three goals next rotate — never a ticking countdown.</summary>
             public string RefreshesOnDay { get; }
+
+            /// <summary>For a class mission, the class (role key) it asks the player to play; empty for every other goal.</summary>
+            public string RoleKey { get; }
+
+            /// <summary>True for the occasional class mission, so the UI can label it and tint it with the class.</summary>
+            public bool IsClassMission { get; }
         }
 
         /// <summary>Today's single-round task.</summary>

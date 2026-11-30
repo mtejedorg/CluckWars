@@ -85,6 +85,11 @@ namespace CluckWars.Progression
         [Tooltip("Grain for the daily task, read by UnlocksFold.ComputeBonusGrain.")]
         [Min(0)] public int DailyTaskBonus = 15;
 
+        [Header("Weekly goals")]
+        [Tooltip("Every Nth ISO week (counted from Monday 2024-01-01, continuous across years) deals two normal goals " +
+                 "plus a class mission whose class cycles through every role. At least 2, so two mission weeks are never adjacent.")]
+        [Min(2)] public int ClassMissionEveryWeeks = 4;
+
         [Header("Identity")]
         [Tooltip("Evaluable rounds played as a role for each mastery level. Strictly increasing; element 0 is level 1.")]
         public int[] MasteryRoundThresholds = { 1, 3, 6, 10, 15, 21, 28, 36, 45, 55 };

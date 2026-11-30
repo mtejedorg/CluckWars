@@ -33,9 +33,24 @@ namespace CluckWars.Gameplay
     /// <c>ruleset duration − that value</c>. The intro countdown is excluded, because
     /// <c>TimeRemaining</c> freezes at the full duration until "GO!". A late joiner reports the
     /// round's elapsed time, not how long it watched.
+    /// <para><b>Settle window.</b> On a remote peer a base's total is another object than the
+    /// <c>GameManager</c>, and a deposit settle already in flight can land a few frames after
+    /// <c>State</c> turns Ended (BL-240). The Ended edge therefore only <i>arms</i> the end:
+    /// the snapshot is taken and <c>RoundEnded</c> emitted on the first tick at or after
+    /// <see cref="EndSettleSeconds"/>, or earlier on the first tick whose state is no longer
+    /// Ended, or when <see cref="FlushPendingEnd"/> is called (the GameManager despawning). The
+    /// results panel reads the same constant, so journal line and panel agree. Residual risk: a
+    /// peer with a round trip above about 400 ms can still read a stale total; the complete fix is
+    /// an authoritative final-totals array on the GameManager (pending, needs a protocol bump).</para>
     /// </remarks>
     public sealed class RoundAnnouncer
     {
+        /// <summary>
+        /// How long after the Ended edge the end snapshot waits, in unscaled seconds: one relay round trip
+        /// for the settle RPC plus a snapshot. Shared with the results panel, which populates at the same moment.
+        /// </summary>
+        public const float EndSettleSeconds = 0.5f;
+
         private readonly IMatchEventSink _sink;
         private readonly IRoundSnapshotSource _source;
         private readonly RoundEdgeDetector _edges = new RoundEdgeDetector();
@@ -43,15 +58,26 @@ namespace CluckWars.Gameplay
         private RoundRuleset _ruleset;
         private float _lastActiveTimeRemaining;
 
+        private bool _endPending;
+        private float _endEdgeTime;
+        private float _pendingDuration;
+
         public RoundAnnouncer(IMatchEventSink sink, IRoundSnapshotSource source)
         {
             _sink = sink ?? throw new ArgumentNullException(nameof(sink));
             _source = source ?? throw new ArgumentNullException(nameof(source));
         }
 
-        /// <summary>Feeds this frame's state. Emits at most one event.</summary>
-        public void Tick(MatchState state, float timeRemaining)
+        /// <summary>
+        /// Feeds this frame's state. Emits at most one start or one end, plus a pending end that this very
+        /// tick settles (which then precedes a start on the same tick).
+        /// </summary>
+        /// <param name="unscaledTime">A monotonic clock that ignores time scale (<c>Time.unscaledTime</c>).</param>
+        public void Tick(MatchState state, float timeRemaining, float unscaledTime)
         {
+            if (_endPending && (state != MatchState.Ended || unscaledTime - _endEdgeTime >= EndSettleSeconds))
+                EmitPendingEnd();
+
             switch (_edges.Observe(state))
             {
                 case RoundEdge.Started:
@@ -61,13 +87,29 @@ namespace CluckWars.Gameplay
                     break;
 
                 case RoundEdge.Ended:
-                    var (standings, localActorId) = _source.CaptureEndSnapshot();
-                    float duration = Mathf.Max(0f, _ruleset.RoundDurationSeconds - _lastActiveTimeRemaining);
-                    _sink.RoundEnded(standings, localActorId, duration);
+                    _endPending = true;
+                    _endEdgeTime = unscaledTime;
+                    _pendingDuration = Mathf.Max(0f, _ruleset.RoundDurationSeconds - _lastActiveTimeRemaining);
                     break;
             }
 
             if (state == MatchState.Active) _lastActiveTimeRemaining = timeRemaining;
+        }
+
+        /// <summary>
+        /// Emits an armed end now, once. A no-op when none is pending. The owner calls it when the match object
+        /// despawns, so leaving inside the settle window still records the round.
+        /// </summary>
+        public void FlushPendingEnd()
+        {
+            if (_endPending) EmitPendingEnd();
+        }
+
+        private void EmitPendingEnd()
+        {
+            _endPending = false;
+            var (standings, localActorId) = _source.CaptureEndSnapshot();
+            _sink.RoundEnded(standings, localActorId, _pendingDuration);
         }
     }
 }

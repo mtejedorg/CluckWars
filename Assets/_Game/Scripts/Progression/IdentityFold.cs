@@ -207,7 +207,8 @@ namespace CluckWars.Progression
                     standing.EarnedLocalDay,
                     standing.HasProgress,
                     standing.Progress,
-                    standing.Target));
+                    standing.Target,
+                    definition.Scope == RecordScope.SingleRound ? definition.RoleKey ?? string.Empty : string.Empty));
             }
 
             return views;

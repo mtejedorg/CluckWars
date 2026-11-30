@@ -169,6 +169,93 @@ namespace CluckWars.Tests
             }
         }
 
+        /// <summary>
+        /// A schema-1 line exactly as the build before the round facts (kit, actor counts, winner, session mode,
+        /// balance hash) wrote it: a literal, so the test cannot drift with the current type.
+        /// </summary>
+        private const string LineBeforeRoundFacts =
+            "{\"SchemaVersion\":1,\"RoundId\":\"0f3c9a7e5b2d4c18a6e1f0b9d8c7a6e5\"," +
+            "\"EndedAtUtc\":\"2026-09-13T12:00:00.0000000Z\",\"LocalDay\":\"2026-09-13\"," +
+            "\"Ruleset\":{\"ResourceTargetToWin\":40.0,\"RoundDurationSeconds\":45.0,\"MaxActors\":4}," +
+            "\"DurationSeconds\":44.97,\"RoleKey\":\"class.speedy\",\"Placement\":2,\"BankedTotal\":12.25," +
+            "\"StolenTotal\":3.33,\"RivalsRobbed\":2,\"OpponentsDisabled\":1," +
+            "\"Abilities\":[{\"Key\":\"ability.peck\",\"Casts\":3,\"Connected\":0}]}";
+
+        [Test]
+        public void ALineWrittenBeforeTheRoundFacts_StillLoads_FoldsToTheSameGrain_AndReadsUnknown()
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllBytes(_store.JournalPath, TempJournal.Utf8.GetBytes(LineBeforeRoundFacts + "\n"));
+
+            var load = _store.Load();
+            Assert.IsTrue(load.Succeeded);
+            Assert.IsEmpty(load.SkippedLines, "Schema stays 1: an old line is not refused as an unknown schema.");
+            var old = load.Records.Single().Outcome;
+
+            Assert.AreEqual(1, old.SchemaVersion);
+            Assert.IsNull(old.VariantKey, "Kit unknown on an old line.");
+            Assert.AreEqual(RoundOutcome.GameWinnerUnknown, old.GameWinner);
+            Assert.AreEqual(0, old.ActorCount);
+            Assert.AreEqual(0, old.HumanCount);
+            Assert.IsTrue(string.IsNullOrEmpty(old.Ruleset.SessionMode));
+            Assert.IsTrue(string.IsNullOrEmpty(old.Ruleset.BalanceHash));
+            Assert.AreEqual("class.speedy", old.RoleKey);
+            Assert.AreEqual(2, old.Placement);
+
+            var cfg = Config();
+            var utc = TimeZoneInfo.Utc;
+            var oldLedger = ProgressionLedger.Fold(load.Records, cfg, utc);
+
+            // The same round with every new fact filled folds to exactly the same Grain: the new facts are
+            // journaled only, no rule reads them.
+            var withFacts = JsonUtility.FromJson<RoundOutcome>(LineBeforeRoundFacts);
+            withFacts.VariantKey = "passive.slippery";
+            withFacts.ActorCount = 4;
+            withFacts.HumanCount = 2;
+            withFacts.GameWinner = RoundOutcome.GameWinnerYes;
+            withFacts.Ruleset.SessionMode = RoundRuleset.ModeSolo;
+            withFacts.Ruleset.BalanceHash = "5465b825";
+            var newLedger = ProgressionLedger.Fold(new List<JournalRecord> { JournalRecord.Of(withFacts) }, cfg, utc);
+
+            Assert.AreEqual(oldLedger.GrainBalance, newLedger.GrainBalance);
+            Assert.AreEqual(Reference(cfg, 12.25f, 3.33f, 2, rested: true), oldLedger.GrainBalance,
+                "The old line folds to the Grain the shipped config pays for those facts.");
+        }
+
+        [Test]
+        public void ANewLine_RoundTripsEveryRoundFact_AndALineWithAnUnknownFieldStillLoads()
+        {
+            var written = Outcome("rf-1", Noon, placement: 1, banked: 9f, stolen: 2f, roleKey: "class.assassin");
+            written.VariantKey = "passive.thief";
+            written.ActorCount = 4;
+            written.HumanCount = 3;
+            written.GameWinner = RoundOutcome.GameWinnerYes;
+            written.Ruleset = new RoundRuleset
+            {
+                ResourceTargetToWin = 40f, RoundDurationSeconds = 45f, MaxActors = 4,
+                SessionMode = RoundRuleset.ModeSharedGuest, BalanceHash = "5465b825",
+            };
+            Assert.IsTrue(_store.Append(written).Succeeded);
+
+            // A second line from a future build that knows a field this one does not.
+            string future = JsonUtility.ToJson(Outcome("rf-2", Noon.AddMinutes(1), placement: 2, roleKey: "class.fatty"));
+            AppendRaw(future.Substring(0, future.Length - 1) + ",\"SomethingFromTheFuture\":\"x\"}\n");
+
+            var load = _store.Load();
+            Assert.IsTrue(load.Succeeded);
+            Assert.IsEmpty(load.SkippedLines, "A field this build does not know is ignored, never a reason to drop the line.");
+            CollectionAssert.AreEqual(new[] { "rf-1", "rf-2" }, Ids(load));
+
+            var read = load.Records.First().Outcome;
+            Assert.AreEqual("passive.thief", read.VariantKey);
+            Assert.AreEqual(4, read.ActorCount);
+            Assert.AreEqual(3, read.HumanCount);
+            Assert.AreEqual(RoundOutcome.GameWinnerYes, read.GameWinner);
+            Assert.AreEqual(RoundRuleset.ModeSharedGuest, read.Ruleset.SessionMode);
+            Assert.AreEqual("5465b825", read.Ruleset.BalanceHash);
+            Assert.AreEqual(JsonUtility.ToJson(written), load.Records.First().Canonical);
+        }
+
         [Test]
         public void Append_ReturnsTheRecordExactlyAsTheWrittenLineReadsBack()
         {

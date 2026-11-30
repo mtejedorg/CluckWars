@@ -10,12 +10,17 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d8a9e96070d4c8546bffc390f5d3fb14, type: 3}
-  m_Name: StolenExceedsBanked
+  m_Name: UseMoves
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.GoalTemplateSO
-  _key: goal.stolen_exceeds_banked
-  DisplayNameFormat: Out-Steal Yourself
-  DescriptionFormat: Finish {0} round with more stolen than banked.
-  Metric: 2
+  _key: goal.use_moves
+  DisplayNameFormat: Use {0} Moves
+  DescriptionFormat: Use your moves {0} times this week.
+  Metric: 5
+  ActiveFromDay: 2026-11-30
+  RetiredFromDay: 
+  IsClassMission: 0
   Tiers:
-  - Threshold: 1
-    GrainReward: 35
+  - Threshold: 150
+    GrainReward: 40
+  - Threshold: 250
+    GrainReward: 65

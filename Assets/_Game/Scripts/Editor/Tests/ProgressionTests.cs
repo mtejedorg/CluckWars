@@ -751,6 +751,60 @@ namespace CluckWars.Tests
             Assert.AreEqual(1, o.Abilities[2].Connected);
         }
 
+        private static RoundStandingEntry Entry(int actor, int placement, float total, string role, string variant,
+            bool automated, bool gameWinner) =>
+            new RoundStandingEntry
+            {
+                ActorId = actor, RoleKey = role, Placement = placement, ResourceTotal = total,
+                VariantKey = variant, IsAutomated = automated, IsGameWinner = gameWinner,
+            };
+
+        [TestCase(true, RoundOutcome.GameWinnerYes)]
+        [TestCase(false, RoundOutcome.GameWinnerNo)]
+        public void TheOutcome_CarriesKitActorCountHumanCountWinnerAndTheRulesetFacts(bool localIsWinner, int expectedWinner)
+        {
+            var ruleset = Ruleset;
+            ruleset.SessionMode = RoundRuleset.ModeSharedHost;
+            ruleset.BalanceHash = "5465b825";
+
+            _tracker.RoundStarted(ruleset);
+            _tracker.RoundEnded(new RoundStandings
+            {
+                Entries = new[]
+                {
+                    Entry(Bot, 1, 20f, "class.fatty", "passive.hoarder", automated: true, gameWinner: !localIsWinner),
+                    Entry(Local, 2, 6f, "class.assassin", "passive.thief", automated: false, gameWinner: localIsWinner),
+                    Entry(Rival, 3, 3f, "class.speedy", "passive.slippery", automated: false, gameWinner: false),
+                    Entry(None, 4, 0f, null, null, automated: false, gameWinner: false), // a human who left mid-round
+                },
+            }, Local, 45f);
+
+            var o = _outcomes.Single();
+            Assert.AreEqual("passive.thief", o.VariantKey, "The kit is the LOCAL entry's, not the winner's.");
+            Assert.AreEqual(4, o.ActorCount, "Orphaned bases were in the round, so they count.");
+            Assert.AreEqual(3, o.HumanCount, "The two present humans plus the orphan (a human who left); the bot does not.");
+            Assert.AreEqual(expectedWinner, o.GameWinner);
+            Assert.AreEqual(2, o.Placement, "Placement is untouched by the winner fact: win criteria stay on Placement 1.");
+            Assert.AreEqual(RoundRuleset.ModeSharedHost, o.Ruleset.SessionMode);
+            Assert.AreEqual("5465b825", o.Ruleset.BalanceHash);
+        }
+
+        [Test]
+        public void ARoundWithNoRoundFacts_LeavesEveryNewFieldAtItsUnknownDefault()
+        {
+            // A ruleset and standings with none of the new facts filled (what an older producer would send).
+            _tracker.RoundStarted(Ruleset);
+            _tracker.RoundEnded(Standings((Local, 1, 3f)), Local, 45f);
+
+            var o = _outcomes.Single();
+            Assert.IsNull(o.VariantKey);
+            Assert.IsNull(o.Ruleset.SessionMode);
+            Assert.IsNull(o.Ruleset.BalanceHash);
+            Assert.AreEqual(1, o.ActorCount);
+            Assert.AreEqual(1, o.HumanCount, "An entry nobody marked automated counts as a person.");
+            Assert.AreEqual(RoundOutcome.GameWinnerNo, o.GameWinner, "The local entry exists and is not flagged the winner.");
+        }
+
         [Test]
         public void AMissingAbilityKey_IsOneError_PerSession()
         {

@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.RecordDefinitionSO
   _key: record.empty_beak
   DisplayName: Empty Beak
-  Description: Finish a round with more stolen than banked.
+  Description: Finish a round as Assassin with more stolen than banked.
   Title: Empty Beak
   Group: 1
   AchievableWhileLosing: 1
@@ -23,6 +23,6 @@ MonoBehaviour:
   - Metric: 5
     Comparison: 1
     Value: 0
-  RoleKey: 
+  RoleKey: class.assassin
   CareerKind: 0
   CareerValue: 0

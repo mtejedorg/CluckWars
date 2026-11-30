@@ -12,8 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0ad7943a586e530418b54387bdda2cf9, type: 3}
   m_Name: YourLoadout
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.RampStepSO
+  _key: ramp.your_loadout
   DisplayName: Your Loadout
   ObjectiveDescription: Steal 5 from rivals.
   AbilityKeysGranted: []
-  RoleKeysGranted: []
-  GrantRolesSequentially: 0
+  Grants: []
+  Sequential: 0

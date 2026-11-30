@@ -56,6 +56,34 @@ namespace CluckWars.Progression
         /// <summary>The local actor's role key (<see cref="UnlockKeyTable"/>).</summary>
         public string RoleKey;
 
+        /// <summary>
+        /// The local actor's kit key (progression's "variant"). Null or empty on lines written before it existed;
+        /// every fold then treats the round as "kit unknown" and matches it by role alone.
+        /// </summary>
+        public string VariantKey;
+
+        /// <summary>How many actors the round held, orphaned bases included (they were in the round). 0 on old lines.</summary>
+        public int ActorCount;
+
+        /// <summary>How many of those were people: entries not automated, orphaned bases counted (a human who left). 0 on old lines.</summary>
+        public int HumanCount;
+
+        /// <summary><see cref="GameWinner"/> value of a line written before the fact was journaled.</summary>
+        public const int GameWinnerUnknown = 0;
+
+        /// <summary>The local actor was the round's declared winner.</summary>
+        public const int GameWinnerYes = 1;
+
+        /// <summary>The local actor was not the round's declared winner.</summary>
+        public const int GameWinnerNo = 2;
+
+        /// <summary>
+        /// Whether the game declared the local actor the winner: <see cref="GameWinnerUnknown"/>,
+        /// <see cref="GameWinnerYes"/> or <see cref="GameWinnerNo"/>. An int rather than a bool so an old line can say
+        /// "unknown". Journaled only: every win count, record and mastery rule still reads <see cref="Placement"/> 1.
+        /// </summary>
+        public int GameWinner;
+
         /// <summary>1-based finishing position from the round's standings; tied actors share it.</summary>
         public int Placement;
 

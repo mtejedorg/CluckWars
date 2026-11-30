@@ -20,6 +20,7 @@ MonoBehaviour:
   RestedMultiplier: 1.5
   RestedRounds: 3
   DailyTaskBonus: 15
+  ClassMissionEveryWeeks: 4
   MasteryRoundThresholds: 0100000003000000060000000a0000000f000000150000001c000000240000002d00000037000000
   Banners:
   - Key: banner.barnwood
@@ -52,8 +53,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 80fb7fcdf200fac4fb91233b7449a582, type: 2}
   - {fileID: 11400000, guid: b5b57ec8d2dd34c40913728f14b61580, type: 2}
   GoalTemplates:
-  - {fileID: 11400000, guid: 8c31dce8e40fdb1479f2c64f79ebd917, type: 2}
-  - {fileID: 11400000, guid: 5784e146b08a9dc43992858a8c2d82f0, type: 2}
-  - {fileID: 11400000, guid: f930990426c8e944ba1becddd613d97d, type: 2}
-  - {fileID: 11400000, guid: 14380d718426a0d4ea5e890c8dfe06af, type: 2}
   - {fileID: 11400000, guid: 30342808e8e6f984689eceaa7701c20b, type: 2}
+  - {fileID: 11400000, guid: 8c31dce8e40fdb1479f2c64f79ebd917, type: 2}
+  - {fileID: 11400000, guid: a5b09cd030614ee8ade0fed24996e390, type: 2}
+  - {fileID: 11400000, guid: eb262eb397f440799d8ec75be24eebee, type: 2}
+  - {fileID: 11400000, guid: da2c2aef3d1c4cec971010d1545de31d, type: 2}
