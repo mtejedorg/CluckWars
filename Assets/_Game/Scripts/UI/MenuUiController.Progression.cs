@@ -358,16 +358,21 @@ namespace CluckWars.UI
                 ("objective", RampObjectiveText()));
 
         /// <summary>
-        /// Why a kit is locked. While kits are on offer (step 4) a locked kit is told to wait for a round with a NEW bird;
-        /// before that, the current step's objective is what opens it.
+        /// Why a kit is locked. While kits are on offer (step 4) a locked kit whose class's earlier kit is still unplayed
+        /// names that kit (D11b); one held only because its class was just played is told to wait for a round with a NEW bird;
+        /// before step 4, the current step's objective is what opens it.
         /// </summary>
         private string KitLockedMessage(PassiveAbilitySO passive)
         {
             var ramp = _progression.Unlocks.Ramp;
             string kit = ProgressionText.KitName(passive.UnlockKey, passive.DisplayName);
-            return ramp.HasOffer
-                ? UiText.Format(UiKeys.ProgressionLockedKitWait, ("kit", kit))
-                : UiText.Format(UiKeys.ProgressionLockedKit, ("kit", kit), ("objective", RampObjectiveText()));
+            if (!ramp.HasOffer)
+                return UiText.Format(UiKeys.ProgressionLockedKit, ("kit", kit), ("objective", RampObjectiveText()));
+
+            string prerequisite = ramp.PrerequisiteVariantKey(passive.UnlockKey);
+            return prerequisite.Length > 0
+                ? UiText.Format(UiKeys.ProgressionLockedKitQueue, ("kit", kit), ("prev", ProgressionText.KitName(prerequisite, prerequisite)))
+                : UiText.Format(UiKeys.ProgressionLockedKitWait, ("kit", kit));
         }
 
         /// <summary>

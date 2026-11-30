@@ -479,6 +479,34 @@ namespace CluckWars.Tests
             Assert.AreEqual(5, state.ChainDone);
         }
 
+        private static ProgressionUnlocks.RampView ViewOf(RampState state) =>
+            new ProgressionUnlocks.RampView(state.StepNumber, state.IsComplete, state.UnlockedAbilityKeys, state.UnlockedRoleKeys,
+                string.Empty, string.Empty, string.Empty, "ramp.other_chickens", state.UnlockedVariantKeys, state.OfferedGrants,
+                state.LastClaimedRoleKey, 0f, state.ChainDone, state.ChainTotal, state.PrerequisiteVariants);
+
+        [Test]
+        public void RampView_NamesTheUnplayedFirstKit_ForALockedSecondKit_AndNothingElse()
+        {
+            var fresh = ViewOf(RampController.Fold(ToStep4(), FourSteps()));
+            Assert.AreEqual(RampGoalFixtures.Spoiler, fresh.PrerequisiteVariantKey(RampGoalFixtures.Thief), "Thief opens only after Spoiler was played");
+            Assert.AreEqual(RampGoalFixtures.Hoarder, fresh.PrerequisiteVariantKey(RampGoalFixtures.Bulwark));
+            Assert.AreEqual(RampGoalFixtures.Slippery, fresh.PrerequisiteVariantKey(RampGoalFixtures.Featherfoot));
+            Assert.AreEqual(string.Empty, fresh.PrerequisiteVariantKey(RampGoalFixtures.Hoarder), "a signature kit is on offer, not queued");
+            Assert.AreEqual(string.Empty, fresh.PrerequisiteVariantKey(null));
+            Assert.AreEqual(string.Empty, fresh.PrerequisiteVariantKey("passive.unknown"));
+
+            // Spoiler claimed: Thief is held only because Assassin was just played, so nothing is named.
+            var held = ViewOf(RampController.Fold(Rounds(ToStep4(), RampGoalFixtures.Spoiler), FourSteps()));
+            Assert.AreEqual(string.Empty, held.PrerequisiteVariantKey(RampGoalFixtures.Thief));
+            Assert.AreEqual(RampGoalFixtures.Hoarder, held.PrerequisiteVariantKey(RampGoalFixtures.Bulwark), "other classes are unaffected");
+
+            Assert.AreEqual(string.Empty, ViewOf(RampController.Fold(Rounds(ToStep4(), RampGoalFixtures.Spoiler, RampGoalFixtures.Hoarder), FourSteps()))
+                .PrerequisiteVariantKey(RampGoalFixtures.Bulwark), "Hoarder claimed: Bulwark is no longer queued behind it");
+            Assert.AreEqual(string.Empty, RampView_Empty().PrerequisiteVariantKey(RampGoalFixtures.Thief));
+        }
+
+        private static ProgressionUnlocks.RampView RampView_Empty() => ProgressionUnlocks.RampView.Empty;
+
         [Test]
         public void Fold_Step4_EveryPlayOrder_CompletesInSixRounds_AndNeverClosesAnOpenKit()
         {

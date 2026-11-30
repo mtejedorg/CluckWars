@@ -391,6 +391,7 @@ progression.kit.featherfoot,Featherfoot
 progression.kit.spoiler,Spoiler
 progression.kit.thief,Thief
 progression.locked.kit,{kit} is locked. Next: {objective}
+progression.locked.kit.queue,{kit} is locked. Play a round as {prev} first.
 progression.locked.kit.wait,{kit} is locked. Play a round as a NEW bird first.
 progression.locked.class,{class} is locked. Next: {objective}
 progression.week.head,THIS WEEK

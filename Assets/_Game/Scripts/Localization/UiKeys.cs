@@ -524,6 +524,7 @@ namespace CluckWars.Localization
         // ---- Progression text: locked refusals ----
         [UiArgs("kit", "objective")] public const string ProgressionLockedKit = "progression.locked.kit";
         [UiArgs("kit")] public const string ProgressionLockedKitWait = "progression.locked.kit.wait";
+        [UiArgs("kit", "prev")] public const string ProgressionLockedKitQueue = "progression.locked.kit.queue";
         [UiArgs("class", "objective")] public const string ProgressionLockedClass = "progression.locked.class";
         // ---- Progression text: weekly goals block ----
         public const string ProgressionWeekHead = "progression.week.head";

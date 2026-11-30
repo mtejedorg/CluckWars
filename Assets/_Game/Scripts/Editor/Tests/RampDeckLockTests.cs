@@ -182,14 +182,17 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void ALockedKit_IsToldToWaitForANewBird_AndNoQueuePlumbingIsLeft()
+        public void ALockedKit_NamesItsPrerequisiteKit_OrWaitsForANewBird_AndNoQueuePlumbingIsLeft()
         {
             string src = ReadMenu();
             string locked = Body(src, "private string KitLockedMessage(");
             StringAssert.Contains("HasOffer", locked);
-            StringAssert.Contains("ProgressionLockedKitWait", locked);
+            StringAssert.Contains("PrerequisiteVariantKey(", locked, "D11b: a second kit names the kit to play when its predecessor is unplayed");
+            StringAssert.Contains("ProgressionLockedKitQueue", locked);
+            StringAssert.Contains("(\"prev\"", locked);
+            StringAssert.Contains("ProgressionLockedKitWait", locked, "a kit held only because its class was just played still waits for a NEW bird");
 
-            foreach (string gone in new[] { "PendingKitLabel", "PendingRoleKey", "PendingVariantKey", "ProgressionLockedKitQueue", "ProgressionRampKitObjective" })
+            foreach (string gone in new[] { "PendingKitLabel", "PendingRoleKey", "PendingVariantKey", "ProgressionRampKitObjective" })
                 StringAssert.DoesNotContain(gone, src, $"{gone} belonged to the one-kit-at-a-time queue (D7a)");
         }
 

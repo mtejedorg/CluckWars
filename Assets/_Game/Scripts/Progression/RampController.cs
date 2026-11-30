@@ -17,8 +17,10 @@ namespace CluckWars.Progression
         public RampState(int stepNumber, bool isComplete, IReadOnlyList<string> unlockedAbilityKeys,
             IReadOnlyList<string> unlockedRoleKeys, IReadOnlyList<string> unlockedVariantKeys = null,
             int completedAtRoundIndex = -1, IReadOnlyList<RampGrant> offeredGrants = null,
-            string lastClaimedRoleKey = "", int chainDone = 0, int chainTotal = 0)
+            string lastClaimedRoleKey = "", int chainDone = 0, int chainTotal = 0,
+            IReadOnlyDictionary<string, string> prerequisiteVariants = null)
         {
+            PrerequisiteVariants = prerequisiteVariants ?? EmptyPrerequisites;
             ChainDone = chainDone;
             ChainTotal = chainTotal;
             StepNumber = stepNumber;
@@ -66,6 +68,16 @@ namespace CluckWars.Progression
 
         /// <summary>While the choice step runs: how many grants it has in all. Zero otherwise.</summary>
         public int ChainTotal { get; }
+
+        private static readonly IReadOnlyDictionary<string, string> EmptyPrerequisites =
+            new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// While the choice step runs: for each unclaimed kit whose predecessor in its class is not claimed yet, the kit key of
+        /// the first unclaimed kit of that class, the one a round has to be played as to bring this kit on offer. Empty for
+        /// every other kit, on every other step and once <see cref="IsComplete"/>.
+        /// </summary>
+        public IReadOnlyDictionary<string, string> PrerequisiteVariants { get; }
     }
 
     /// <summary>
@@ -148,6 +160,7 @@ namespace CluckWars.Progression
             var offered = new List<RampGrant>();
             string lastClaimedRole = string.Empty;
             int chainDone = 0, chainTotal = 0;
+            var prerequisites = new Dictionary<string, string>(StringComparer.Ordinal);
 
             for (int stepIndex = 0; stepIndex < reachedStep; stepIndex++)
             {
@@ -168,13 +181,32 @@ namespace CluckWars.Progression
                 {
                     if (claimedAt[g] >= 0 || onOffer[g]) Open(step.Grants[g], roleKeys, variantKeys);
                     if (onOffer[g]) offered.Add(step.Grants[g]);
+                    AddPrerequisite(step.Grants, claimedAt, g, prerequisites);
                 }
             }
 
             bool complete = IsComplete(usableSteps, reachedStep, played);
             return new RampState(Math.Min(reachedStep, StepCount), complete, abilityKeys, roleKeys, variantKeys,
                 completedAt, complete ? null : offered, complete ? string.Empty : lastClaimedRole,
-                complete ? 0 : chainDone, complete ? 0 : chainTotal);
+                complete ? 0 : chainDone, complete ? 0 : chainTotal, complete ? null : prerequisites);
+        }
+
+        /// <summary>
+        /// Records, for an unclaimed kit whose predecessor in its class is unclaimed, the first unclaimed kit of the class
+        /// (which is on offer, or about to be). Pure function of the claims, nothing stored.
+        /// </summary>
+        private static void AddPrerequisite(RampGrant[] grants, int[] claimedAt, int index, Dictionary<string, string> into)
+        {
+            if (claimedAt[index] >= 0 || PredecessorClaimed(grants, claimedAt, index)) return;
+            if (string.IsNullOrEmpty(grants[index].VariantKey)) return;
+
+            for (int g = 0; g < index; g++)
+            {
+                if (claimedAt[g] >= 0 || string.IsNullOrEmpty(grants[g].VariantKey)) continue;
+                if (!string.Equals(grants[g].RoleKey, grants[index].RoleKey, StringComparison.Ordinal)) continue;
+                into[grants[index].VariantKey] = grants[g].VariantKey;
+                return;
+            }
         }
 
         /// <summary>The choice step: the last usable step when it is <see cref="RampStepSO.Sequential"/> and has grants; otherwise none.</summary>

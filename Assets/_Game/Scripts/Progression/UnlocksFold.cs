@@ -144,7 +144,8 @@ namespace CluckWars.Progression
             return new ProgressionUnlocks.RampView(state.StepNumber, state.IsComplete,
                 state.UnlockedAbilityKeys, state.UnlockedRoleKeys, name, objective, string.Empty,
                 stepKey, state.UnlockedVariantKeys, state.OfferedGrants, state.LastClaimedRoleKey,
-                state.IsComplete ? 0f : RampController.TargetOfStep(state.StepNumber), state.ChainDone, state.ChainTotal);
+                state.IsComplete ? 0f : RampController.TargetOfStep(state.StepNumber), state.ChainDone, state.ChainTotal,
+                state.PrerequisiteVariants);
         }
 
         // ---- Goals ------------------------------------------------------------------------

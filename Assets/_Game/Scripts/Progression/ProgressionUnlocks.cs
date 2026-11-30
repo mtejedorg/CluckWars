@@ -49,8 +49,10 @@ namespace CluckWars.Progression
                 IReadOnlyList<string> unlockedRoleKeys, string stepName, string objectiveText, string refreshesOnDay,
                 string stepKey = "", IReadOnlyList<string> unlockedVariantKeys = null,
                 IReadOnlyList<RampGrant> offeredGrants = null, string lastClaimedRoleKey = "",
-                float target = 0f, int chainDone = 0, int chainTotal = 0)
+                float target = 0f, int chainDone = 0, int chainTotal = 0,
+                IReadOnlyDictionary<string, string> prerequisiteVariants = null)
             {
+                _prerequisites = prerequisiteVariants;
                 Target = target;
                 ChainDone = chainDone;
                 ChainTotal = chainTotal;
@@ -84,6 +86,17 @@ namespace CluckWars.Progression
             private readonly HashSet<string> _variantKeys;
             private readonly HashSet<string> _offeredVariantKeys;
             private readonly HashSet<string> _offeredRoleKeys;
+            private readonly IReadOnlyDictionary<string, string> _prerequisites;
+
+            /// <summary>
+            /// For a locked second (or later) kit whose predecessor in its class is not claimed yet: the kit to play a round as
+            /// first, which is what brings it on offer. Empty for an offered or claimed kit, a kit held only because its class
+            /// was just played, a first kit, null and, once complete, every kit.
+            /// </summary>
+            public string PrerequisiteVariantKey(string variantKey) =>
+                !string.IsNullOrEmpty(variantKey) && _prerequisites != null && _prerequisites.TryGetValue(variantKey, out string prev)
+                    ? prev
+                    : string.Empty;
 
             /// <summary>1-based current step, capped at <see cref="RampController.StepCount"/>.</summary>
             public int StepNumber { get; }

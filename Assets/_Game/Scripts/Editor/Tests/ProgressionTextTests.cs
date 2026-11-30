@@ -158,6 +158,19 @@ namespace CluckWars.Tests
         // ---- Placeholders ------------------------------------------------------------------
 
         [Test]
+        public void TheLockedKitRows_TakeTheirKitNames_AndMatchTheirUiArgsContract()
+        {
+            CollectionAssert.AreEqual(new[] { "kit", "prev" }, ArgsContractOf(UiKeys.ProgressionLockedKitQueue));
+            CollectionAssert.AreEqual(new[] { "kit", "prev" }, PlaceholdersOf(UiKeys.ProgressionLockedKitQueue));
+            CollectionAssert.AreEqual(new[] { "kit" }, ArgsContractOf(UiKeys.ProgressionLockedKitWait));
+            CollectionAssert.AreEqual(new[] { "kit" }, PlaceholdersOf(UiKeys.ProgressionLockedKitWait));
+
+            string message = UiText.Format(UiKeys.ProgressionLockedKitQueue, ("kit", "Thief"), ("prev", "Spoiler"));
+            StringAssert.Contains("Thief", message);
+            StringAssert.Contains("Spoiler", message);
+        }
+
+        [Test]
         public void EveryTableRow_TakesOnlyTheArgumentsTheTableSupplies_AndMatchesItsUiArgsContract()
         {
             var bad = new List<string>();
