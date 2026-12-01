@@ -267,6 +267,7 @@ namespace CluckWars.Progression
 
             // Written: from here on the round is part of the wallet. Fold the record as the line reads
             // back, not the in-memory outcome, so this session's balance is exactly what a reload computes.
+            var foldClock = System.Diagnostics.Stopwatch.StartNew();   // PA-13a: measures the whole refold, logged beside the append time
             var record = append.Record;
             var withRound = new List<JournalRecord>(_records.Count + 1);
             withRound.AddRange(_records);
@@ -313,6 +314,11 @@ namespace CluckWars.Progression
             RefreshIdentity();
             RefreshUnlocks();
             Profile = nextProfile;
+
+            foldClock.Stop();
+            _log.Debug(Source, $"Journal refold for round {outcome.RoundId}: " +
+                $"{foldClock.Elapsed.TotalMilliseconds.ToString("0.0", CultureInfo.InvariantCulture)} ms " +
+                $"({_records.Count} records; ledger, identity and unlocks).");
 
             _log.Info(Source, $"Round {outcome.RoundId}: +{delta} Grain{(award.Rested ? " (rested)" : string.Empty)}, " +
                 $"placement {outcome.Placement}; balance {next.GrainBalance}.");

@@ -248,10 +248,28 @@ namespace CluckWars.Tests
                          "RerollNameBtn", "TitleChoices", "EmblemChoices", "BannerChoices",
                          "RecordFilters", "RecordList", "RecordsEmpty",
                          "CareerGrid", "BestGrid", "RecentStrip", "RecentEmpty", "RoleList",
+                         "WeekSection", "WeekGoals", "WeekSummary",
                      })
             {
                 CollectionAssert.Contains(names, required,
                     $"ProfileController binds #{required}; without it that part of the page is silently blank.");
+            }
+        }
+
+        [Test]
+        public void TheLobby_CarriesTheDailyCardElementsItsControllerBinds()
+        {
+            var names = new HashSet<string>(Load(UiRoot + "/Lobby.uxml").Root.DescendantsAndSelf()
+                .Select(e => (string)e.Attribute("name"))
+                .Where(n => !string.IsNullOrEmpty(n)), StringComparer.Ordinal);
+
+            foreach (string required in new[]
+                     {
+                         "DailyTaskCard", "DailyTaskName", "DailyTaskDesc", "DailyTaskDone", "DailyTaskWeek",
+                     })
+            {
+                CollectionAssert.Contains(names, required,
+                    $"MenuUiController.RefreshDailyTaskCard binds #{required} on the lobby; without it that part of the card is silently blank.");
             }
         }
 

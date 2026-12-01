@@ -13,7 +13,7 @@ namespace CluckWars.Gameplay
     ///   <item><b>One row per claimed base</b>, in input order, whatever the chickens are doing.</item>
     ///   <item><b>Decoys never own a base and are never the local actor.</b> A Doppelganger decoy
     ///   can stand at its caster's corner and shares its caster's input authority (the
-    ///   <c>MatchCamera.FindLocalChicken</c> rule), so without <c>!isDecoy</c> either pick could land
+    ///   <c>LocalChickenRules</c> rule), so without <c>!isDecoy</c> either pick could land
     ///   on the decoy — depending only on list order.</item>
     ///   <item><b>An orphaned base keeps its row</b> with <see cref="MatchActorId.None"/> and a null
     ///   role: a player who left mid-round still banked that total, and everyone else's placement

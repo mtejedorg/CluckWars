@@ -13,6 +13,7 @@ namespace CluckWars.Tests
     public sealed class ChickenPlateSourceTests
     {
         private const string PlateFile = SourceScan.ScriptsRoot + "/Gameplay/ChickenController.Plate.cs";
+        private const string ChickenFile = SourceScan.ScriptsRoot + "/Gameplay/ChickenController.cs";
         private const string Bootstrapper = SourceScan.ScriptsRoot + "/Gameplay/MatchBootstrapper.cs";
         private const string Bridge = SourceScan.ScriptsRoot + "/UI/PublicPlateBridge.cs";
 
@@ -103,6 +104,13 @@ namespace CluckWars.Tests
             Assert.AreEqual(2, stamp.Count(l => PlateWrite.IsMatch(l.Code)), "StampPlate writes both fields");
             Assert.AreEqual(2, PlateWrite.Matches(RuntimeSourceGuardTests.Code(PlateFile)).Count,
                 "no other member of the chicken writes the plate");
+
+            // The whole class, every partial: a second writer in ChickenController.cs or another partial is caught too.
+            string wholeClass = TestSources.ReadClass(ChickenFile);
+            wholeClass = Regex.Replace(wholeClass, @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
+            wholeClass = Regex.Replace(wholeClass, @"//[^\n]*", string.Empty);
+            Assert.AreEqual(2, PlateWrite.Matches(wholeClass).Count,
+                "exactly the two writes inside StampPlate exist across every partial of ChickenController");
 
             var otherWriters = FilesMatching(new Regex(@"\.Plate(?:Name|TitleKey)\s*=(?!=)")).Where(p => p != PlateFile).ToList();
             Assert.IsEmpty(otherWriters, "another file assigns a Plate* member:\n" + string.Join("\n", otherWriters));

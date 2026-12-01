@@ -73,6 +73,9 @@ namespace CluckWars.UI
                 return;
             }
 
+            // Unsubscribe first: a second BuildAll must not leave two handlers behind when ReleaseProgression removes one.
+            _progression.OnIdentityChanged -= OnIdentityChanged;
+            _progression.OnUnlocksChanged -= OnUnlocksChanged;
             _progression.OnIdentityChanged += OnIdentityChanged;
             _progression.OnUnlocksChanged += OnUnlocksChanged;
         }
@@ -124,19 +127,19 @@ namespace CluckWars.UI
         {
             Bind<Button>(_mainMenu, "IdentityStrip", b => b.clicked += ShowProfile);
 
-            _idStrip            = _mainMenu.Q<VisualElement>("IdentityStrip");
-            _idStripEmblem      = _mainMenu.Q<VisualElement>("IdentityEmblem");
-            _idStripEmblemLevel = _mainMenu.Q<Label>("IdentityEmblemLevel");
-            _idStripName        = _mainMenu.Q<Label>("IdentityName");
-            _idStripTitle       = _mainMenu.Q<Label>("IdentityTitle");
-            _idStripGrain       = _mainMenu.Q<Label>("IdentityGrain");
+            _idStrip            = UiElements.Query<VisualElement>(_mainMenu, "IdentityStrip", _log, Source);
+            _idStripEmblem      = UiElements.Query<VisualElement>(_mainMenu, "IdentityEmblem", _log, Source);
+            _idStripEmblemLevel = UiElements.Query<Label>(_mainMenu, "IdentityEmblemLevel", _log, Source);
+            _idStripName        = UiElements.Query<Label>(_mainMenu, "IdentityName", _log, Source);
+            _idStripTitle       = UiElements.Query<Label>(_mainMenu, "IdentityTitle", _log, Source);
+            _idStripGrain       = UiElements.Query<Label>(_mainMenu, "IdentityGrain", _log, Source);
         }
 
         /// <summary>The main menu's compact nameplate plus the total Grain (round Grain plus bonus). Hidden until the journal loads.</summary>
         private void RefreshIdentityStrip()
         {
             bool ready = _progression != null && _progression.IsReady;
-            if (_idStrip != null) _idStrip.style.display = ready ? DisplayStyle.Flex : DisplayStyle.None;
+            UiElements.SetShown(_idStrip, ready);
             if (!ready) return;
 
             var plate = _progression.Identity.Plate;
@@ -144,7 +147,7 @@ namespace CluckWars.UI
             if (_idStripName != null)
             {
                 _idStripName.text = plate.Name ?? string.Empty;
-                _idStripName.style.display = plate.HasName ? DisplayStyle.Flex : DisplayStyle.None;
+                UiElements.SetShown(_idStripName, plate.HasName);
             }
 
             if (_idStripTitle != null)
@@ -153,7 +156,7 @@ namespace CluckWars.UI
                     ? string.Empty
                     : ProgressionText.RecordTitle(plate.TitleKey, plate.TitleText);
                 _idStripTitle.text = title;
-                _idStripTitle.style.display = string.IsNullOrEmpty(title) ? DisplayStyle.None : DisplayStyle.Flex;
+                UiElements.SetShown(_idStripTitle, !string.IsNullOrEmpty(title));
             }
 
             if (_idStripEmblem != null && !string.IsNullOrEmpty(plate.EmblemRoleKey))
@@ -175,7 +178,7 @@ namespace CluckWars.UI
         {
             var lockBadge = new Label(UiText.Get(UiKeys.RampLocked)) { name = chipName + "Lock", pickingMode = PickingMode.Ignore };
             lockBadge.AddToClassList("cw-chip-lock");
-            lockBadge.style.display = DisplayStyle.None;
+            UiElements.SetShown(lockBadge, false);
             tile.Add(lockBadge);
             _tileLocks[cls] = lockBadge;
 
@@ -183,7 +186,7 @@ namespace CluckWars.UI
             ring.AddToClassList("cw-emblem");
             ring.AddToClassList("cw-emblem--small");
             ring.AddToClassList("cw-class-tile__mastery");   // top-left; top-right is the selected check's alone (RampTileRules)
-            ring.style.display = DisplayStyle.None;
+            UiElements.SetShown(ring, false);
             var ringLevel = new Label { name = chipName + "MasteryLevel", pickingMode = PickingMode.Ignore };
             ringLevel.AddToClassList("cw-emblem__level");
             ring.Add(ringLevel);
@@ -235,11 +238,11 @@ namespace CluckWars.UI
                 badge.text = UiText.Get(isNew ? UiKeys.ProgressionRampNew : UiKeys.RampLocked);
                 badge.EnableInClassList("cw-chip-lock--new", isNew);
                 bool showBadge = mark == TileCornerMark.Locked || isNew;
-                badge.style.display = showBadge ? DisplayStyle.Flex : DisplayStyle.None;
+                UiElements.SetShown(badge, showBadge);
             }
 
             if (_chipMastery.TryGetValue(cls, out var mastery) && mastery.Ring != null)
-                mastery.Ring.style.display = mark == TileCornerMark.Mastery ? DisplayStyle.Flex : DisplayStyle.None;
+                UiElements.SetShown(mastery.Ring, mark == TileCornerMark.Mastery);
         }
 
         private int MasteryOf(ChickenClass cls)
@@ -391,7 +394,7 @@ namespace CluckWars.UI
                 _log?.Error(Source, "CharacterSelectClass.uxml has no #ClassLockMessage, so a refused class shows no reason.");
             }
 
-            Shake(tile);
+            FlashRefusedBorder(tile);
         }
 
         /// <summary>A locked kit badge was pressed: say why in #PerkDetail, on the page where the kit is chosen.</summary>
@@ -404,13 +407,13 @@ namespace CluckWars.UI
                 UiElements.SetShown(_perkDetail, true);
             }
 
-            Shake(view.Root);
+            FlashRefusedBorder(view.Root);
         }
 
         /// <summary>
         /// A locked card/chip was pressed: refuse it with visible feedback instead of silently doing
         /// nothing. The shared ability-detail strip carries the message (there is no separate toast in
-        /// this UI), and the pressed element gets a brief shake so the refusal reads as a response to
+        /// this UI), and the pressed element flashes a red border so the refusal reads as a response to
         /// THIS press, not a random label change.
         /// </summary>
         private void RefuseLocked(VisualElement pressed, string message)
@@ -419,7 +422,7 @@ namespace CluckWars.UI
             {
                 _abilityDetailName.text = UiText.Get(UiKeys.RampLocked);
                 _abilityDetailName.style.color = UiGfx.TextSecondary;
-                _abilityDetailName.style.display = DisplayStyle.Flex;
+                UiElements.SetShown(_abilityDetailName, true);
             }
             if (_abilityDetailText != null)
             {
@@ -428,14 +431,21 @@ namespace CluckWars.UI
             }
             if (_abilityDetail != null) SetBorder(_abilityDetail, UiGfx.CardBorder);
 
-            Shake(pressed);
+            FlashRefusedBorder(pressed);
         }
 
-        private static void Shake(VisualElement pressed)
+        /// <summary>How long a refused element keeps its red border (ms): long enough to read as a response to the press.</summary>
+        private const long RefusedBorderFlashMs = 220;
+
+        /// <summary>
+        /// Flashes the pressed element's border red for <see cref="RefusedBorderFlashMs"/>. The USS class is still
+        /// called <c>cw-locked--shake</c> from an earlier idea; it only recolours the border, nothing moves.
+        /// </summary>
+        private static void FlashRefusedBorder(VisualElement pressed)
         {
             if (pressed == null) return;
             pressed.AddToClassList("cw-locked--shake");
-            pressed.schedule.Execute(() => pressed.RemoveFromClassList("cw-locked--shake")).ExecuteLater(220);
+            pressed.schedule.Execute(() => pressed.RemoveFromClassList("cw-locked--shake")).ExecuteLater(RefusedBorderFlashMs);
         }
 
         /// <summary>
@@ -459,11 +469,11 @@ namespace CluckWars.UI
         // ---- PICK YOUR BIRD: the ramp objective line ----------------------------
         private void BindRampLine()
         {
-            _rampLine = _classSelect.Q<VisualElement>("RampLine");
-            _rampStep = _classSelect.Q<Label>("RampStep");
-            _rampObjective = _classSelect.Q<Label>("RampObjective");
-            _rampProgress = _classSelect.Q<Label>("RampProgress");
-            _classLockMessage = _classSelect.Q<Label>("ClassLockMessage");
+            _rampLine = UiElements.Query<VisualElement>(_classSelect, "RampLine", _log, Source);
+            _rampStep = UiElements.Query<Label>(_classSelect, "RampStep", _log, Source);
+            _rampObjective = UiElements.Query<Label>(_classSelect, "RampObjective", _log, Source);
+            _rampProgress = UiElements.Query<Label>(_classSelect, "RampProgress", _log, Source);
+            _classLockMessage = UiElements.Query<Label>(_classSelect, "ClassLockMessage", _log, Source);
             if (_rampLine == null)
                 _log?.Error(Source, "CharacterSelectClass.uxml has no #RampLine, so the ramp objective is never shown.");
         }
@@ -506,7 +516,7 @@ namespace CluckWars.UI
             // Re-derive today's task and the week if midnight passed since the journal loaded (BL-239).
             _progression?.RefreshIfDayChanged();
 
-            var card = _lobby.Q<VisualElement>("DailyTaskCard");
+            var card = UiElements.Query<VisualElement>(_lobby, "DailyTaskCard", _log, Source);
             if (card == null) return;
 
             var task = _progression != null && _progression.IsReady ? _progression.Unlocks.TodaysTask : null;
@@ -517,8 +527,8 @@ namespace CluckWars.UI
             }
 
             card.RemoveFromClassList("cw-hidden");
-            var name = _lobby.Q<Label>("DailyTaskName");
-            var desc = _lobby.Q<Label>("DailyTaskDesc");
+            var name = UiElements.Query<Label>(_lobby, "DailyTaskName", _log, Source);
+            var desc = UiElements.Query<Label>(_lobby, "DailyTaskDesc", _log, Source);
             if (name != null)
             {
                 string reward = UiText.Format(UiKeys.ProgressionDailyReward, ("n", task.GrainReward));
@@ -526,9 +536,9 @@ namespace CluckWars.UI
                 name.text = UiText.Format(UiKeys.ProgressionDailyCard, ("name", taskName), ("reward", reward));
             }
             if (desc != null) desc.text = ProgressionText.DailyDescription(task.Key, task.Description, task.Target);
-            UiElements.SetShown(_lobby.Q<Label>("DailyTaskDone"), task.Completed);
+            UiElements.SetShown(UiElements.Query<Label>(_lobby, "DailyTaskDone", _log, Source), task.Completed);
 
-            RefreshWeekLink(_lobby.Q<Button>("DailyTaskWeek"));
+            RefreshWeekLink(UiElements.Query<Button>(_lobby, "DailyTaskWeek", _log, Source));
         }
 
         /// <summary>The card's one-line week summary, wired once per built page to open PROFILE. Hidden when no goals are dealt.</summary>

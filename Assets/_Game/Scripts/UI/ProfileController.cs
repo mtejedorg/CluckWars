@@ -73,29 +73,29 @@ namespace CluckWars.UI
         {
             if (_page == null) return;
 
-            _content = _page.Q<VisualElement>("ProfileContent");
-            _notReady = _page.Q<Label>("ProfileNotReady");
-            _plate = _page.Q<VisualElement>("PlatePreview");
-            _emblem = _page.Q<VisualElement>("PlateEmblem");
-            _emblemLevel = _page.Q<Label>("PlateEmblemLevel");
-            _plateName = _page.Q<Label>("PlateName");
-            _plateTitle = _page.Q<Label>("PlateTitle");
-            _titleChoices = _page.Q<VisualElement>("TitleChoices");
-            _emblemChoices = _page.Q<VisualElement>("EmblemChoices");
-            _bannerChoices = _page.Q<VisualElement>("BannerChoices");
-            _recordFilters = _page.Q<VisualElement>("RecordFilters");
-            _recordList = _page.Q<VisualElement>("RecordList");
-            _recordsEmpty = _page.Q<Label>("RecordsEmpty");
-            _careerGrid = _page.Q<VisualElement>("CareerGrid");
-            _bestGrid = _page.Q<VisualElement>("BestGrid");
-            _recentStrip = _page.Q<VisualElement>("RecentStrip");
-            _recentEmpty = _page.Q<Label>("RecentEmpty");
-            _roleList = _page.Q<VisualElement>("RoleList");
-            _weekSection = _page.Q<VisualElement>("WeekSection");
-            _weekGoals = _page.Q<VisualElement>("WeekGoals");
-            _weekSummary = _page.Q<Label>("WeekSummary");
+            _content = UiElements.Query<VisualElement>(_page, "ProfileContent", _log, Source);
+            _notReady = UiElements.Query<Label>(_page, "ProfileNotReady", _log, Source);
+            _plate = UiElements.Query<VisualElement>(_page, "PlatePreview", _log, Source);
+            _emblem = UiElements.Query<VisualElement>(_page, "PlateEmblem", _log, Source);
+            _emblemLevel = UiElements.Query<Label>(_page, "PlateEmblemLevel", _log, Source);
+            _plateName = UiElements.Query<Label>(_page, "PlateName", _log, Source);
+            _plateTitle = UiElements.Query<Label>(_page, "PlateTitle", _log, Source);
+            _titleChoices = UiElements.Query<VisualElement>(_page, "TitleChoices", _log, Source);
+            _emblemChoices = UiElements.Query<VisualElement>(_page, "EmblemChoices", _log, Source);
+            _bannerChoices = UiElements.Query<VisualElement>(_page, "BannerChoices", _log, Source);
+            _recordFilters = UiElements.Query<VisualElement>(_page, "RecordFilters", _log, Source);
+            _recordList = UiElements.Query<VisualElement>(_page, "RecordList", _log, Source);
+            _recordsEmpty = UiElements.Query<Label>(_page, "RecordsEmpty", _log, Source);
+            _careerGrid = UiElements.Query<VisualElement>(_page, "CareerGrid", _log, Source);
+            _bestGrid = UiElements.Query<VisualElement>(_page, "BestGrid", _log, Source);
+            _recentStrip = UiElements.Query<VisualElement>(_page, "RecentStrip", _log, Source);
+            _recentEmpty = UiElements.Query<Label>(_page, "RecentEmpty", _log, Source);
+            _roleList = UiElements.Query<VisualElement>(_page, "RoleList", _log, Source);
+            _weekSection = UiElements.Query<VisualElement>(_page, "WeekSection", _log, Source);
+            _weekGoals = UiElements.Query<VisualElement>(_page, "WeekGoals", _log, Source);
+            _weekSummary = UiElements.Query<Label>(_page, "WeekSummary", _log, Source);
 
-            _rerollBtn = _page.Q<Button>("RerollNameBtn");
+            _rerollBtn = UiElements.Query<Button>(_page, "RerollNameBtn", _log, Source);
             if (_rerollBtn != null) _rerollBtn.clicked += RerollName;
 
             if (_progression == null)
@@ -149,8 +149,8 @@ namespace CluckWars.UI
         public void Refresh()
         {
             bool ready = _progression != null && _progression.IsReady;
-            if (_content != null) _content.style.display = ready ? DisplayStyle.Flex : DisplayStyle.None;
-            if (_notReady != null) _notReady.style.display = ready ? DisplayStyle.None : DisplayStyle.Flex;
+            UiElements.SetShown(_content, ready);
+            UiElements.SetShown(_notReady, !ready);
             if (!ready) return;
 
             var identity = _progression.Identity;
@@ -172,13 +172,13 @@ namespace CluckWars.UI
             if (_plateName != null)
             {
                 _plateName.text = plate.Name ?? string.Empty;
-                _plateName.style.display = plate.HasName ? DisplayStyle.Flex : DisplayStyle.None;
+                UiElements.SetShown(_plateName, plate.HasName);
             }
 
             if (_plateTitle != null)
             {
                 _plateTitle.text = ProgressionText.RecordTitle(plate.TitleKey, plate.TitleText) ?? string.Empty;
-                _plateTitle.style.display = string.IsNullOrEmpty(plate.TitleText) ? DisplayStyle.None : DisplayStyle.Flex;
+                UiElements.SetShown(_plateTitle, !string.IsNullOrEmpty(plate.TitleText));
             }
 
             PaintEmblem(_emblem, _emblemLevel, plate.EmblemRoleKey, plate.EmblemMasteryLevel);
@@ -233,7 +233,7 @@ namespace CluckWars.UI
             {
                 string key = role.RoleKey;
                 string label = UiText.Format(UiKeys.ProfileMasteryLabel,
-                    ("class", _roleLabel(key).ToUpperInvariant()), ("level", Number(role.Level)));
+                    ("class", _roleLabel(key).ToUpperInvariant()), ("level", ProgressionText.Number(role.Level)));
                 var pick = Pick(label, role.Playable,
                     string.Equals(key, identity.Plate.EmblemRoleKey, StringComparison.Ordinal),
                     () => Select(NameplateSlot.Emblem, key));
@@ -337,7 +337,7 @@ namespace CluckWars.UI
 
             if (_recordsEmpty == null) return;
             _recordsEmpty.text = UiText.Get(identity.Records.Count == 0 ? UiKeys.ProfileRecordsNone : UiKeys.ProfileRecordsNoMatch);
-            _recordsEmpty.style.display = shown == 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            UiElements.SetShown(_recordsEmpty, shown == 0);
         }
 
         private VisualElement RecordRow(ProgressionIdentity.RecordView record)
@@ -384,7 +384,7 @@ namespace CluckWars.UI
             }
 
             return record.HasProgress
-                ? UiText.Format(UiKeys.ProfileRecordBest, ("value", Number(record.Progress)), ("target", Number(record.Target)))
+                ? UiText.Format(UiKeys.ProfileRecordBest, ("value", ProgressionText.Number(record.Progress)), ("target", ProgressionText.Number(record.Target)))
                 : ProgressionText.GroupName(record.Group).ToUpperInvariant();
         }
 
@@ -466,7 +466,7 @@ namespace CluckWars.UI
             float shown = Mathf.Min(goal.Progress, goal.Target);
             string text = goal.IsClassMission
                 ? UiText.Format(UiKeys.ProgressionGoalClassMissionLine,
-                    ("target", Number(goal.Target)), ("class", classLabel), ("done", Number(shown)))
+                    ("target", ProgressionText.Number(goal.Target)), ("class", classLabel), ("done", ProgressionText.Number(shown)))
                 : ProgressionText.GoalDescription(goal.Key, goal.Description, goal.Target, classLabel, goal.PerRoundAtLeast);
             var description = new Label(text);
             description.AddToClassList("cw-record__desc");
@@ -474,7 +474,7 @@ namespace CluckWars.UI
 
             if (!goal.IsClassMission)
             {
-                var line = new Label(UiText.Format(UiKeys.ProgressionGoalLine, ("done", Number(shown)), ("target", Number(goal.Target))));
+                var line = new Label(UiText.Format(UiKeys.ProgressionGoalLine, ("done", ProgressionText.Number(shown)), ("target", ProgressionText.Number(goal.Target))));
                 line.AddToClassList("cw-record__meta");
                 row.Add(line);
             }
@@ -492,28 +492,28 @@ namespace CluckWars.UI
             if (_careerGrid != null)
             {
                 _careerGrid.Clear();
-                _careerGrid.Add(Stat(Number(career.Rounds), UiKeys.ProfileStatRounds));
-                _careerGrid.Add(Stat(Number(career.Wins), UiKeys.ProfileStatWins));
+                _careerGrid.Add(Stat(ProgressionText.Number(career.Rounds), UiKeys.ProfileStatRounds));
+                _careerGrid.Add(Stat(ProgressionText.Number(career.Wins), UiKeys.ProfileStatWins));
                 // The round Grain and the goal and daily bonus together: the one figure shown as "Grain" everywhere.
-                _careerGrid.Add(Stat(Number(profile.TotalGrain), UiKeys.ProgressionGrainTotal));
-                _careerGrid.Add(Stat(Number(career.Banked), UiKeys.ProfileStatBanked));
-                _careerGrid.Add(Stat(Number(career.Stolen), UiKeys.ProfileStatStolen));
-                _careerGrid.Add(Stat(Number(career.RivalsRobbed), UiKeys.ProfileStatRivalsRobbed));
+                _careerGrid.Add(Stat(ProgressionText.Number(profile.TotalGrain), UiKeys.ProgressionGrainTotal));
+                _careerGrid.Add(Stat(ProgressionText.Number(career.Banked), UiKeys.ProfileStatBanked));
+                _careerGrid.Add(Stat(ProgressionText.Number(career.Stolen), UiKeys.ProfileStatStolen));
+                _careerGrid.Add(Stat(ProgressionText.Number(career.RivalsRobbed), UiKeys.ProfileStatRivalsRobbed));
             }
 
             if (_bestGrid != null)
             {
                 _bestGrid.Clear();
-                _bestGrid.Add(Stat(Number(career.BestBankedInARound), UiKeys.ProfileBestBanked));
-                _bestGrid.Add(Stat(Number(career.BestStolenInARound), UiKeys.ProfileBestStolen));
-                _bestGrid.Add(Stat(Number(career.BestRivalsRobbedInARound), UiKeys.ProfileBestRobbed));
+                _bestGrid.Add(Stat(ProgressionText.Number(career.BestBankedInARound), UiKeys.ProfileBestBanked));
+                _bestGrid.Add(Stat(ProgressionText.Number(career.BestStolenInARound), UiKeys.ProfileBestStolen));
+                _bestGrid.Add(Stat(ProgressionText.Number(career.BestRivalsRobbedInARound), UiKeys.ProfileBestRobbed));
             }
 
             if (_recentStrip == null) return;
             _recentStrip.Clear();
             foreach (int placement in career.RecentPlacements) _recentStrip.Add(FormPip(placement));
             if (_recentEmpty != null)
-                _recentEmpty.style.display = career.RecentPlacements.Count == 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                UiElements.SetShown(_recentEmpty, career.RecentPlacements.Count == 0);
         }
 
         /// <param name="labelKey">The <see cref="UiKeys"/> row of the caption under the number.</param>
@@ -559,21 +559,21 @@ namespace CluckWars.UI
                 head.AddToClassList("cw-record__head");
 
                 var name = new Label(UiText.Format(UiKeys.ProfileMasteryName,
-                    ("class", _roleLabel(role.RoleKey).ToUpperInvariant()), ("level", Number(role.Level))));
+                    ("class", _roleLabel(role.RoleKey).ToUpperInvariant()), ("level", ProgressionText.Number(role.Level))));
                 name.AddToClassList("cw-record__name");
                 name.style.color = _roleTint(role.RoleKey);
                 head.Add(name);
 
                 var meta = new Label(UiText.Format(UiKeys.ProfileMasteryMeta,
-                    ("rounds", Number(role.Rounds)), ("wins", Number(role.Wins))));
+                    ("rounds", ProgressionText.Number(role.Rounds)), ("wins", ProgressionText.Number(role.Wins))));
                 meta.AddToClassList("cw-record__meta");
                 head.Add(meta);
                 row.Add(head);
 
-                string best = Number(role.BestBanked);
+                string best = ProgressionText.Number(role.BestBanked);
                 var detail = new Label(role.RoundsToNextLevel > 0
                     ? UiText.Format(UiKeys.ProfileMasteryNext,
-                        ("best", best), ("more", Number(role.RoundsToNextLevel)), ("next", Number(role.Level + 1)))
+                        ("best", best), ("more", ProgressionText.Number(role.RoundsToNextLevel)), ("next", ProgressionText.Number(role.Level + 1)))
                     : UiText.Format(UiKeys.ProfileMasteryMax, ("best", best)));
                 detail.AddToClassList("cw-record__desc");
                 row.Add(detail);
@@ -581,11 +581,5 @@ namespace CluckWars.UI
                 _roleList.Add(row);
             }
         }
-
-        /// <summary>
-        /// A number for display. Invariant always: this machine is es-ES, where the default would print
-        /// <c>1,5</c> and a thousands separator as a dot.
-        /// </summary>
-        private static string Number(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
     }
 }

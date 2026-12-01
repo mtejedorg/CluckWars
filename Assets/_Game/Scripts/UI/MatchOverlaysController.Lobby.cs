@@ -168,7 +168,7 @@ namespace CluckWars.UI
 
                 var title = new Label { pickingMode = PickingMode.Ignore };
                 title.AddToClassList("cw-seat__title");
-                title.style.display = DisplayStyle.None;   // shown only when the seat's player wears a title
+                UiElements.SetShown(title, false);   // shown only when the seat's player wears a title
                 v.Plate.Add(title);
                 _seatTitles[corner] = title;
 

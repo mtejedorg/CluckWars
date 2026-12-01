@@ -106,7 +106,7 @@ namespace CluckWars.UI
                 _perkBadges[i] = view;
                 view.Lock = new Label(UiText.Get(UiKeys.RampLocked)) { pickingMode = PickingMode.Ignore };
                 view.Lock.AddToClassList("cw-perk-badge__lock");
-                view.Lock.style.display = DisplayStyle.None;
+                UiElements.SetShown(view.Lock, false);
                 root.Add(view.Lock);
                 OwnCue(root);
                 root.clicked += () =>

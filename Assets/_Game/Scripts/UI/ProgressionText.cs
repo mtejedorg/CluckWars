@@ -13,7 +13,7 @@ namespace CluckWars.UI
     /// <c>CluckWars.Localization</c>, so a goal or record carries only its stable key and, as an editor label and
     /// fallback, an English prose field. The UI resolves the key here, to a <see cref="UiKeys"/> constant, and fills
     /// the template with the numbers the content itself carries (a goal's target, a record's headline value), so a
-    /// number is never typed in prose twice (CODE-TEXT-09).
+    /// number is never typed in prose twice (CODE-TEXT-10).
     /// <para>
     /// <b>A key with no row.</b> Content added without a row here still shows its asset prose, and says so once
     /// through <see cref="UiText.ReportProblem"/>; <c>ProgressionTextTests</c> fails the build of any shipped content

@@ -101,6 +101,13 @@ namespace CluckWars.Tests
                 Assert.AreEqual(NameGenerator.IsGenerated(name), PublicNameplateRules.IsShowableName(name), name ?? "null");
         }
 
+        [Test]
+        public void TheLongestAllowedName_FitsTheNetworkedPlate()
+        {
+            Assert.LessOrEqual(ProfileEvent.MaxNameLength, ChickenController.PlateCapacity,
+                "a name the profile accepts must fit the plate's NetworkString<_32>, or StampPlate would refuse it and the chicken would carry no nameplate");
+        }
+
         // ---- Titles travel as keys, and a key fits NetworkString<_32> ----------------------------------------------
 
         [Test]

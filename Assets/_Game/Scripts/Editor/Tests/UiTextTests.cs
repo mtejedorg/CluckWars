@@ -322,7 +322,7 @@ namespace CluckWars.Tests
                     // PassiveAbilitySO formats its own virtual key with PerkArgs; PerkTextTests covers every shipped passive.
                     if (keys.Count == 0 && Regex.IsMatch(call, @"^\(\s*Perk(Line|Detail)Key\s*,")) continue;
                     // ProgressionText resolves a row by the content's key and fills it from a dictionary; its contract (every
-                    // row takes only {n} and {class}, and matches its [UiArgs]) is pinned by ProgressionTextTests instead.
+                    // row takes only {n}, {class} and {bar}, and matches its [UiArgs]) is pinned by ProgressionTextTests instead.
                     if (keys.Count == 0 && Path.GetFileName(file) == "ProgressionText.cs") continue;
                     if (keys.Count == 0) { bad.Add($"{Path.GetFileName(file)}: Format call without a UiKeys constant: {call.Replace('\n', ' ')}"); continue; }
                     foreach (var k in keys)

@@ -52,16 +52,22 @@ namespace CluckWars.Progression
         /// <remarks>
         /// Written out rather than derived from <c>Enum.GetValues</c> for the same reason
         /// <see cref="RoleKey"/> is: a saved key is a promise, and reordering an enum must not silently
-        /// reorder or drop one. <c>UnlockKeyTests.RoleKeys_CoverEveryRoleInRosterOrder</c> keeps the two
+        /// reorder or drop one. <c>UnlockKeyTests.RoleKeys_ArePinnedAndCoverEveryRole</c> keeps the two
         /// in step.
         /// </remarks>
         public static readonly IReadOnlyList<string> RoleKeys = new[]
         {
-            "class.warrior",
-            "class.speedy",
-            "class.fatty",
-            "class.assassin",
+            RoleWarrior,
+            RoleSpeedy,
+            RoleFatty,
+            RoleAssassin,
         };
+
+        // The one home of the saved role keys: RoleKeys and RoleKey() both read these.
+        private const string RoleWarrior = "class.warrior";
+        private const string RoleSpeedy = "class.speedy";
+        private const string RoleFatty = "class.fatty";
+        private const string RoleAssassin = "class.assassin";
 
         /// <summary>Where <paramref name="roleKey"/> sits in <see cref="RoleKeys"/>; <c>int.MaxValue</c> for an unknown key, so it sorts last.</summary>
         public static int RoleOrder(string roleKey)
@@ -84,10 +90,10 @@ namespace CluckWars.Progression
         /// </remarks>
         public static string RoleKey(ChickenClass role) => role switch
         {
-            ChickenClass.Warrior  => "class.warrior",
-            ChickenClass.Speedy   => "class.speedy",
-            ChickenClass.Fatty    => "class.fatty",
-            ChickenClass.Assassin => "class.assassin",
+            ChickenClass.Warrior  => RoleWarrior,
+            ChickenClass.Speedy   => RoleSpeedy,
+            ChickenClass.Fatty    => RoleFatty,
+            ChickenClass.Assassin => RoleAssassin,
 
             // Only reachable when a role was added to the enum and not here: a wiring bug, so it
             // is loud. UnlockKeyTests.RoleKeys_ArePinnedAndCoverEveryRole keeps it from shipping.

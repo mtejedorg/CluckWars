@@ -65,6 +65,7 @@ namespace CluckWars.Gameplay
         // Local readiness of THIS peer's arena (warm-up behind the cover); bound in GameInstaller. Null = a wiring bug (logged once).
         private IArenaReadiness _arenaReadiness;
         private bool _warnedNoReadiness;
+        private bool _warnedNoBalance;
 
         /// <summary>The live match tunables, for the few systems outside this class that need
         /// them (AssassinExecute's bounty). Null before Zenject injection completes.</summary>
@@ -257,8 +258,9 @@ namespace CluckWars.Gameplay
 
         RoundRuleset IRoundSnapshotSource.CaptureRuleset()
         {
-            if (_balance == null)
+            if (_balance == null && !_warnedNoBalance)
             {
+                _warnedNoBalance = true;   // once per session: the round-start capture runs every round
                 _log?.Warn(Source, "BalanceBook was not injected, so this round's journal line carries no balance hash. " +
                     "Check the BalanceBook binding in ProjectInstaller.");
             }

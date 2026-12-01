@@ -453,7 +453,7 @@ namespace CluckWars.UI
             // built before the journal has loaded (the ramp fails open until then).
             v.RampLock = new Label(UiText.Get(UiKeys.RampLocked)) { pickingMode = PickingMode.Ignore };
             v.RampLock.AddToClassList("cw-ability-card__lock");
-            v.RampLock.style.display = DisplayStyle.None;
+            UiElements.SetShown(v.RampLock, false);
             card.Add(v.RampLock);
 
             // Slot number of a picked card = the in-match button that fires it.
