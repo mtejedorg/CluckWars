@@ -83,7 +83,7 @@
           <tr><td><span class="tag t-speedy">Speedy</span></td><td class="num">30 s</td><td class="num">4</td><td class="num">24.0 to 24.6</td><td>Throughput: many small loads, roams wide</td></tr>
           <tr><td><span class="tag t-fatty">Fatty</span></td><td class="num">30 s</td><td class="num">2</td><td class="num">19.4 to 20.0</td><td>Payload: one huge sweep, barely returns</td></tr>
           <tr><td><span class="tag t-warrior">Warrior</span></td><td class="num">35 s</td><td class="num">3</td><td class="num">27.4 to 27.6</td><td>The ability class: mid stats, leans on the kit</td></tr>
-          <tr><td><span class="tag t-assassin">Sneaky</span></td><td class="num">40 s</td><td class="num">4</td><td class="num">does not forage</td><td>Denial: never farms, robs and executes</td></tr>
+          <tr><td><span class="tag t-assassin">Sneaky</span></td><td class="num">40 s</td><td class="num">4</td><td class="num">does not forage</td><td>Denial: never farms, steals and executes</td></tr>
         </tbody>
       </table>
     </div>
@@ -101,7 +101,7 @@
         <tbody>
           <!-- Source: docs/GDD.md §5.2 roster table; Peck cast: Assets/_Game/Data/Classes/{Fatty,Speedy,Warrior}.asset PeckCastSeconds -->
           <tr><td><span class="tag t-fatty">Fatty</span></td><td class="num">10.9</td><td class="num">35</td><td class="num">0.71 s</td><td class="num">0.7 s</td><td>"Slow, but it all fits in the beak."</td></tr>
-          <tr><td><span class="tag t-speedy">Speedy</span></td><td class="num">12.15</td><td class="num">10</td><td class="num">0.71 s</td><td class="num">0.4 s</td><td>"If you can't catch me, you can't rob me."</td></tr>
+          <tr><td><span class="tag t-speedy">Speedy</span></td><td class="num">12.15</td><td class="num">10</td><td class="num">0.71 s</td><td class="num">0.4 s</td><td>"If you can't catch me, you can't steal from me."</td></tr>
           <tr><td><span class="tag t-warrior">Warrior</span></td><td class="num">11.3</td><td class="num">20</td><td class="num">0.71 s</td><td class="num">0.4 s</td><td>"The farm is a battlefield."</td></tr>
           <tr><td><span class="tag t-assassin">Sneaky</span></td><td class="num">11.4</td><td class="num">10</td><td class="num">cannot forage</td><td class="num">n/a</td><td>"Blink and your food is gone."</td></tr>
         </tbody>
@@ -120,7 +120,7 @@
           <!-- Source: Assets/_Game/Data/Abilities/Passives/Bully.asset (CooldownMultiplier 0.75, PeckCooldownMultiplier 1.4, HitStealStun 2, HitStealShove 2, HitStealLockSeconds 3, Kit: Peck, Jump, Stun, Shove); cooldowns 7/5/2 s from WingSlam/CluckShock/Shadowstep.asset: 7 x 0.75 = 5.25, 5 x 0.75 = 3.75, 2 x 0.75 = 1.5 -->
           <tr><td><span class="tag t-warrior">Warrior</span></td><td>Bully</td><td>Every move except Peck recharges 25% faster (Stun 5.25 s, Shove 3.75 s, Jump 1.5 s); Peck is 40% slower. A stun that lands takes 2 food from that rival, a shove that moves it takes 2, then that rival cannot be hit for food again for 3 s. No Steal move</td><td>Peck, Jump, Stun, Shove</td></tr>
           <!-- Source: Assets/_Game/Data/Abilities/Passives/Enforcer.asset (DebtSteal 2, DebtCap 3, DebtSeconds 6, FreshSeconds 1.5, FreshBiteShare 0, PeckCooldownMultiplier 1.2, Kit: Peck, Stun, Shove, Steal); text: perk.enforcer.* in Assets/_Game/Resources/Text/UiText.csv; Steal 5 from Snatch.asset, 5 + 2 x 3 = 11 by Scripts/Gameplay/DebtRules.cs StealAmount -->
-          <tr><td><span class="tag t-warrior">Warrior</span></td><td>Enforcer</td><td>Every stun or shove that lands makes that rival owe you a debt; hitting a rival that is pecking, or pecked food up in the last 1.5 s, adds one more (that hit takes no food). Each debt makes your Steal on that rival take 2 more food, up to 3 debts (a Steal of up to 11). Debts go away after 6 s with no new one. Peck is 20% slower</td><td>Peck, Stun, Shove, Steal</td></tr>
+          <tr><td><span class="tag t-warrior">Warrior</span></td><td>Enforcer</td><td>Every stun or shove that lands wins you one snack from that rival; hitting a rival that is pecking, or pecked food up in the last 1.5 s, wins one more (that hit takes no food). Each snack makes your Steal on that rival take 2 more food, up to 3 snacks (a Steal of up to 11). Snacks go away after 6 s with no new one. Peck is 20% slower</td><td>Peck, Stun, Shove, Steal</td></tr>
           <tr><td><span class="tag t-speedy">Speedy</span></td><td>Featherfoot</td><td>You bank food 10% faster; immune to the pile slow and the collision slow</td><td>Peck, Speed, Slow, Shove</td></tr>
           <tr><td><span class="tag t-speedy">Speedy</span></td><td>Slippery</td><td>Ability slows on you are 40% weaker and end 40% sooner (Slow Area holds you at 73% while you stand in it). Stuns, pile and bump slows still land in full</td><td>Peck, Speed, Slow, Shove</td></tr>
           <tr><td><span class="tag t-fatty">Fatty</span></td><td>Bulwark</td><td>Knockback cut by 75%; stuns, getting stuck and timed slows end 35% sooner</td><td>Peck, Stun, Egg Shell, Shove</td></tr>
@@ -215,17 +215,17 @@
       <table id="abil">
         <thead><tr><th>Ability</th><th class="num">Cooldown</th><th>Effect</th></tr></thead>
         <tbody>
-          <tr data-c="everyone"><td>Steal <span class="tag t-shared">Everyone</span></td><td class="num">4 s</td><td>Robs 5 food from every rival within 5.2 m. No knockback.</td></tr>
+          <tr data-c="everyone"><td>Steal <span class="tag t-shared">Everyone</span></td><td class="num">4 s</td><td>Swipes 5 food from every rival within 5.2 m. No knockback.</td></tr>
           <tr data-c="everyone"><td>Stun <span class="tag t-shared">Everyone</span></td><td class="num">7 s</td><td>Stuns every rival within 5.4 m for 1.3 s.</td></tr>
           <tr data-c="everyone"><td>Shove <span class="tag t-shared">Everyone</span></td><td class="num">5 s</td><td>Shoves every rival within 5.4 m away.</td></tr>
           <tr data-c="everyone"><td>Slow <span class="tag t-shared">Everyone</span></td><td class="num">6 s</td><td>Slows every rival within 6.48 m to 55% speed for 3 s.</td></tr>
           <tr data-c="everyone"><td>Slow Area <span class="tag t-shared">Everyone</span></td><td class="num">7 s</td><td>For 5 s, every rival within 6.48 m of you moves at 55% speed while it stays inside.</td></tr>
           <tr data-c="everyone"><td>Speed <span class="tag t-shared">Everyone</span></td><td class="num">4 s</td><td>A 1.5 s sprint at 1.3&times; movement speed.</td></tr>
-          <tr data-c="everyone"><td>Egg Shell <span class="tag t-shared">Everyone</span></td><td class="num">8 s</td><td>Walk, then egg, on one press. First second: walk at half speed and slows (Slow Area included) do not work, but a stun, a shove, a steal or a pounce still lands. Then an egg for 2 s that starts by itself: you cannot move, and nobody can rob, pounce on, stun, slow or shove you. Press again to stop; using another move ends the egg. Cooldown from the cast.</td></tr>
+          <tr data-c="everyone"><td>Egg Shell <span class="tag t-shared">Everyone</span></td><td class="num">8 s</td><td>Walk, then egg, on one press. First second: walk at half speed and slows (Slow Area included) do not work, but a stun, a shove, a steal or a pounce still lands. Then an egg for 2 s that starts by itself: you cannot move, and nobody can steal from, pounce on, stun, slow or shove you. Press again to stop; using another move ends the egg. Cooldown from the cast.</td></tr>
           <tr data-c="everyone"><td>Hide <span class="tag t-shared">Everyone</span></td><td class="num">4.5 s</td><td>Fades you to a ghostly outline for 2 s. Using a move breaks it.</td></tr>
 
           <tr data-c="limited"><td>Jump <span class="tag t-shared">Not Speedy</span></td><td class="num">2 s</td><td>A quick dash forward, straight over walls (3&times; speed for 0.18 s: about 6 m for Sneaky, 5.5 m for Warrior).</td></tr>
-          <tr data-c="limited"><td>Peck <span class="tag t-shared">Pre-equipped</span></td><td class="num">0.8 s</td><td>A cast of 0.4 to 0.7 s by class (Speedy and Warrior 0.4, Fatty 0.7): you are rooted, and the beakful is taken when it ends. A stun, a shove, an execution or your own next move cuts it and takes nothing; a slow or being robbed does not. Forced for every forager.</td></tr>
+          <tr data-c="limited"><td>Peck <span class="tag t-shared">Pre-equipped</span></td><td class="num">0.8 s</td><td>A cast of 0.4 to 0.7 s by class (Speedy and Warrior 0.4, Fatty 0.7): you are rooted, and the beakful is taken when it ends. A stun, a shove, an execution or your own next move cuts it and takes nothing; a slow or being stolen from does not. Forced for every forager.</td></tr>
           <tr data-c="limited"><td>Hunt <span class="tag t-assassin">Spoiler</span></td><td class="num">4 / 8 s</td><td>The execute. Marks a rival anywhere for 5 s, likelier far from home and from you; it goes live after 3 s, so the pounce is in the last 2 seconds. Cooldown 4 s after a miss, 8 s after a pounce. Within 6.2 m, stun them, then press again to take everything they carry. Starts each round on a 4 s cooldown.</td></tr>
         </tbody>
       </table>

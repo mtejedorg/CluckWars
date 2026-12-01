@@ -190,7 +190,7 @@ namespace CluckWars.Tests
 
             // WP9: a wrapping label sized to its own one-line text (seat class line, solo hint) re-measured at exactly that
             // width breaks onto two lines the renderer never draws: one line that fits is never clipped.
-            Assert.IsFalse(UiLayoutRules.WrappedTextClipped(307f, 307f, 82.7f, 41.8f), "ASSASSIN · Saboteur on the 2400x1080 COOP");
+            Assert.IsFalse(UiLayoutRules.WrappedTextClipped(307f, 307f, 82.7f, 41.8f), "ASSASSIN · Trickster on the 2400x1080 COOP");
             Assert.IsFalse(UiLayoutRules.WrappedTextClipped(468.5f, 468f, 88.9f, 44.4f), "within the rounding tolerance");
             Assert.IsTrue(UiLayoutRules.WrappedTextClipped(600f, 300f, 120f, 80f), "too wide for one line AND too tall wrapped");
             Assert.IsFalse(UiLayoutRules.WrappedTextClipped(600f, 300f, 80f, 80f), "too wide for one line but the wrapped text fits");

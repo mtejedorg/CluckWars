@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.RecordDefinitionSO
   _key: record.three_time_thief
   DisplayName: Three-Time Thief
-  Description: Rob three different rivals in one round as Warrior.
+  Description: Steal from three different rivals in one round as Warrior.
   Title: Three-Time Thief
   Group: 1
   AchievableWhileLosing: 1

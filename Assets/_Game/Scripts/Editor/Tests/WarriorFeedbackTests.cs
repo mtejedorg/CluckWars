@@ -97,9 +97,9 @@ namespace CluckWars.Tests
         public void TheWords_AreInTheCatalogue_WithTheirPlaceholders_AndNeverSayExtortion()
         {
             Assert.AreEqual("TAKE +4", UiText.Format(UiKeys.HudPopHitTake, ("n", 4)));
-            Assert.AreEqual("OWES x2", UiText.Format(UiKeys.HudPopDebt, ("n", 2)));
+            Assert.AreEqual("SNACKS x2", UiText.Format(UiKeys.HudPopDebt, ("n", 2)));
             Assert.AreEqual("FRESH!", UiText.Get(UiKeys.HudPopFresh));
-            Assert.AreEqual("PAY UP +6", UiText.Format(UiKeys.HudPopDebtCash, ("n", 6)));
+            Assert.AreEqual("SNACK TIME +6", UiText.Format(UiKeys.HudPopDebtCash, ("n", 6)));
             Assert.AreEqual("FRESH", UiText.Get(UiKeys.HudBadgeFresh));
             Assert.AreEqual("YOU OWE x2", UiText.Format(UiKeys.HudBadgeOwe, ("n", 2)));
             Assert.AreEqual("+9", UiText.Format(UiKeys.HudHexStealAmount, ("n", 9)));
@@ -268,7 +268,7 @@ namespace CluckWars.Tests
         public void TheBullyVictim_AlreadyGetsTheFoodLostFeedback_ThroughTheSamePathAsASteal()
         {
             // A hit-steal moves food only through the cargo's ordinary steal, whose victim half bumps StealEventId and LastThiefId: the victim's own
-            // Stolen listener (attacker direction, flying kernels) and its cargo delta (ROB -n, the cargo-loss hit beat) draw it like any Steal.
+            // Stolen listener (attacker direction, flying kernels) and its cargo delta (STOLEN -n, the cargo-loss hit beat) draw it like any Steal.
             string hits = Code(Scripts + "Gameplay/ChickenHitSteal.cs");
             StringAssert.Contains("_cargo.StealFrom(victim, take)", hits, "the hit-steal asks through the cargo's steal");
             string cargo = Code(Scripts + "Gameplay/ChickenCargo.cs");

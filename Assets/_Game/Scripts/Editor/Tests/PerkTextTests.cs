@@ -37,15 +37,15 @@ namespace CluckWars.Tests
                             $"{bFaster} A stun that lands takes {N(b.HitStealStun)} food from that rival, a shove that moves it takes {N(b.HitStealShove)}. " +
                             $"The same rival can only be hit for food every {N(b.HitStealLockSeconds)} seconds.");
                 case EnforcerPassiveSO e:
-                    return ($"Hit a bird and it owes you. Each debt makes your Steal take {N(e.DebtSteal)} more food.",
-                            "Every stun or shove that lands makes that bird owe you one debt. " +
-                            $"Hit a bird that is pecking, or pecked food up in the last {N(e.FreshSeconds)} seconds, and it owes one more. " +
-                            $"Each debt makes your Steal take {N(e.DebtSteal)} more food, up to {e.DebtCap} debts. " +
-                            $"Debts go away after {N(e.DebtSeconds)} seconds with no new one. Your Peck is {Pct(e.PeckCooldownMultiplier - 1.0)}% slower.");
+                    return ($"Hit a bird and win a snack from it. Each snack makes your Steal take {N(e.DebtSteal)} more food.",
+                            "Every stun or shove that lands wins you one snack from that bird. " +
+                            $"Hit a bird that is pecking, or pecked food up in the last {N(e.FreshSeconds)} seconds, and you win one more. " +
+                            $"Each snack makes your Steal take {N(e.DebtSteal)} more food, up to {e.DebtCap} snacks. " +
+                            $"Snacks go away after {N(e.DebtSeconds)} seconds with no new one. Your Peck is {Pct(e.PeckCooldownMultiplier - 1.0)}% slower.");
                 case ThiefPassiveSO t:
                     int tCap = (int)Math.Round(t.MinimumCapacity, MidpointRounding.AwayFromZero);
-                    return ($"Rob the bird with your loot bag for {t.LootBounty} extra food. {t.ClockPrize} extra food if time runs out. Carry {tCap} food.",
-                            $"One rival carries your loot bag, and only you and that bird can see it. Rob that bird: you grab the food it holds, and {t.LootBounty} new food drops into your beak, as far as it fits. " +
+                    return ($"Steal from the bird with your loot bag for {t.LootBounty} extra food. {t.ClockPrize} extra food if time runs out. Carry {tCap} food.",
+                            $"One rival carries your loot bag, and only you and that bird can see it. Steal from that bird: you grab the food it holds, and {t.LootBounty} new food drops into your beak, as far as it fits. " +
                             $"A new bag shows up just before your Steal is ready again. If time runs out before anyone reaches {cfg.FoodTargetToWin}, you get {t.ClockPrize} extra food at home. You carry up to {tCap} food.");
                 case SlipperyPassiveSO s:
                     return ($"Ability slows on you are {Pct(1.0 - s.Resist)}% weaker and end {Pct(1.0 - s.Resist)}% sooner.",
@@ -165,7 +165,7 @@ namespace CluckWars.Tests
                 hoarder.MinimumCapacity = 55f;
 
                 Assert.AreEqual("Moves recharge 50% faster, except Peck, which is 50% slower. A stun takes 3 food, a shove 1.5.", bully.PerkLine());
-                StringAssert.Contains("take 4 more food, up to 2 debts", enforcer.PerkDetail());
+                StringAssert.Contains("take 4 more food, up to 2 snacks", enforcer.PerkDetail());
                 StringAssert.Contains("in the last 2 seconds", enforcer.PerkDetail());
                 Assert.AreEqual("Your stuns and slows last 50% longer. Stuns, getting stuck and timed slows on you end 40% sooner.",
                     relentless.PerkDetail());

@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Abilities.EnforcerPassiveSO
   DisplayName: Enforcer
   ShortLabel: ENFR
-  Description: Hit a bird and it owes you. Each debt makes your Steal take 2 more
+  Description: Hit a bird and win a snack from it. Each snack makes your Steal take 2 more
     food.
   AccentKey: 0
   CustomAccentColor: {r: 0.95, g: 0.45, b: 0.25, a: 1}

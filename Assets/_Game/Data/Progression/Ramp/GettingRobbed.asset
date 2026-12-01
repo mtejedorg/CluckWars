@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: GettingRobbed
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.RampStepSO
   _key: ramp.getting_robbed
-  DisplayName: Getting Robbed
+  DisplayName: Fill the Coop
   ObjectiveDescription: Bank 20 in total.
   AbilityKeysGranted: []
   Grants:

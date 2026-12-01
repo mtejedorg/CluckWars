@@ -36,7 +36,7 @@ class.assassin.short,SNEAKY
 role.warrior,Brawler
 role.speedy,Hit & Run
 role.fatty,Hauler
-role.assassin,Saboteur
+role.assassin,Trickster
 class.quote,"""{quote}"""
 callout.warrior.strong,Good at everything.
 callout.warrior.weak,Great at nothing.
@@ -52,7 +52,7 @@ ability.ambush.desc,Stuns rivals within {r}m for {secs}s.
 ability.wingslam.desc,Stun every rival within {r}m for {secs}s.
 ability.bellyflop.desc,"Launch your whole weight forward and land hard, stunning rivals within {r}m for {secs}s."
 ability.cluckshock.desc,Push every rival within {r}m away.
-ability.divebomb.desc,"Dive forward in a lunge and rob {n} food from every rival you touch."
+ability.divebomb.desc,"Dive forward in a lunge and swipe {n} food from every rival you touch."
 ability.doppelganger.desc,Spawns a decoy copy beside you for {secs}s to soak up rival attacks.
 ability.dustkick.desc,Kicks dust backwards: chasers within {r}m slow to {pct}% speed for {secs}s.
 ability.eggshell.desc,"Hide in an egg for {secs} seconds. You can't move, but nobody can push you, stop you or steal your food."
@@ -83,10 +83,10 @@ perk.relentless.line,Your stuns and slows last {out}% longer.
 perk.relentless.detail,"Your stuns and slows last {out}% longer. Stuns, getting stuck and timed slows on you end {in}% sooner."
 perk.bully.line,"Moves recharge {pct}% faster, except Peck, which is {peck}% slower. A stun takes {stun} food, a shove {shove}."
 perk.bully.detail,"Moves recharge {pct}% faster, except Peck, which is {peck}% slower. A stun that lands takes {stun} food from that rival, a shove that moves it takes {shove}. The same rival can only be hit for food every {lock} seconds."
-perk.enforcer.line,Hit a bird and it owes you. Each debt makes your Steal take {steal} more food.
-perk.enforcer.detail,"Every stun or shove that lands makes that bird owe you one debt. Hit a bird that is pecking, or pecked food up in the last {fresh} seconds, and it owes one more. Each debt makes your Steal take {steal} more food, up to {cap} debts. Debts go away after {secs} seconds with no new one. Your Peck is {peck}% slower."
-perk.thief.line,Rob the bird with your loot bag for {bounty} extra food. {prize} extra food if time runs out. Carry {cap} food.
-perk.thief.detail,"One rival carries your loot bag, and only you and that bird can see it. Rob that bird: you grab the food it holds, and {bounty} new food drops into your beak, as far as it fits. A new bag shows up just before your Steal is ready again. If time runs out before anyone reaches {goal}, you get {prize} extra food at home. You carry up to {cap} food."
+perk.enforcer.line,Hit a bird and win a snack from it. Each snack makes your Steal take {steal} more food.
+perk.enforcer.detail,"Every stun or shove that lands wins you one snack from that bird. Hit a bird that is pecking, or pecked food up in the last {fresh} seconds, and you win one more. Each snack makes your Steal take {steal} more food, up to {cap} snacks. Snacks go away after {secs} seconds with no new one. Your Peck is {peck}% slower."
+perk.thief.line,Steal from the bird with your loot bag for {bounty} extra food. {prize} extra food if time runs out. Carry {cap} food.
+perk.thief.detail,"One rival carries your loot bag, and only you and that bird can see it. Steal from that bird: you grab the food it holds, and {bounty} new food drops into your beak, as far as it fits. A new bag shows up just before your Steal is ready again. If time runs out before anyone reaches {goal}, you get {prize} extra food at home. You carry up to {cap} food."
 perk.slippery.line,Ability slows on you are {pct}% weaker and end {pct}% sooner.
 perk.slippery.detail,Stuns still land in full. Pile and bump slows still apply.
 perk.bulwark.line,Barely budges when shoved.
@@ -229,15 +229,15 @@ hud.pop.hatch,HATCH!
 hud.pop.poof,POOF!
 hud.pop.fast,FAST!
 hud.pop.hop,HOP!
-hud.pop.robbed,ROB -{n}
+hud.pop.robbed,STOLEN -{n}
 hud.pop.grabbed,+{n}
 hud.pop.push,PUSH
 hud.pop.marked,MARKED!
 hud.pop.lootTake,LOOT +{n}
 hud.pop.hitTake,TAKE +{n}
-hud.pop.debt,OWES x{n}
+hud.pop.debt,SNACKS x{n}
 hud.pop.fresh,FRESH!
-hud.pop.debtCash,PAY UP +{n}
+hud.pop.debtCash,SNACK TIME +{n}
 hud.status.stun,STUN
 hud.status.stuck,STUCK
 hud.status.slow,SLOW
@@ -308,10 +308,10 @@ profile.stat.wins,WINS
 profile.stat.grain,GRAIN
 profile.stat.banked,BANKED
 profile.stat.stolen,STOLEN
-profile.stat.rivalsRobbed,RIVALS ROBBED
+profile.stat.rivalsRobbed,RIVALS SWIPED
 profile.best.banked,MOST BANKED
 profile.best.stolen,MOST STOLEN
-profile.best.robbed,MOST ROBBED
+profile.best.robbed,MOST SWIPED
 profile.mastery.name,{class} MASTERY {level}
 profile.mastery.meta,"{rounds} ROUNDS, {wins} WINS"
 profile.mastery.next,Best round: {best} banked. {more} more rounds to mastery {next}.
@@ -362,7 +362,7 @@ progression.record.devoted.desc,Reach mastery {n} on any class.
 progression.record.whole_flock.name,Whole Flock
 progression.record.whole_flock.desc,Win a round with every class.
 progression.record.three_time_thief.name,Three-Time Thief
-progression.record.three_time_thief.desc,Rob {n} different rivals in one round as Warrior.
+progression.record.three_time_thief.desc,Steal from {n} different rivals in one round as Warrior.
 progression.record.highway_hen.name,Highway Hen
 progression.record.highway_hen.desc,Steal {n} in a single round as Sneaky.
 progression.record.empty_beak.name,Empty Beak
