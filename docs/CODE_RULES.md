@@ -36,7 +36,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 
 ## 2. Index
 
-142 rules. Enforced-by is the first mechanism of the entry (REVIEW = convention, checked only by reading); Status PARTIAL means part of the rule is not enforced.
+143 rules. Enforced-by is the first mechanism of the entry (REVIEW = convention, checked only by reading); Status PARTIAL means part of the rule is not enforced.
 
 | Rule ID | Title | Enforced by | Status |
 |---|---|---|---|
@@ -62,6 +62,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 | CODE-TEXT-10 | Read every number a player sees from the data that drives the behaviour | TEST | PARTIAL |
 | CODE-TEXT-11 | Leave class taglines as flavour; do not "fix" them into stats | REVIEW | CURRENT |
 | CODE-TEXT-12 | Keep the generic ability names until the owner picks new ones | REVIEW | CURRENT |
+| CODE-TEXT-13 | Keep player-facing words child-safe | REVIEW | CURRENT |
 | CODE-UI-01 | Build menu and screen UI in UI Toolkit; never procedurally | REVIEW | CURRENT |
 | CODE-UI-02 | Do not call UI work done without a screenshot | CONFIG | PARTIAL |
 | CODE-UI-03 | Keep `PanelSettings.asset` on Scale With Screen Size | TEST | CURRENT |
@@ -329,6 +330,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: owner, balance thread 2026-11-13 (simplest wording) and 2026-11-05 ("this is still a game for children").
 - Enforced by: TEST `AbilityDescriptionTests.EveryShippedActiveAbility_HasATemplate_ThatRendersCleanAndFits` (length, banned words), `UiTextTests.ShippedCsv_UsesPerkStarterMovesVocabulary_NeverEquippedOrPreFilled`; rest CONVENTION
 - Audit check: for each `ability.*.desc` row whose ability has a second press (Hunt, Egg Shell), read that the row says "press again" (`UiText.csv:67`, `UiText.csv:80`).
+- Child-safe vocabulary (flagged words, exceptions): CODE-TEXT-13.
 - Source: Assets/_Game/Scripts/Editor/Tests/AbilityDescriptionTests.cs:42-58, Assets/_Game/Scripts/Editor/Tests/UiTextTests.cs:98-110; balance thread 2026-11-13 and 2026-11-05 (owner)
 - Status: PARTIAL ("simplest words" and "mention the second press" are review-only; the 140 cap was raised from 110 on 2026-11-13 and the detail strip fit is unverified, BL-159)
 
@@ -363,6 +365,19 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Audit check: `git log -p -S DisplayName -- 'Assets/_Game/Data/Abilities/*.asset'` shows no rename without an owner request.
 - Source: M:feedback-icons-decisions-2026-11-07.md:13-22, M:ability-merge-2026-11-05.md; icons thread 2026-11-07, balance thread 2026-11-05
 - Status: CURRENT
+
+### CODE-TEXT-13 — Keep player-facing words child-safe
+- Rule: No string a player can read contains a flagged word; the class is shown as Sneaky and the Spoiler kit as Spoiler.
+  - Surface: every string a player can read: `Assets/_Game/Resources/Text/UiText.csv`; `DisplayName`, `ShortLabel`, `Description` and `Title` fields in `Assets/_Game/Data/**/*.asset`; on-screen string literals in `Assets/_Game/Scripts/**`; text in `Assets/UI/*.uxml`; `docs/site/*.html`; `docs/PLAY_STORE.md` (and store graphics text).
+  - Flagged words (whole words, case-insensitive): assassin, kill, murder, dead, death, die, dies, blood, weapon, gun, bomb, stab, corpse, suicide, plus any word a parent would object to.
+  - Sanctioned exceptions: the game verbs Steal, Thief, Hunt, Mark, Stun, Shove, Peck, Slow; the title "Cluck Wars"; internal identifiers that no player sees (`ChickenClass.Assassin`, `ChickenSubclass` names, asset and file names, oracle labels, the `Classes/Assassin.asset` `DisplayName` because it is a test key, "Death Mark" as an internal name).
+  - A flagged word is never player-visible, even inside a sanctioned identifier's text; the librarian's standing Child-language check (`.claude/agents/librarian.md`) greps the surface and reads the remaining hits in context. This is the one home of the list; CODE-TEXT-08 and CODE-DESIGN-05 point here.
+- Why: owner, 2026-12-01: "es mejor no usar la palabra Assassin en un juego para niños" and "configura al librarian para que revise siempre el lenguaje infantil"; commit `1a624c69` (2026-12-01) removed Assassin from player text (the kit is Spoiler, SPOI; class records say Sneaky).
+- Enforced by: CONVENTION (the librarian's standing check on every run); NONE as a test
+- Audit check: grep the surface for the flagged words, drop identifiers, read the rest in context (method in the librarian's Child-language check).
+- Proposed guard: G-24 (a test scanning the surface for the flagged words with the exceptions as an allow-list).
+- Source: owner, 2026-12-01 (quotes above); commit 1a624c69; `.claude/agents/librarian.md` "Child-language check"
+- Status: CURRENT (unenforced by any test)
 
 ## 3.3 UI: UI Toolkit, UXML/USS, verification by screenshot
 
@@ -1179,6 +1194,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: owner, balance thread 2026-11-05: "this is still a game for children. I want it to be easy."
 - Enforced by: TEST `AbilityTraitTests.TheShippedPool_HasOneAbilityPerJob` (the one-per-job half is ARCH-DATA-04); rest CONVENTION
 - Audit check: a new mechanic proposal says how a child discovers and uses it without timing skill.
+- Child-safe wording of every player-facing string: CODE-TEXT-13.
 - Source: M:ability-merge-2026-11-05.md; balance thread 2026-11-05, UI thread 2026-10-08 (owner)
 - Status: PARTIAL
 
@@ -1497,6 +1513,7 @@ Highest regression risk first. Each gap was re-checked at b7c2616e (the evidence
 | G-21 | CODE-DESIGN-16 | No frame-time check on the 30 fps Android target | Dev-tools p95 frame-time probe and a `verify.ps1` threshold | M |
 | G-22 | CODE-DESIGN-01 | `CooldownsKitsSlipperyTests.EachNewHook_HasExactlyOneProductionCallSite` does not cover reads of the new `PassiveAbilitySO.LootMark` property (known gap, 2026-11-24) | Add `LootMark` to the hook call-site list | S |
 | G-23 | CODE-TEXT-10 | NARROWED 2026-11-30 (BL-236, BL-248): progression strings are `UiKeys` rows (`MenuUiController.Progression.cs`, `.PickBird.cs`, `ProfileController.cs`, `ProgressionText.cs`, `Profile.uxml`, `Lobby.uxml`, `CharacterSelectClass.uxml`, the results Grain line); record group names and banner names are rows too (`ProgressionTextTests.EveryRecordGroup_AndEveryShippedBannerKey_HasAPlainNameRow`); the `MatchOverlaysController` partials are scanned (`UiTextTests.MatchOverlaysCode_HasNoPlayerFacingStringLiterals`, gap CLOSED). Still open: asset-prose fallbacks only (`GoalTemplateSO` `DescriptionFormat` / `DisplayNameFormat`, ramp and record assets keep a literal number as the fallback when a row is missing; the Good Rounds description takes `{bar}` from the template) | Read the asset prose through keys, or accept the fallback with a test that the row wins | S |
+| G-24 | CODE-TEXT-13 | No test scans the player-facing surface for flagged words (verified 2026-12-01: `git grep -i assassin` over Tests finds no word-list guard); only the librarian's standing check reads it | `UiTextTests.PlayerFacingText_HasNoFlaggedWord_OutsideAllowList`: scan `UiText.csv`, the `DisplayName` / `ShortLabel` / `Description` / `Title` fields of the shipped assets and `Assets/UI/*.uxml` for the CODE-TEXT-13 words, with the exceptions as a counted allow-list | S |
 
 **The ten highest-risk unenforced rules, one line each:** G-10 nothing runs the suite; G-01 literal-text guard blind to nine partial files; G-03 passive description prose hand-typed; G-02 placeholders not bound to their field; G-06 csv roster numbers typed; G-13 four wire/serialized enums without ordinal pins; G-09b audio service boundary unguarded; G-11 `UiElements` plumbing unguarded; G-12 compendium numbers hand-copied (stale now); G-09 magic-number thresholds and tunables unscanned.
 
