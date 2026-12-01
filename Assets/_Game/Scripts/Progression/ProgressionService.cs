@@ -29,8 +29,16 @@ namespace CluckWars.Progression
     /// identical to what a reload would compute, even if the device clock moved backwards and the new
     /// round sorts before others of its day.
     /// </para>
+    /// <para>
+    /// <b>Fold one frame after the write (PA-13b).</b> The round is written (two disk syncs) when the tracker
+    /// hands it over, but the refold is deferred to the next <see cref="Tick"/> so it does not land in the
+    /// frame the podium starts. Memory still equals disk before anything is shown: every reader
+    /// (<see cref="Profile"/>, <see cref="Identity"/>, <see cref="Unlocks"/>, <see cref="LatestAward"/>, the
+    /// profile writers) runs <see cref="FlushPending"/> first, so a read that beats the tick folds on the spot
+    /// and never sees the previous round's numbers.
+    /// </para>
     /// </remarks>
-    public sealed class ProgressionService : IProgressionService, IInitializable, IDisposable
+    public sealed class ProgressionService : IProgressionService, IInitializable, ITickable, IDisposable
     {
         private const string Source = "Progression";
         private const int MaxSkippedLinesListed = 10;
@@ -54,6 +62,16 @@ namespace CluckWars.Progression
         private ProgressionLedger _ledger = ProgressionLedger.Empty;
         private bool _initialized;
         private int _notReadyRounds;
+
+        // A round that is on disk but not yet folded into the ledger (PA-13b); null when there is none.
+        private RoundOutcome _pendingOutcome;
+        private JournalRecord _pendingRecord;
+        private bool _hasPending;
+
+        private ProgressionProfile _profile = ProgressionProfile.Empty;
+        private ProgressionIdentity _identity = ProgressionIdentity.Empty;
+        private ProgressionUnlocks _unlocks = ProgressionUnlocks.Empty;
+        private RoundAward? _latestAward;
 
         /// <summary>The local day (<c>yyyy-MM-dd</c>) <see cref="Unlocks"/> was last built for, so a later day can be noticed.</summary>
         private string _unlocksDay = string.Empty;
@@ -89,10 +107,13 @@ namespace CluckWars.Progression
         }
 
         public bool IsReady { get; private set; }
-        public ProgressionProfile Profile { get; private set; } = ProgressionProfile.Empty;
-        public ProgressionIdentity Identity { get; private set; } = ProgressionIdentity.Empty;
-        public ProgressionUnlocks Unlocks { get; private set; } = ProgressionUnlocks.Empty;
-        public RoundAward? LatestAward { get; private set; }
+        public ProgressionProfile Profile { get { FlushPending(); return _profile; } private set { _profile = value; } }
+        public ProgressionIdentity Identity { get { FlushPending(); return _identity; } private set { _identity = value; } }
+        public ProgressionUnlocks Unlocks { get { FlushPending(); return _unlocks; } private set { _unlocks = value; } }
+        public RoundAward? LatestAward { get { FlushPending(); return _latestAward; } private set { _latestAward = value; } }
+
+        /// <summary>True while a written round waits for its refold (PA-13b); tests read it.</summary>
+        public bool HasPendingFold => _hasPending;
 
         /// <summary>Where the journal lives, for diagnostics.</summary>
         public string JournalPath => _store.JournalPath;
@@ -124,6 +145,9 @@ namespace CluckWars.Progression
                     "Progression is off for this session: rounds are not recorded and no Grain is shown.", e);
             }
         }
+
+        /// <summary>Zenject's per-frame tick: folds a round written on an earlier frame (PA-13b).</summary>
+        public void Tick() => FlushPending();
 
         public void Dispose()
         {
@@ -240,7 +264,11 @@ namespace CluckWars.Progression
 
         // ---- Tracker handoff -----------------------------------------------------------
 
-        private void HandleRoundOpened() => LatestAward = null;
+        private void HandleRoundOpened()
+        {
+            FlushPending();
+            LatestAward = null;
+        }
 
         private void HandleOutcome(RoundOutcome outcome)
         {
@@ -265,10 +293,33 @@ namespace CluckWars.Progression
                 return;
             }
 
-            // Written: from here on the round is part of the wallet. Fold the record as the line reads
-            // back, not the in-memory outcome, so this session's balance is exactly what a reload computes.
+            // Written: from here on the round is part of the wallet. The refold waits one frame (PA-13b).
+            FlushPending();   // a second round before the tick (cannot happen in play) folds the first one now
+            _pendingOutcome = outcome;
+            _pendingRecord = append.Record;
+            _hasPending = true;
+        }
+
+        /// <summary>
+        /// Folds the round that was written but not yet folded, then announces it. A no-op without one.
+        /// Every reader calls it first, so nothing shows a ledger older than the disk.
+        /// </summary>
+        private void FlushPending()
+        {
+            if (!_hasPending) return;
+            var outcome = _pendingOutcome;
+            var record = _pendingRecord;
+            _hasPending = false;
+            _pendingOutcome = default;
+            _pendingRecord = default;
+            FoldWrittenRound(outcome, record);
+        }
+
+        private void FoldWrittenRound(RoundOutcome outcome, JournalRecord record)
+        {
+            // Fold the record as the line reads back, not the in-memory outcome, so this session's balance is
+            // exactly what a reload computes.
             var foldClock = System.Diagnostics.Stopwatch.StartNew();   // PA-13a: measures the whole refold, logged beside the append time
-            var record = append.Record;
             var withRound = new List<JournalRecord>(_records.Count + 1);
             withRound.AddRange(_records);
             withRound.Add(record);
@@ -300,12 +351,12 @@ namespace CluckWars.Progression
 
             long delta = next.GrainBalance - previous.GrainBalance;
             var nextProfile = ProfileOf(next);
-            long bonusDelta = nextProfile.BonusGrain - Profile.BonusGrain;
+            long bonusDelta = nextProfile.BonusGrain - _profile.BonusGrain;
             if (bonusDelta < 0)
             {
                 // The bonus is derived from the rounds and only grows as rounds are added, so a drop is a fold bug.
                 // The results line must not show a negative bonus: it shows none, and this says why.
-                _log.Error(Source, $"Round {outcome.RoundId} lowered the bonus Grain from {Profile.BonusGrain} to " +
+                _log.Error(Source, $"Round {outcome.RoundId} lowered the bonus Grain from {_profile.BonusGrain} to " +
                     $"{nextProfile.BonusGrain}. The results line shows no bonus for it; the totals shown are the refolded ones.");
                 bonusDelta = 0;
             }
@@ -334,6 +385,7 @@ namespace CluckWars.Progression
         public bool TryRerollName()
         {
             if (!ReadyFor("roll a new name")) return false;
+            FlushPending();
 
             string next = NameGenerator.Next(_random, Identity.Plate.Name);
             return AppendProfile(ProfileEventTypes.Name, next);
@@ -384,6 +436,7 @@ namespace CluckWars.Progression
         /// </remarks>
         private bool AppendProfile(string type, string value)
         {
+            FlushPending();
             var profileEvent = ProfileEvent.Of(type, value, _newEventId(), _utcNow());
             var append = _store.Append(profileEvent);
             _log.Debug(Source, $"Journal append for profile event {profileEvent.EventId} ({type}): " +
@@ -443,6 +496,7 @@ namespace CluckWars.Progression
         public void RefreshIfDayChanged()
         {
             if (!IsReady) return;
+            FlushPending();
 
             string today = LocalDayKey(_utcNow());
             if (string.Equals(today, _unlocksDay, StringComparison.Ordinal)) return;

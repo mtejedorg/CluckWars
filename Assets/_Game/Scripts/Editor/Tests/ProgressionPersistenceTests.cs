@@ -646,7 +646,13 @@ namespace CluckWars.Tests
             _tracker.RoundStarted(Ruleset);
             if (stolen > 0f) _tracker.ResourceStolen(Local, Rival, stolen);
             _tracker.RoundEnded(Standings((Local, placement, banked), (Rival, placement == 1 ? 2 : 1, 1f)), Local, 45f);
+            TickServices();   // the next frame: the service folds a written round one frame after the write (PA-13b)
             _now = _now.AddMinutes(1);
+        }
+
+        private void TickServices()
+        {
+            foreach (var service in _services) service.Tick();
         }
 
         /// <summary>The journal as a fresh reader finds it on disk right now.</summary>
@@ -785,6 +791,45 @@ namespace CluckWars.Tests
             Assert.IsTrue(onDiskAtAward, "The round must be flushed to the journal before its award is announced.");
             Assert.IsTrue(latestSetAtAward, "LatestAward must already describe the round when OnRoundAwarded fires.");
             Assert.AreEqual("2026-09-13", JournalOnDisk().Single().LocalDay, "The recorded line carries its local day.");
+        }
+
+        [Test]
+        public void TheRefold_WaitsForTheNextTick_ButTheLineIsOnDiskAtOnce_AndNoReaderSeesAStaleLedger()
+        {
+            var service = NewService();
+            service.Initialize();
+            var raised = new List<string>();
+            service.OnProfileChanged += _ => raised.Add("profile");
+            service.OnRoundAwarded += _ => raised.Add("award");
+
+            _tracker.RoundStarted(Ruleset);
+            _tracker.RoundEnded(Standings((Local, 1, 10f), (Rival, 2, 1f)), Local, 45f);
+
+            Assert.IsTrue(JournalOnDisk().Any(o => o.RoundId == "round-001"), "The line is written before the round-end call returns.");
+            Assert.IsTrue(service.HasPendingFold, "The refold is deferred past the write.");
+            CollectionAssert.IsEmpty(raised, "Nothing is announced until the refold ran.");
+
+            service.Tick();
+
+            Assert.IsFalse(service.HasPendingFold);
+            CollectionAssert.AreEqual(new[] { "profile", "award" }, raised);
+            Assert.AreEqual(1, service.Profile.RoundsPlayed);
+        }
+
+        [Test]
+        public void AReaderThatBeatsTheTick_FoldsOnTheSpot_SoMemoryEqualsDiskBeforeAnythingShows()
+        {
+            var service = NewService();
+            service.Initialize();
+
+            _tracker.RoundStarted(Ruleset);
+            _tracker.RoundEnded(Standings((Local, 1, 10f), (Rival, 2, 1f)), Local, 45f);
+            Assert.IsTrue(service.HasPendingFold);
+
+            Assert.AreEqual(1, service.Profile.RoundsPlayed, "Reading the profile folds the pending round first.");
+            Assert.IsFalse(service.HasPendingFold);
+            Assert.IsTrue(service.LatestAward.HasValue);
+            Assert.AreEqual("round-001", service.LatestAward.Value.RoundId);
         }
 
         [Test]

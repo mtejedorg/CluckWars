@@ -70,6 +70,7 @@ namespace CluckWars.Tests
         {
             _tracker.RoundStarted(Ruleset);
             _tracker.RoundEnded(Standings((Local, placement, banked), (Rival, placement == 1 ? 2 : 1, 1f)), Local, 45f);
+            foreach (var service in _services) service.Tick();   // the next frame folds the written round (PA-13b)
             _now = _now.AddMinutes(1);
         }
 
