@@ -74,6 +74,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 | CODE-UI-10 | Make anything touchable UI Toolkit; IMGUI is read-only telemetry | REVIEW | CURRENT |
 | CODE-UI-11 | Size for Android first; Performance Mode defaults on for phones | TEST | PARTIAL |
 | CODE-UI-12 | Clear `background-color` on a runtime Button that wears a sprite | REVIEW | CURRENT |
+| CODE-UI-13 | Keep menu type at 30 px or more and HUD type at 28 px or more | TEST | PARTIAL |
 | CODE-AUD-01 | Play every sound through `IAudioService` by typed `SfxId` | NONE | CURRENT |
 | CODE-AUD-02 | Report a missing clip once; stay silent only where silence is designed | TEST | PARTIAL |
 | CODE-AUD-03 | Give every `SfxId` its own registry slot and every clip one cue | TEST | CURRENT |
@@ -394,6 +395,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Enforced by: TEST `SceneObjectAccessTests.FindCalls_ExistOnlyInTheListedBootstrapSites_AndTheDevTools` (pins the one `EnsureEventSystem` find); rest NONE
 - Audit check: `git grep -n -E "style\.display\s*=|\.Q<\w+>\(" HEAD -- Assets/_Game/Scripts/UI Assets/_Game/Scripts/Input Assets/_Game/Scripts/Visuals ':!Assets/_Game/Scripts/UI/UiElements.cs'`; five `style.display` comparisons in `MenuUiController` are left on purpose (they compare the `StyleEnum`).
 - Proposed guard: G-11 (same rule as ARCH-ERR-08), a RuntimeFiles scan of `UI/`, `Input/`, `Visuals/` for `style.display\s*=` and `.Q<` outside `UiElements.cs`, with a counted allow-list like `SceneObjectAccessTests.AllowedFinds`.
+- Progression UI (2026-12-01, cc80e662): uses `UiElements.Query` and `SetShown` throughout; the +17 inline `style.display` writes are gone. Not test-enforced.
 - Source: docs/CONVENTIONS.md:265-267
 - Status: PARTIAL
 
@@ -459,6 +461,15 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Audit check: in USS, every selector that sets `background-image` on a Button also sets `background-color: rgba(0,0,0,0)` (or transparent).
 - Source: M:ui-rebuild-2026-07.md:25
 - Status: CURRENT
+
+### CODE-UI-13 — Keep menu type at 30 px or more and HUD type at 28 px or more
+- Rule: No `font-size` below the floor of its scope: menu pages 30 px (`UiLayoutRules.MenuFontFloorPx`), HUD and overlays 28 px (`HudFontFloorPx`). Captions on the allow-list are the only exception.
+- Why: phone legibility (CODE-UI-11); the menu floor was raised from 28 to 30 on 2026-12-01 (Profile.uss, cc80e662).
+- Enforced by: TEST `UiLayoutRulesTests.U4_TypeFloors_ByScope_AndCaptionAllowList` pins the floor values (28 Hud and Overlay, 30 Menu); `Phase6Chunk7dTests.EveryUiStylesheet_HasNoFontSizeBelow28px` scans every stylesheet at 28 only; the rendered-layout probe `UiLayoutProbe` applies `FontFloor(scope)` in a capture run, not in the suite. No test scans menu USS at 30.
+- Audit check: `git grep -nE "font-size:\s*(2[0-9]|1[0-9]|[0-9])(\.[0-9]+)?px" -- 'Assets/UI/Styles'` and, for menu pages, flag any value under 30.
+- Proposed guard: a stylesheet scan at 30 px for menu pages (BL item filed 2026-12-01), next to `Phase6Chunk7dTests`.
+- Source: Scripts/Diagnostics/UiLayoutRules.cs:74; docs/STATE.md progression architecture check
+- Status: PARTIAL
 
 ## 3.4 AUD: audio
 
