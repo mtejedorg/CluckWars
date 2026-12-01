@@ -56,11 +56,12 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void RefreshDeck_TogglesTheRampLock_UnderItsOwnClass()
+        public void RefreshDeck_HasNoRampLock_BecauseTheRampLocksOnlyClassesAndKits()
         {
             string body = Body(ReadMenu(), "private void RefreshDeck(");
-            StringAssert.Contains("\"cw-ability-card--ramp-locked\"", body);
-            StringAssert.Contains("IsRampLockedCard(", body);
+            StringAssert.DoesNotContain("ramp-locked", body);
+            StringAssert.DoesNotContain("IsRampLockedCard(", body);
+            StringAssert.DoesNotContain("v.RampLock", body);
         }
 
         [Test]
@@ -85,12 +86,14 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void IsAbilityLocked_NeverLocks_SoNoCardIsRampLocked()
+        public void NoAbilityCardLockPlumbingIsLeft_SoNoCardIsRampLocked()
         {
-            string body = ExpressionOf(ReadMenu(), "private bool IsAbilityLocked(");
-            StringAssert.Contains("false", body);
-            StringAssert.DoesNotContain("RampGatesAnything", body, "no ability is ever ramp-locked: the ramp gates classes only");
-            StringAssert.DoesNotContain("IsAbilityUnlocked", body);
+            string menu = ReadMenu();
+            foreach (string gone in new[] { "IsAbilityLocked(", "IsRampLockedCard(", "AbilityLockedMessage(", "RampAbilityLocked", "Label Badge, RampLock", "v.RampLock", "cw-ability-card__lock" })
+                StringAssert.DoesNotContain(gone, menu, "the ramp locks classes and kits only: no ability card is ever locked");
+            StringAssert.DoesNotContain("cw-ability-card--ramp-locked", menu);
+            StringAssert.DoesNotContain("cw-ability-card__lock", Read(Theme));
+            StringAssert.DoesNotContain("ramp.ability.locked", Read("Assets/_Game/Resources/Text/UiText.csv"));
         }
 
         [Test]
@@ -367,8 +370,8 @@ namespace CluckWars.Tests
         {
             string uss = Read(Theme);
             Assert.IsFalse(Regex.IsMatch(uss, @"\.cw-ability-card--locked\s+\.cw-ability-card__"),
-                "--locked means 'starter' (RefreshDeck); the ramp dims under --ramp-locked");
-            StringAssert.Contains(".cw-ability-card--ramp-locked .cw-ability-card__icon", uss);
+                "--locked means 'starter' (RefreshDeck); the ramp never dims an ability card");
+            StringAssert.DoesNotContain("cw-ability-card--ramp-locked", uss, "no ability card is ramp-locked, so nothing styles it");
         }
     }
 }

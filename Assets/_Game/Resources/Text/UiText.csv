@@ -280,7 +280,6 @@ lobby.dailyTask.head,TODAY'S TASK
 ramp.locked,LOCKED
 ramp.step.fallback,Step {n}
 ramp.class.locked,{cls} is locked. Next: {objective}
-ramp.ability.locked,{ability} is locked. Next: {objective}
 profile.title,PROFILE
 profile.back,BACK
 profile.notReady,Your profile is not ready yet.

@@ -45,7 +45,7 @@ namespace CluckWars.UI
         {
             public AbilityBaseSO Ability;
             public VisualElement Root, Glow, StarterTag, IconHost;
-            public Label Badge, RampLock;
+            public Label Badge;
         }
 
         private void BuildLoadout()
@@ -243,11 +243,6 @@ namespace CluckWars.UI
         private void OnAbilityCardTapped(AbilityBaseSO ab)
         {
             if (_selection == null || ab == null) return;
-            if (IsRampLockedCard(ab))
-            {
-                RefuseLocked(_deckCards.Find(c => c.Ability == ab)?.Root, AbilityLockedMessage(ab));
-                return;
-            }
             _focusedAbility = ab;
             if (TryGetKit(out _)) { RefreshLoadoutState(); return; }   // read-only: details, never a swap
             SyncSlotModel();
@@ -451,10 +446,6 @@ namespace CluckWars.UI
             // Ramp gating (progression slice 4): a locked ability is still a real card in the row, it just
             // cannot be picked yet. Built hidden and toggled by RefreshDeck, because the deck is usually
             // built before the journal has loaded (the ramp fails open until then).
-            v.RampLock = new Label(UiText.Get(UiKeys.RampLocked)) { pickingMode = PickingMode.Ignore };
-            v.RampLock.AddToClassList("cw-ability-card__lock");
-            UiElements.SetShown(v.RampLock, false);
-            card.Add(v.RampLock);
 
             // Slot number of a picked card = the in-match button that fires it.
             v.Badge = new Label { pickingMode = PickingMode.Ignore };
@@ -486,10 +477,6 @@ namespace CluckWars.UI
                 v.Badge.text = slot >= 0 ? (slot + 1).ToString() : string.Empty;
                 UiElements.SetShown(v.Badge, slot >= 0);
                 UiElements.SetShown(v.StarterTag, starter);
-                // Its own class: "--locked" above already means "starter".
-                bool rampLocked = IsRampLockedCard(v.Ability);
-                v.Root.EnableInClassList("cw-ability-card--ramp-locked", rampLocked);
-                if (v.RampLock != null) UiElements.SetShown(v.RampLock, rampLocked);
             }
         }
 

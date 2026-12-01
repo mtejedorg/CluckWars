@@ -160,7 +160,6 @@ namespace CluckWars.Localization
         public const string RampLocked = "ramp.locked";
         [UiArgs("n")] public const string RampStepFallback = "ramp.step.fallback";
         [UiArgs("cls", "objective")] public const string RampClassLocked = "ramp.class.locked";
-        [UiArgs("ability", "objective")] public const string RampAbilityLocked = "ramp.ability.locked";
         public const string SettingsClose = "settings.close";
         public const string SettingsRangeGuides = "settings.rangeGuides";
         public const string SettingsRangeGuidesDesc = "settings.rangeGuides.desc";

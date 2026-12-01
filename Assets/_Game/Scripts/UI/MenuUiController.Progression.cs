@@ -324,12 +324,6 @@ namespace CluckWars.UI
         private bool IsVariantOffered(PassiveAbilitySO passive) =>
             RampGatesAnything && passive != null && _progression.Unlocks.Ramp.IsVariantOffered(passive.UnlockKey);
 
-        // An ability is never ramp-locked.
-        private bool IsAbilityLocked(AbilityBaseSO ab) => false;
-
-        // A class starter is equipped whatever the ramp says, so it never reads as locked (and no ability is ramp-locked at all).
-        private bool IsRampLockedCard(AbilityBaseSO ab) => IsAbilityLocked(ab) && !IsPreEquipped(ab);
-
         private string RampStepText()
         {
             var ramp = _progression.Unlocks.Ramp;
@@ -354,11 +348,6 @@ namespace CluckWars.UI
 
         private string ClassLockedMessage(ChickenClass cls) =>
             UiText.Format(UiKeys.ProgressionLockedClass, ("class", ClassShortName(cls)), ("objective", RampObjectiveText()));
-
-        private string AbilityLockedMessage(AbilityBaseSO ab) =>
-            UiText.Format(UiKeys.RampAbilityLocked,
-                ("ability", !string.IsNullOrEmpty(ab.DisplayName) ? ab.DisplayName : ab.name),
-                ("objective", RampObjectiveText()));
 
         /// <summary>
         /// Why a kit is locked. While kits are on offer (step 4) a locked kit whose class's earlier kit is still unplayed
