@@ -171,6 +171,31 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void EveryKitNameRow_EqualsTheKitAssetsDisplayName_SoTheTwoHomesOfAKitNameAgree()
+        {
+            // The kit badge draws the asset's DisplayName; the lock messages draw the progression.kit.* row.
+            // Both must read the same word (PA-16b). Derived from the shipped assets and rows: no literals here.
+            var registry = TestAssets.Load<AbilityRegistrySO>(TestAssets.AbilityRegistryPath);
+            var passives = new List<PassiveAbilitySO>();
+            foreach (ChickenClass cls in Enum.GetValues(typeof(ChickenClass)))
+                passives.AddRange(registry.GetPassivesForClass(cls));
+            Assert.IsNotEmpty(passives, "No kit assets were found: nothing was checked.");
+
+            var rowKeys = ProgressionText.KitKeys.ToList();
+            foreach (string key in rowKeys)
+            {
+                var asset = passives.FirstOrDefault(p => p.UnlockKey == key);
+                Assert.IsNotNull(asset, $"{key} has a progression.kit.* row but no kit asset carries that unlock key.");
+                Assert.IsTrue(ProgressionText.TryGetKitRow(key, out string row), key);
+                Assert.AreEqual(asset.DisplayName, UiText.Get(row),
+                    $"{key}: the row '{row}' and the asset's DisplayName must be the same word, or the badge and the lock message disagree.");
+            }
+
+            foreach (var passive in passives.Where(p => !p.Retired))
+                CollectionAssert.Contains(rowKeys, passive.UnlockKey, $"{passive.name} is a live kit with no progression.kit.* row.");
+        }
+
+        [Test]
         public void EveryTableRow_TakesOnlyTheArgumentsTheTableSupplies_AndMatchesItsUiArgsContract()
         {
             var bad = new List<string>();
