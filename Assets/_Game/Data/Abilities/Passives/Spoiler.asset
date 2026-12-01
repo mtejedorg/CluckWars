@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1607ba97cdb2daa409055a6e00e3e527, type: 3}
   m_Name: Spoiler
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Abilities.SpoilerPassiveSO
-  DisplayName: Assassin
-  ShortLabel: ASSN
+  DisplayName: Spoiler
+  ShortLabel: SPOI
   Description: "The bird with the most food at home is 2 times as likely to be hunted. A kill fills your beak with food: you carry up to 30 food."
   Icon: 
   AccentColor: {r: 0.55, g: 0.42, b: 0.85, a: 1}

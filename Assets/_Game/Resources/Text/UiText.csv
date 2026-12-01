@@ -364,9 +364,9 @@ progression.record.whole_flock.desc,Win a round with every class.
 progression.record.three_time_thief.name,Three-Time Thief
 progression.record.three_time_thief.desc,Rob {n} different rivals in one round as Warrior.
 progression.record.highway_hen.name,Highway Hen
-progression.record.highway_hen.desc,Steal {n} in a single round as Assassin.
+progression.record.highway_hen.desc,Steal {n} in a single round as Sneaky.
 progression.record.empty_beak.name,Empty Beak
-progression.record.empty_beak.desc,Steal more than you bank in one round as Assassin.
+progression.record.empty_beak.desc,Steal more than you bank in one round as Sneaky.
 progression.record.group.foraging,Foraging
 progression.record.group.thievery,Thievery
 progression.record.group.denial,Denial
@@ -387,7 +387,7 @@ progression.kit.hoarder,Hoarder
 progression.kit.bulwark,Bulwark
 progression.kit.slippery,Slippery
 progression.kit.featherfoot,Featherfoot
-progression.kit.spoiler,Assassin
+progression.kit.spoiler,Spoiler
 progression.kit.thief,Thief
 progression.locked.kit,{kit} is locked. Next: {objective}
 progression.locked.kit.queue,{kit} is locked. Play a round as {prev} first.
