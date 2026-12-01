@@ -331,6 +331,19 @@ namespace CluckWars.Gameplay
             return (RoundStandingsBuilder.Build(rows), localActorId);
         }
 
+        int IRoundSnapshotSource.ClaimedBaseCount()
+        {
+            var bases = PlayerBase.ActiveBases;
+            int count = 0;
+            for (int i = 0; i < bases.Count; i++)
+            {
+                var b = bases[i];
+                if (b == null || b.Object == null || !b.Object.IsValid || !b.IsClaimed) continue;
+                count++;
+            }
+            return count;
+        }
+
         /// <summary>
         /// Host-side entry point — called by the in-match lobby overlay's START
         /// (<c>MatchOverlaysController</c>).

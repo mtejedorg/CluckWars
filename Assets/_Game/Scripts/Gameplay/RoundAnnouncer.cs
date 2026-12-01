@@ -19,6 +19,12 @@ namespace CluckWars.Gameplay
         /// before <c>GameManager.RestartMatch</c> zeroes the bases.
         /// </summary>
         (RoundStandings standings, int localActorId) CaptureEndSnapshot();
+
+        /// <summary>
+        /// How many claimed bases exist right now. Read on the Ended edge and again at teardown, so a
+        /// flush after rival bases have despawned can be told from a complete table (PA-14b).
+        /// </summary>
+        int ClaimedBaseCount();
     }
 
     /// <summary>
@@ -61,6 +67,7 @@ namespace CluckWars.Gameplay
         private bool _endPending;
         private float _endEdgeTime;
         private float _pendingDuration;
+        private int _edgeBaseCount;
 
         public RoundAnnouncer(IMatchEventSink sink, IRoundSnapshotSource source)
         {
@@ -90,6 +97,7 @@ namespace CluckWars.Gameplay
                     _endPending = true;
                     _endEdgeTime = unscaledTime;
                     _pendingDuration = Mathf.Max(0f, _ruleset.RoundDurationSeconds - _lastActiveTimeRemaining);
+                    _edgeBaseCount = _source.ClaimedBaseCount();
                     break;
             }
 
@@ -100,10 +108,29 @@ namespace CluckWars.Gameplay
         /// Emits an armed end now, once. A no-op when none is pending. The owner calls it when the match object
         /// despawns, so leaving inside the settle window still records the round.
         /// </summary>
+        /// <remarks>
+        /// Skipped, and the end dropped, when fewer bases remain than at the Ended edge (PA-14b): at teardown
+        /// the rival bases may already be despawned, and standings built from the rest would rank the local
+        /// player better than they finished. A lost round line is better than a wrong one.
+        /// </remarks>
         public void FlushPendingEnd()
         {
-            if (_endPending) EmitPendingEnd();
+            if (!_endPending) return;
+
+            if (!ShouldFlushAtTeardown(_edgeBaseCount, _source.ClaimedBaseCount()))
+            {
+                _endPending = false;
+                return;
+            }
+
+            EmitPendingEnd();
         }
+
+        /// <summary>
+        /// Whether a teardown flush may still take the end snapshot: only while no base has gone since the
+        /// Ended edge. Pure, so the rule is tested without a match (PA-14b).
+        /// </summary>
+        public static bool ShouldFlushAtTeardown(int basesAtEdge, int basesNow) => basesNow >= basesAtEdge;
 
         private void EmitPendingEnd()
         {

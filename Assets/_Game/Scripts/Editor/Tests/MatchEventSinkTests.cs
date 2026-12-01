@@ -321,6 +321,9 @@ namespace CluckWars.Tests
             public int LocalActorId = 77;
             public int RulesetCalls;
             public int SnapshotCalls;
+            public int BaseCount = 4;
+
+            public int ClaimedBaseCount() => BaseCount;
 
             public RoundRuleset CaptureRuleset() { RulesetCalls++; return Ruleset; }
 
@@ -447,6 +450,49 @@ namespace CluckWars.Tests
             CollectionAssert.AreEqual(new[] { Kind.RoundStarted, Kind.RoundEnded, Kind.RoundStarted }, sink.Kinds,
                 "A state that leaves Ended before the window closes emits the pending end first, then the new start.");
             Assert.AreEqual(1, source.SnapshotCalls);
+        }
+
+        [Test]
+        public void Announcer_FlushPendingEnd_IsSkipped_WhenBasesDespawnedSinceTheEdge()
+        {
+            var sink = new RecordingMatchEventSink();
+            var source = new FakeSnapshotSource { BaseCount = 4 };
+            var announcer = new RoundAnnouncer(sink, source);
+
+            announcer.Tick(MatchState.Active, 45f, 10f);
+            announcer.Tick(MatchState.Ended, 0f, 100f);
+            source.BaseCount = 2;   // teardown: the rivals' bases are already gone
+            announcer.FlushPendingEnd();
+
+            Assert.AreEqual(0, source.SnapshotCalls, "A short table must not be snapshotted.");
+            Assert.AreEqual(0, sink.OfKind(Kind.RoundEnded).Count());
+
+            announcer.Tick(MatchState.Ended, 0f, 105f);
+            Assert.AreEqual(0, sink.OfKind(Kind.RoundEnded).Count(), "The dropped end is not re-armed.");
+        }
+
+        [Test]
+        public void Announcer_FlushPendingEnd_Emits_WhenNoBaseWasLost()
+        {
+            var sink = new RecordingMatchEventSink();
+            var source = new FakeSnapshotSource { BaseCount = 3 };
+            var announcer = new RoundAnnouncer(sink, source);
+
+            announcer.Tick(MatchState.Active, 45f, 10f);
+            announcer.Tick(MatchState.Ended, 0f, 100f);
+            announcer.FlushPendingEnd();
+
+            Assert.AreEqual(1, sink.OfKind(Kind.RoundEnded).Count());
+        }
+
+        [TestCase(4, 4, true)]
+        [TestCase(4, 5, true)]
+        [TestCase(4, 3, false)]
+        [TestCase(0, 0, true)]
+        [TestCase(2, 0, false)]
+        public void ShouldFlushAtTeardown_OnlyWhileNoBaseWasLost(int atEdge, int now, bool expected)
+        {
+            Assert.AreEqual(expected, RoundAnnouncer.ShouldFlushAtTeardown(atEdge, now));
         }
 
         [Test]
