@@ -87,14 +87,24 @@ namespace CluckWars.Tests
         [Test]
         public void ThePlateProperties_AreNetworkedStringsWithPrivateSetters()
         {
-            string code = RuntimeSourceGuardTests.Code(PlateFile);
-            StringAssert.Contains("partial class ChickenController", code);
+            // PA-20a: the declarations live in the main file, after the last other [Networked] field, so the woven
+            // order does not depend on partial-file order; the Plate partial holds the logic only.
+            string plate = RuntimeSourceGuardTests.Code(PlateFile);
+            StringAssert.Contains("partial class ChickenController", plate);
+            Assert.AreEqual(0, Regex.Matches(plate, @"\[Networked\]").Count, "the plate partial declares no networked field");
+
+            string code = RuntimeSourceGuardTests.Code(ChickenFile);
             foreach (string property in new[] { "PlateName", "PlateTitleKey" })
             {
                 Assert.IsTrue(Regex.IsMatch(code, @"\[Networked\]\s+public NetworkString<_32> " + property + @"\s*\{\s*get;\s*private set;\s*\}"),
                     $"{property} must be a [Networked] NetworkString<_32> with a private setter");
             }
-            Assert.AreEqual(2, Regex.Matches(code, @"\[Networked\]").Count, "the plate file carries exactly the two plate fields");
+
+            var networked = Regex.Matches(code, @"\[Networked(?:\([^\]]*\))?\]\s*(?:\[[^\]]*\]\s*)*[^{;=]+?\s*(?:\{|;|=)");
+            Assert.GreaterOrEqual(networked.Count, 3, "the scan found the controller's networked members");
+            var lastTwo = networked.Cast<Match>().Skip(networked.Count - 2).Select(m => m.Value).ToList();
+            StringAssert.Contains("PlateName", lastTwo[0], "PlateName is the second-to-last [Networked] declaration of the controller");
+            StringAssert.Contains("PlateTitleKey", lastTwo[1], "PlateTitleKey is the last [Networked] declaration of the controller");
         }
 
         [Test]

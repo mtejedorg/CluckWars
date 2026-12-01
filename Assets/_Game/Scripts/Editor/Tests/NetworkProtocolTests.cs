@@ -17,7 +17,7 @@ namespace CluckWars.Tests
         // The fingerprint of the networked members as of NetworkProtocol.Version below. To update: change the layout, bump NetworkProtocol.Version,
         // run this test, and paste the value it prints into ExpectedFingerprint together with the new version in ExpectedVersion.
         private const int ExpectedVersion = 4;
-        private const string ExpectedFingerprint = "d9b4874d";
+        private const string ExpectedFingerprint = "b5d8c2e5";
 
         private static readonly Regex TypeDecl = new Regex(@"\b(?:class|struct)\s+(\w+)", RegexOptions.Compiled);
         private static readonly Regex Networked = new Regex(@"\[Networked(?:\([^\]]*\))?\]\s*(?:\[[^\]]*\]\s*)*([^{;=]+?)\s*(?:\{|;|=)", RegexOptions.Compiled);

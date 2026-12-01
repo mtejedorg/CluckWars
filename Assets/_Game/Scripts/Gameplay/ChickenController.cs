@@ -597,6 +597,17 @@ namespace CluckWars.Gameplay
         /// </remarks>
         [Networked] public float VerticalVelocity { get; set; }
 
+        // The public nameplate's two fields (PA-20a). They stay declared HERE, after the last other [Networked] field,
+        // not in ChickenController.Plate.cs: Fusion lays networked state out in declaration order, and a partial file's
+        // position in that order is the compiler's business, so the declarations are pinned to this file. The logic that
+        // writes and reads them is in ChickenController.Plate.cs.
+
+        /// <summary>The owner's generated display name, or empty (no plate). Written once, before spawn.</summary>
+        [Networked] public NetworkString<_32> PlateName { get; private set; }
+
+        /// <summary>The key of the record whose title the owner wears, or empty. A key, never display text.</summary>
+        [Networked] public NetworkString<_32> PlateTitleKey { get; private set; }
+
         [Inject]
         public void Construct(ChickenClassRegistrySO registry, AbilityRegistrySO abilityRegistry, ILogService log,
             [InjectOptional] IChickenModelPresenter presenter = null)

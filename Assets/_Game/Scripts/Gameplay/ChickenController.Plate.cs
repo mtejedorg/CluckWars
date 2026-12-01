@@ -24,11 +24,8 @@ namespace CluckWars.Gameplay
         /// <summary>Characters a plate string may hold: the capacity of <c>NetworkString&lt;_32&gt;</c>.</summary>
         public const int PlateCapacity = 32;
 
-        /// <summary>The owner's generated display name, or empty (no plate). Written once, before spawn.</summary>
-        [Networked] public NetworkString<_32> PlateName { get; private set; }
-
-        /// <summary>The key of the record whose title the owner wears, or empty. A key, never display text.</summary>
-        [Networked] public NetworkString<_32> PlateTitleKey { get; private set; }
+        // PlateName and PlateTitleKey, the two [Networked] fields, are declared in ChickenController.cs after the last
+        // other [Networked] field (PA-20a), so the woven layout never depends on partial-file order. Only the logic lives here.
 
         /// <summary>
         /// Writes the plate. Call it only from <c>onBeforeSpawned</c> on the owner's own chicken. Returns false and writes
