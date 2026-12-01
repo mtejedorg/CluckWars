@@ -32,8 +32,9 @@ namespace CluckWars.Progression
         public sealed class Template
         {
             public Template(string key, string displayName, string description, RecordCondition[] conditions,
-                string activeFromDay = "", string retiredFromDay = "")
+                string activeFromDay = "", string retiredFromDay = "", bool barFromGoodRounds = false)
             {
+                BarFromGoodRounds = barFromGoodRounds;
                 Key = key;
                 DisplayName = displayName;
                 Description = description;
@@ -43,6 +44,14 @@ namespace CluckWars.Progression
             }
 
             public string Key { get; }
+
+            /// <summary>
+            /// True when this task's banked bar is not written here but read from the Good Rounds goal
+            /// (<see cref="GoodRoundsBar"/>), so the two never diverge (PA-17a). Such a template holds an
+            /// unreachable placeholder until <see cref="Resolve"/> fills the bar in.
+            /// </summary>
+            public bool BarFromGoodRounds { get; }
+
             public string DisplayName { get; }
             public string Description { get; }
 
@@ -61,6 +70,56 @@ namespace CluckWars.Progression
                 string.CompareOrdinal(dayKey, ActiveFromDay) >= 0 &&
                 (RetiredFromDay.Length == 0 || string.CompareOrdinal(dayKey, RetiredFromDay) < 0);
         }
+
+        /// <summary>The stable key of the Good Rounds goal asset, the one home of the "bank this much in a round" bar.</summary>
+        public const string GoodRoundsGoalKey = "goal.good_rounds";
+
+        /// <summary>
+        /// The Good Rounds goal's per-round bar from <paramref name="config"/>, or 0 when the config has no
+        /// such goal (or no positive bar). Not date-filtered: the bar is a property of the goal, not of a week.
+        /// </summary>
+        public static float GoodRoundsBar(ProgressionConfigSO config)
+        {
+            var goals = config != null ? config.GoalTemplates : null;
+            if (goals == null) return 0f;
+
+            for (int i = 0; i < goals.Length; i++)
+            {
+                var goal = goals[i];
+                if (goal == null || goal.Metric != GoalMetric.RoundsBankedAtLeast) continue;
+                if (!string.Equals(goal.Key, GoodRoundsGoalKey, StringComparison.Ordinal)) continue;
+                return goal.PerRoundAtLeast > 0f ? goal.PerRoundAtLeast : 0f;
+            }
+
+            return 0f;
+        }
+
+        /// <summary>
+        /// <paramref name="template"/> with its bar read from <paramref name="config"/>: the same instance for a
+        /// template that carries its own numbers, a copy for one that takes the Good Rounds bar. With no bar in
+        /// the config the placeholder stays, so the task can never be met (and shows no number) rather than
+        /// being met by every round.
+        /// </summary>
+        public static Template Resolve(Template template, ProgressionConfigSO config)
+        {
+            if (template == null || !template.BarFromGoodRounds) return template;
+
+            float bar = GoodRoundsBar(config);
+            if (!(bar > 0f)) return template;
+
+            var conditions = new RecordCondition[template.Conditions.Length];
+            for (int i = 0; i < conditions.Length; i++)
+            {
+                conditions[i] = template.Conditions[i];
+                if (conditions[i].Metric == RecordMetric.BankedTotal) conditions[i].Value = bar;
+            }
+
+            return new Template(template.Key, template.DisplayName, template.Description, conditions,
+                template.ActiveFromDay, template.RetiredFromDay, barFromGoodRounds: true);
+        }
+
+        /// <summary>The day's task with its bar resolved from <paramref name="config"/>. What play and the fold use.</summary>
+        public static Template ForDay(string dayKey, ProgressionConfigSO config) => Resolve(ForDay(dayKey), config);
 
         /// <summary>The Monday the shipped catalogue was re-baselined on: nothing is dealt, counted or paid before it.</summary>
         public const string ShippedFromDay = "2026-11-30";
@@ -83,9 +142,11 @@ namespace CluckWars.Progression
             new Template("daily.hits_3", "Land 3 Hits", "Land 3 hits with any move in one round.",
                 new[] { new RecordCondition { Metric = RecordMetric.AbilitiesConnected, Comparison = RecordComparison.AtLeast, Value = 3f } },
                 ShippedFromDay, retiredFromDay: "2026-11-30"),
+            // The bar is the Good Rounds goal's (GoodRoundsBar), not a literal here: the key keeps its "10" for the
+            // saved id and the text rows, the number comes from the asset.
             new Template("daily.bank_10", "Bank 10", "Bank at least 10 in one round.",
-                new[] { new RecordCondition { Metric = RecordMetric.BankedTotal, Comparison = RecordComparison.AtLeast, Value = 10f } },
-                ShippedFromDay),
+                new[] { new RecordCondition { Metric = RecordMetric.BankedTotal, Comparison = RecordComparison.AtLeast, Value = float.PositiveInfinity } },
+                ShippedFromDay, barFromGoodRounds: true),
         };
 
         /// <summary>

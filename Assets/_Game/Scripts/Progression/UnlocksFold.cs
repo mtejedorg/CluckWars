@@ -43,7 +43,7 @@ namespace CluckWars.Progression
 
             var counted = RoundsAfterRamp(rounds, rampState);
             var goals = BuildGoals(counted, config, categoryIndex, zone, localNow, problems);
-            var dailyTask = BuildDailyTask(counted, config, zone, localNow);
+            var dailyTask = BuildDailyTask(counted, config, zone, localNow, problems);
             return new ProgressionUnlocks(rampView, goals, dailyTask);
         }
 
@@ -91,7 +91,7 @@ namespace CluckWars.Progression
 
             foreach (var pair in byDay)
             {
-                var task = DailyTask.ForDay(pair.Key);
+                var task = DailyTask.ForDay(pair.Key, config);
                 if (task == null) continue; // no task was dealt that day (before the catalogue started)
 
                 bool met = false;
@@ -194,11 +194,17 @@ namespace CluckWars.Progression
         // ---- Daily task ---------------------------------------------------------------------
 
         private static ProgressionUnlocks.DailyTaskView BuildDailyTask(IReadOnlyList<RoundOutcome> rounds,
-            ProgressionConfigSO config, TimeZoneInfo zone, DateTime localNow)
+            ProgressionConfigSO config, TimeZoneInfo zone, DateTime localNow, List<string> problems)
         {
             string dayKey = ProgressionCalendar.FormatDay(localNow);
-            var task = DailyTask.ForDay(dayKey);
+            var task = DailyTask.ForDay(dayKey, config);
             if (task == null) return null; // nothing is dealt before the catalogue started: no daily, nothing paid
+
+            if (task.BarFromGoodRounds && !(DailyTask.GoodRoundsBar(config) > 0f))
+            {
+                Report(problems, "Daily task " + task.Key + " takes its bar from the " + DailyTask.GoodRoundsGoalKey +
+                    " goal, but the config has no such goal with a positive PerRoundAtLeast, so the task cannot be completed today.");
+            }
 
             bool completed = false;
             for (int i = 0; rounds != null && i < rounds.Count && !completed; i++)
@@ -209,7 +215,7 @@ namespace CluckWars.Progression
                 completed = DailyTask.IsSatisfiedBy(task, round);
             }
 
-            float target = task.Conditions.Length > 0 ? task.Conditions[0].Value : 0f;
+            float target = task.Conditions.Length > 0 && !float.IsInfinity(task.Conditions[0].Value) ? task.Conditions[0].Value : 0f;
             return new ProgressionUnlocks.DailyTaskView(task.Key, task.DisplayName, task.Description, completed,
                 Math.Max(0, config.DailyTaskBonus), target);
         }

@@ -1155,7 +1155,7 @@ namespace CluckWars.Tests
             {
                 var round = RampGoalFixtures.RoundFor(ChickenClass.Warrior,
                     banked: 10f, abilities: new[] { RampGoalFixtures.Tally("ability.peck", 10, 3) });
-                Assert.IsTrue(DailyTask.IsSatisfiedBy(template, round),
+                Assert.IsTrue(DailyTask.IsSatisfiedBy(DailyTask.Resolve(template, Config()), round),
                     $"'{template.Key}' must be completable without placing first.");
             }
         }
@@ -1179,7 +1179,7 @@ namespace CluckWars.Tests
         [Test]
         public void Bank10Template_NeedsAtLeastTenBankedInOneRound_AndNeverReadsHits()
         {
-            var bank10 = DailyTask.Templates.Single(t => t.Key == "daily.bank_10");
+            var bank10 = DailyTask.Resolve(DailyTask.Templates.Single(t => t.Key == "daily.bank_10"), Config());
             Assert.AreEqual(1, bank10.Conditions.Length, "A single condition on purpose.");
             Assert.AreEqual(DailyTask.ShippedFromDay, bank10.ActiveFromDay);
             Assert.IsTrue(bank10.IsActiveOn("2026-12-08"));
@@ -1189,6 +1189,38 @@ namespace CluckWars.Tests
             Assert.IsFalse(DailyTask.IsSatisfiedBy(bank10, RampGoalFixtures.RoundFor(ChickenClass.Fatty, banked: 9.9f)), "9.9 does not.");
             Assert.IsFalse(DailyTask.IsSatisfiedBy(bank10, RampGoalFixtures.RoundFor(ChickenClass.Fatty, banked: 9f,
                 abilities: new[] { RampGoalFixtures.Tally("ability.a", 20, 20) })), "Casts and hits never stand in for banking.");
+        }
+
+        [Test]
+        public void Bank10Bar_IsTheGoodRoundsGoalsBar_SoTheTwoHomesCannotDiverge()
+        {
+            var config = Config();
+            var goodRounds = config.GoalTemplates.Single(g => g != null && g.Key == DailyTask.GoodRoundsGoalKey);
+            Assert.AreEqual(GoalMetric.RoundsBankedAtLeast, goodRounds.Metric);
+            Assert.Greater(goodRounds.PerRoundAtLeast, 0f);
+
+            var raw = DailyTask.Templates.Single(t => t.Key == "daily.bank_10");
+            Assert.IsTrue(raw.BarFromGoodRounds, "The daily takes its bar from the goal, it does not carry a number.");
+            Assert.IsFalse(DailyTask.IsSatisfiedBy(raw, RampGoalFixtures.RoundFor(ChickenClass.Fatty, banked: 1000f)),
+                "Unresolved, the placeholder is never met: no literal bar lives in code.");
+
+            var resolved = DailyTask.Resolve(raw, config);
+            Assert.AreEqual(goodRounds.PerRoundAtLeast, resolved.Conditions.Single().Value, "One bar, read from the goal asset.");
+
+            // The bar follows the asset: change it on a copy and the daily moves with it.
+            var copy = UnityEngine.Object.Instantiate(config);
+            var goals = copy.GoalTemplates.Select(g => g != null && g.Key == DailyTask.GoodRoundsGoalKey ? UnityEngine.Object.Instantiate(g) : g).ToArray();
+            try
+            {
+                copy.GoalTemplates = goals;
+                goals.Single(g => g != null && g.Key == DailyTask.GoodRoundsGoalKey).PerRoundAtLeast = goodRounds.PerRoundAtLeast + 7f;
+                Assert.AreEqual(goodRounds.PerRoundAtLeast + 7f, DailyTask.Resolve(raw, copy).Conditions.Single().Value);
+            }
+            finally
+            {
+                foreach (var g in goals) if (g != null && !UnityEditor.AssetDatabase.Contains(g)) UnityEngine.Object.DestroyImmediate(g);
+                UnityEngine.Object.DestroyImmediate(copy);
+            }
         }
 
         [Test]

@@ -240,8 +240,9 @@ namespace CluckWars.Tests
         [Test]
         public void EveryDailyTemplate_ThatNamesANumber_PrintsTheConditionsOwnValue()
         {
-            foreach (var daily in DailyTask.Templates)
+            foreach (var shipped in DailyTask.Templates)
             {
+                var daily = DailyTask.Resolve(shipped, Config());   // the bar a task reads from the Good Rounds goal (PA-17a)
                 ProgressionText.TryGetRows(daily.Key, out string nameRow, out string bodyRow);
                 bool wantsNumber = PlaceholdersOf(nameRow).Contains("n") || PlaceholdersOf(bodyRow).Contains("n");
                 Assert.AreEqual(daily.Conditions.Length > 0, wantsNumber,
