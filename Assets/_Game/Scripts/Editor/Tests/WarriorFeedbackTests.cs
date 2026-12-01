@@ -101,7 +101,7 @@ namespace CluckWars.Tests
             Assert.AreEqual("FRESH!", UiText.Get(UiKeys.HudPopFresh));
             Assert.AreEqual("SNACK TIME +6", UiText.Format(UiKeys.HudPopDebtCash, ("n", 6)));
             Assert.AreEqual("FRESH", UiText.Get(UiKeys.HudBadgeFresh));
-            Assert.AreEqual("YOU OWE x2", UiText.Format(UiKeys.HudBadgeOwe, ("n", 2)));
+            Assert.AreEqual("SNACKS x2", UiText.Format(UiKeys.HudBadgeOwe, ("n", 2)));
             Assert.AreEqual("+9", UiText.Format(UiKeys.HudHexStealAmount, ("n", 9)));
 
             var csv = File.ReadAllLines("Assets/_Game/Resources/Text/UiText.csv");

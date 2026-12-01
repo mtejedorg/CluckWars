@@ -247,7 +247,7 @@ hud.badge.hidden,HIDDEN
 hud.badge.fast,FAST
 hud.badge.loot,LOOT
 hud.badge.fresh,FRESH
-hud.badge.owe,YOU OWE x{n}
+hud.badge.owe,SNACKS x{n}
 hud.hex.stealAmount,+{n}
 hud.hint.hold.touch,Hold to see the reach · Let go to use it · Slide to the edge to cancel
 hud.hint.hold.pad,Hold to see the reach · Let go to use it · Click the left stick to cancel
