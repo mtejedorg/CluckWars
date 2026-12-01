@@ -65,7 +65,7 @@ namespace CluckWars.Tests
                     var hunt = TestAssets.Load<AbilityRegistrySO>(TestAssets.AbilityRegistryPath).All.OfType<MarkKillAbilitySO>().Single();
                     string pull = hunt.LeaderPickWeight.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
                     return ($"Your Hunt goes after the bird with the most food {pull} times more often. Carry {spCap} food.",
-                            $"The bird with the most food at home is {pull} times as likely to be hunted. A kill fills your beak with food: you carry up to {spCap} food.");
+                            $"The bird with the most food at home is {pull} times as likely to be hunted. A pounce fills your beak with food: you carry up to {spCap} food.");
                 default:
                     Assert.Fail($"{p.name} ({p.GetType().Name}) has no perk-text expectation. A new passive needs " +
                                 "a perk.*.line template in UiText.csv, PerkLineKey/PerkArgs on the class, and a row here.");

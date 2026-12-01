@@ -96,7 +96,7 @@ perk.hoarder.detail,Carries at least {cap} food.
 perk.featherfoot.line,Bank {pct}% faster. Piles and bumps never slow you.
 perk.featherfoot.detail,"You bank food {pct}% faster, and food piles and bumping into rivals never slow you down."
 perk.spoiler.line,Your Hunt goes after the bird with the most food {x} times more often. Carry {cap} food.
-perk.spoiler.detail,"The bird with the most food at home is {x} times as likely to be hunted. A kill fills your beak with food: you carry up to {cap} food."
+perk.spoiler.detail,"The bird with the most food at home is {x} times as likely to be hunted. A pounce fills your beak with food: you carry up to {cap} food."
 loadout.row.shared,ANY BIRD
 loadout.row.class,{cls} ONLY
 loadout.detail.empty,Tap a move for the details.
