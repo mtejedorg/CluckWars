@@ -54,7 +54,7 @@
         </ui:VisualElement>
 
         <!-- The marked rival's own badge, over its own nameplate (a coin bag and the word LOOT), and the bag on the Thief's rival arrow (as the
-             Hunt shows the skull). Only the marked rival ever sees them. -->
+             Hunt shows the red X). Only the marked rival ever sees them. -->
         <ui:VisualElement name="LootBadge" class="cw-loot-badge" picking-mode="Ignore">
             <ui:VisualElement name="LootBadgeBag" class="cw-loot-badge-bag" picking-mode="Ignore" />
             <ui:Label name="LootBadgeLabel" text="" class="cw-loot-badge-label" picking-mode="Ignore" />

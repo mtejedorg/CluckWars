@@ -180,7 +180,7 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void TheSkull_ShowsOnTheTargetsRow_AtTheLock_ForTheAssassin()
+        public void TheRedX_ShowsOnTheTargetsRow_AtTheLock_ForTheAssassin()
         {
             var w = new World();
             w.SetMark(Me, Rival);
@@ -382,7 +382,7 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void ThirdParty_OnlyTheSkull()
+        public void ThirdParty_OnlyTheRedX()
         {
             var w = new World();
             w.SetMark(Rival, Third);
@@ -634,7 +634,7 @@ namespace CluckWars.Tests
             LiveFor(w, 0.2f, out o);
             Assert.IsTrue(o.Armed, "3.1 s in");
             Assert.AreEqual(0, o.ArmCountdownSeconds);
-            Assert.IsTrue(o.SkullLive, "the standings skull shows the kill live, for every role");
+            Assert.IsTrue(o.SkullLive, "the standings red X shows the kill live, for every role");
         }
 
         [TestCase(3.0f, 3)]

@@ -242,7 +242,7 @@ namespace CluckWars.Visuals
                 if (!hide) _appliedPlayerId = -2;
             }
 
-            // ── Death skull ──────────────────────────────────────────────────
+            // ── Removed: a red X ──────────────────────────────────────────────────
             bool isNowStunned = _combat != null && _combat.IsRemoved;
             if (isNowStunned != _wasStunned)
             {
@@ -260,7 +260,7 @@ namespace CluckWars.Visuals
             {
                 ShowMarks(false, false, Color.clear);
                 if (_slowGlyph != null) _slowGlyph.enabled = false;
-                _text.text  = "☠";
+                _text.text  = "X";
                 _text.color = FeedbackTuning.CanonicalRemovedNameColor;
                 BillboardToCamera();
                 return;

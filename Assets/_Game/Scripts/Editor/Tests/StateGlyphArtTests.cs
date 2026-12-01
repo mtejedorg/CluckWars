@@ -48,7 +48,7 @@ namespace CluckWars.Tests
             var problems = new List<string>();
             foreach (var s in States)
             {
-                // Marked reuses the shipped skull outside the States folder (its own import rules).
+                // Marked reuses the shipped red X outside the States folder (its own import rules).
                 string path = StateGlyphStyle.SpritePathFor(s);
                 if (!path.StartsWith(StateGlyphStyle.GlyphFolder)) continue;
                 if (AssetImporter.GetAtPath(path) is not TextureImporter ti) { problems.Add($"{path}: no TextureImporter"); continue; }
@@ -75,7 +75,7 @@ namespace CluckWars.Tests
         {
             // Same stroke contract as the ability icons: a 9 px open at 256 keeps >= 90 % of the ink, so the
             // outline matches the kept set and no hairline detail disappears on a 24-40 px badge. Every state,
-            // Marked's skull included (I14: it carries the ink ring now, though it lives outside the States folder).
+            // Marked's red X included (it carries the ink ring, though it lives outside the States folder).
             var problems = new List<string>();
             foreach (var s in States)
             {
@@ -175,20 +175,100 @@ namespace CluckWars.Tests
             Assert.That(peck, Is.InRange(min - 0.02f, max + 0.02f), $"PECK ink share {peck:F2} outside the glyph range {min:F2}-{max:F2}");
         }
 
-        [Test]
-        public void SkullGlyph_CarriesTheInkRing_WithAnInkShareInTheGlyphRange()
+        // The Marked glyph (file Glyph_Skull.png, kept for its GUID) is a red X: two crossing strokes in the feedback
+        // red inside a dark ink ring. Features and relationships are asserted, never a bounding box.
+        private static bool IsRedPixel(Color32 c) => c.a > 127 && c.r > 150 && c.g < 90 && c.b < 90;
+
+        private static (bool[] red, bool[] opaque, int w, int h) LoadMarkedMasks()
         {
-            // I14: the Marked skull shipped as a flat white shape (ink share 0.00 vs 0.38-0.63 on every other state
-            // glyph), so it read as a different family on the badge. It now carries the same 17 px ink ring with its
-            // eye sockets, nose and tooth gaps as ink: the outer edge is ink and the ink share sits in the range the
-            // States-folder glyphs show (derived from the folder at test time, not hand-copied).
             string path = StateGlyphStyle.SpritePathFor(StateGlyphStyle.StateGlyph.Marked);
-            var skull = IconStrokeMetrics.Load(path);
-            Assert.IsNotNull(skull, path + " unreadable");
-            Assert.GreaterOrEqual(EdgeInkShare(skull), 0.95f, "Marked skull outer edge is not an ink ring");
-            var (min, max) = InkShareRangeOfFolderGlyphs(StateGlyphStyle.StateGlyph.Marked);
-            float share = InkShare(skull);
-            Assert.That(share, Is.InRange(min - 0.02f, max + 0.02f), $"Marked skull ink share {share:F2} outside the glyph range {min:F2}-{max:F2}");
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                Assert.IsTrue(ImageConversion.LoadImage(tex, File.ReadAllBytes(path)), path + " unreadable");
+                var px = tex.GetPixels32();
+                var red = new bool[px.Length];
+                var opaque = new bool[px.Length];
+                for (int i = 0; i < px.Length; i++) { red[i] = IsRedPixel(px[i]); opaque[i] = px[i].a > 127; }
+                return (red, opaque, tex.width, tex.height);
+            }
+            finally { Object.DestroyImmediate(tex); }
+        }
+
+        [Test]
+        public void MarkedGlyph_IsARedX_TwoCrossingStrokes_Centred_InAnInkRing()
+        {
+            var (red, opaque, w, h) = LoadMarkedMasks();
+            bool R(float fx, float fy) => red[Mathf.Clamp((int)(fy * h), 0, h - 1) * w + Mathf.Clamp((int)(fx * w), 0, w - 1)];
+
+            // The fill is the feedback red (hue near 0, strongly saturated): the dominant colour of the red pixels.
+            int n = 0; float rs = 0, gs = 0, bs = 0;
+            string path = StateGlyphStyle.SpritePathFor(StateGlyphStyle.StateGlyph.Marked);
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try { ImageConversion.LoadImage(tex, File.ReadAllBytes(path)); foreach (var c in tex.GetPixels32()) if (IsRedPixel(c)) { n++; rs += c.r; gs += c.g; bs += c.b; } }
+            finally { Object.DestroyImmediate(tex); }
+            Assert.Greater(n, w * h / 8, "the red fill is a real share of the canvas");
+            Color.RGBToHSV(new Color(rs / n / 255f, gs / n / 255f, bs / n / 255f), out float hue, out float sat, out _);
+            Assert.That(hue < 0.04f || hue > 0.96f, $"fill hue {hue:F2} is not red");
+            Assert.Greater(sat, 0.85f, "fill is a saturated red");
+
+            // Crossing: the middle is red; each of the four diagonal arms is red and each axis midpoint is not (an X, not a plus or a blob).
+            Assert.IsTrue(R(0.5f, 0.5f), "the strokes cross in the middle");
+            foreach (var (dx, dy) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                Assert.IsTrue(R(0.5f + dx * 0.25f, 0.5f + dy * 0.25f), $"arm ({dx},{dy}) missing");
+            foreach (var (dx, dy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+                Assert.IsFalse(R(0.5f + dx * 0.3f, 0.5f + dy * 0.3f), $"axis point ({dx},{dy}) is red: not an X");
+
+            // Two strokes: a row a quarter down crosses exactly two red runs (one per arm), the middle row exactly one.
+            Assert.AreEqual(2, RedRuns(red, w, (int)(h * 0.25f)), "a row near the top crosses the two upper arms");
+            Assert.AreEqual(2, RedRuns(red, w, (int)(h * 0.75f)), "a row near the bottom crosses the two lower arms");
+            Assert.AreEqual(1, RedRuns(red, w, h / 2), "the middle row crosses the joined centre once");
+
+            // Centred: the centroid of the red sits on the canvas centre.
+            double cx = 0, cy = 0; int cnt = 0;
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (red[y * w + x]) { cx += x; cy += y; cnt++; }
+            Assert.Less(Mathf.Abs((float)(cx / cnt) / w - 0.5f), 0.03f, "red centroid off-centre horizontally");
+            Assert.Less(Mathf.Abs((float)(cy / cnt) / h - 0.5f), 0.03f, "red centroid off-centre vertically");
+
+            // Ink ring: nearly every opaque pixel on the outer edge is dark and not red.
+            int edge = 0, edgeRed = 0;
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            {
+                int i = y * w + x;
+                if (!opaque[i]) continue;
+                bool border = x == 0 || y == 0 || x == w - 1 || y == h - 1 || !opaque[i - 1] || !opaque[i + 1] || !opaque[i - w] || !opaque[i + w];
+                if (!border) continue;
+                edge++; if (red[i]) edgeRed++;
+            }
+            Assert.Greater(edge, 0);
+            Assert.Less(edgeRed / (float)edge, 0.02f, "the outer edge is not an ink ring (red reaches it)");
+        }
+
+        [Test]
+        public void MarkedGlyph_StaysAnXAtTheSmallestDrawnSize()
+        {
+            // The smallest place the glyph is drawn is the 20 px standings dot (portrait). Box-average the art to
+            // 20x20: the centre and the four arms must still be red-dominant, the four axis cells must not.
+            var (red, _, w, h) = LoadMarkedMasks();
+            const int n = 20;
+            float Cell(int cx, int cy)
+            {
+                int x0 = cx * w / n, x1 = (cx + 1) * w / n, y0 = cy * h / n, y1 = (cy + 1) * h / n, hit = 0, all = 0;
+                for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { all++; if (red[y * w + x]) hit++; }
+                return hit / (float)all;
+            }
+            Assert.Greater(Cell(n / 2, n / 2), 0.6f, "centre");
+            foreach (var (dx, dy) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                Assert.Greater(Cell(n / 2 + dx * 4, n / 2 + dy * 4), 0.5f, $"arm ({dx},{dy}) too faint at {n} px");
+            foreach (var (dx, dy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+                Assert.Less(Cell(n / 2 + dx * 6, n / 2 + dy * 6), 0.1f, $"axis ({dx},{dy}) filled at {n} px");
+        }
+
+        private static int RedRuns(bool[] red, int w, int y)
+        {
+            int runs = 0; bool inRun = false;
+            for (int x = 0; x < w; x++) { bool r = red[y * w + x]; if (r && !inRun) runs++; inRun = r; }
+            return runs;
         }
 
         [Test]

@@ -784,7 +784,7 @@ namespace CluckWars.Visuals
 
         /// <summary>Kill-ready: the hunt marker and the Death Mark hex turn this colour (#FFEB1A).</summary>
         public static Color MarkKillColor => FeedbackPalette.Current.MarkPounceColor;
-        /// <summary>The marker's disc and the skull's ink (#140A1A).</summary>
+        /// <summary>The marker's disc ink (#140A1A).</summary>
         public static readonly Color MarkInk = new Color(0.08f, 0.04f, 0.1f, 1f);
         /// <summary>The victim's toast and clock plates (#B80D1A).</summary>
         public static readonly Color MarkVictimPlateColor = new Color(0.72f, 0.05f, 0.1f, 0.92f);
@@ -811,7 +811,7 @@ namespace CluckWars.Visuals
         public const float MarkMarkerKillPulse = 0.08f;
         public const float MarkMarkerKillPulseHz = 6f;
 
-        /// <summary>An executed chicken's body while it is out (0 = gone; it reappears at its base). Its nameplate keeps the skull.</summary>
+        /// <summary>An executed chicken's body while it is out (0 = gone; it reappears at its base). Its nameplate keeps the red X.</summary>
         public const float ExecutedOutAlpha = 0f;
 
         /// <summary>
@@ -832,7 +832,7 @@ namespace CluckWars.Visuals
         /// <summary>A mark that ended with this much window left (or less) counts as expired, not lost early: two frames and a
         /// tick at 30 fps.</summary>
         public const float MarkEndExpiryToleranceSeconds = 0.15f;
-        /// <summary>The standings skull fades in over this long.</summary>
+        /// <summary>The standings red X fades in over this long.</summary>
         public const float MarkSkullFadeInSeconds = 0.15f;
 
         /// <summary>The victim's MARKED! toast: in (scale from + opacity), hold, out.</summary>
@@ -879,12 +879,12 @@ namespace CluckWars.Visuals
         /// <see cref="MarkLivePopSeconds"/>.</summary>
         public const float MarkLivePopFrom = 1.3f;
         public const float MarkLivePopSeconds = 0.2f;
-        /// <summary>While armed the victim's clock and the standings skull pulse up to 1 + this, at this rate.</summary>
+        /// <summary>While armed the victim's clock and the standings red X pulse up to 1 + this, at this rate.</summary>
         public const float MarkLivePulse = 0.12f;
         public const float MarkLivePulseHz = 4f;
-        /// <summary>The standings skull's tint once the kill is live (the screen mood's red), and its ink tint before.</summary>
+        /// <summary>The live red (the screen mood's red): the hunt's blocked marker and brackets use it; the standings X art is already red and is not tinted.</summary>
         public static Color MarkSkullLiveColor => FeedbackPalette.Current.MarkLiveColor;
-        /// <summary>The hunt's "not legal yet" red (live second, pounce blocked): the skull's live red, one home.</summary>
+        /// <summary>The hunt's "not legal yet" red (live second, pounce blocked): the live red, one home.</summary>
         public static Color MarkHuntBlockedColor => MarkSkullLiveColor;
         public static readonly Color MarkSkullInkColor = new Color(22f / 255f, 16f / 255f, 28f / 255f, 1f);
 
@@ -914,7 +914,7 @@ namespace CluckWars.Visuals
         /// lift. A target with badge rows showing raises it to the stack top (<c>MarkerPlacement</c> reads
         /// <c>ChickenStatusBadges.CurrentStackTopLocalY</c>).</summary>
         public const float MarkMarkerClearHeight = 2.75f;
-        /// <summary>The victim's hunter-skull badge on the edge chevron fallback: this many chevron sizes inward from its centre.</summary>
+        /// <summary>The victim's hunter badge on the edge chevron fallback: this many chevron sizes inward from its centre.</summary>
         public const float MarkHunterBadgeChevronInset = 0.9f;
 
         /// <summary>K5r (owner 2026-11-17): the mark rides the target's floor arrow while the target is outside the floor circle.
@@ -1327,7 +1327,7 @@ namespace CluckWars.Visuals
         /// <summary>HP bar, empty end of the ramp.</summary>
         public static readonly Color HealthLowColor = new Color(0.90f, 0.20f, 0.16f, 1f);
 
-        /// <summary>The skull a removed chicken's nameplate shows instead of its name.</summary>
+        /// <summary>The X a removed chicken's nameplate shows instead of its name.</summary>
         public static readonly Color CanonicalRemovedNameColor = new Color(0.75f, 0.20f, 0.20f, 0.85f);
 
         /// <summary>How long the ground shockwave of a landed knockback runs (ControlStateVFX). A juice

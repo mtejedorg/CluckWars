@@ -356,7 +356,7 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void MarkHudUss_ShellGlyphIsShieldEgg_HunterMarkerIsThePaw_VictimKeepsTheSkull()
+        public void MarkHudUss_ShellGlyphIsShieldEgg_HunterMarkerIsThePaw_VictimKeepsTheRedX()
         {
             string uss = System.IO.File.ReadAllText(MarkHudUssPath);
             StringAssert.Contains(System.IO.Path.GetFileName(StateGlyphStyle.SpritePathFor(StateGlyphStyle.StateGlyph.ShieldEgg)),

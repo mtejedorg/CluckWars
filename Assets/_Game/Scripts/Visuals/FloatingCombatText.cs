@@ -41,7 +41,7 @@ namespace CluckWars.Visuals
         /// <summary>
         /// Corn glyph used by the cargo popups (§3.2's <c>-5 🌽</c>). Kept as one named
         /// constant because the built-in <c>TextMesh</c> font falls back to a system font
-        /// for emoji: <see cref="ChickenNameplate"/> already ships ☠/🌱/🐌 this way, but if
+        /// for emoji: <see cref="ChickenNameplate"/> already ships X/🌱/🐌 this way, but if
         /// a target device tofus this glyph, blanking it here fixes every cargo popup at
         /// once instead of hunting call sites.
         /// </summary>

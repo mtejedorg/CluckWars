@@ -146,7 +146,7 @@ namespace CluckWars.Gameplay
                             // OWN action (cast, deposit, hit-confirm, the AbilityCue one-shots): nobody else's
                             // business. A removal is the opposite, a public event in the match: somebody has
                             // just been taken out and everyone is entitled to hear it, as everyone sees the
-                            // pose, the feathers and the skull on the nameplate. It is a 2D one-shot with no
+                            // pose, the feathers and the red X on the nameplate. It is a 2D one-shot with no
                             // falloff, so it carries the same from across the arena; that is the known cost
                             // and the reason it is written down here rather than left to be rediscovered.
                             _audio?.PlaySFX(_audioReg != null ? _audioReg.Stun : null);

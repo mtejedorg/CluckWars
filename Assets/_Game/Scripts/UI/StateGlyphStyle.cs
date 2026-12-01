@@ -9,7 +9,7 @@ namespace CluckWars.UI
     /// read these strings; this class only holds data and never loads assets.
     /// </summary>
     /// <remarks>
-    /// <c>Marked</c> reuses the shipped <c>Icons/Glyph_Skull.png</c>; every other state lives in
+    /// <c>Marked</c> reuses the shipped <c>Icons/Glyph_Skull.png</c> (the file name is historical: it now draws the red X); every other state lives in
     /// <see cref="GlyphFolder"/>. <c>StateGlyphArtTests</c> asserts file, import profile, unique
     /// classes and that the folder holds no file the map does not reference.
     /// </remarks>

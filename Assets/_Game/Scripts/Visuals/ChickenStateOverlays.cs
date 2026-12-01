@@ -291,7 +291,7 @@ namespace CluckWars.Visuals
             bool stunned = live && ((_combat != null && _combat.IsRemoved) ||
                                     (flags & ControlVfx.Stunned) != 0);
             // A stunned chicken is already fully told by the stars + the nameplate's
-            // skull; don't stack the movement-state blobs on top of it.
+            // red X; don't stack the movement-state blobs on top of it.
             bool rooted  = live && !stunned && (flags & ControlVfx.Rooted) != 0;
             bool slowed  = live && !stunned && !rooted && IsSlowed(flags);
             bool snared  = slowed && IsSnared(flags);

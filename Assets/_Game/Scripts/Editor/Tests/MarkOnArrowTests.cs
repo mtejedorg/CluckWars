@@ -147,7 +147,7 @@ namespace CluckWars.Tests
             StringAssert.Contains("FloorRivalArrows.TryRepresent(GetInstanceID(), transform.position, tint, opacity);\n                HideChevron(false, tint, opacity);", ri);
             Assert.Less(ri.IndexOf("if (forcedHunter && !chevron)", System.StringComparison.Ordinal),
                         ri.IndexOf("else if (marked && ApplyMarkedArrow(", System.StringComparison.Ordinal), "the victim's branch is decided first");
-            // The skull badge still sits on the arrow's midpoint, from the ordinary (un-scaled) painted length.
+            // The red X badge still sits on the arrow's midpoint, from the ordinary (un-scaled) painted length.
             string hud = Read("Assets/_Game/Scripts/UI/MarkHudController.cs");
             StringAssert.Contains("Vector3 mid = tail + dir * (length * 0.5f);", hud);
             Assert.AreEqual(1f, FloorArrowRules.EmphasisScale(false), "TryGetArrow's length for the hunter's arrow is unscaled");
