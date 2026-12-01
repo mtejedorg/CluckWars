@@ -322,6 +322,7 @@ namespace CluckWars.Tests
             public int RulesetCalls;
             public int SnapshotCalls;
             public int BaseCount = 4;
+            public Exception SnapshotThrows;
 
             public int ClaimedBaseCount() => BaseCount;
 
@@ -330,6 +331,7 @@ namespace CluckWars.Tests
             public (RoundStandings standings, int localActorId) CaptureEndSnapshot()
             {
                 SnapshotCalls++;
+                if (SnapshotThrows != null) throw SnapshotThrows;
                 return (Standings, LocalActorId);
             }
         }
@@ -469,6 +471,31 @@ namespace CluckWars.Tests
 
             announcer.Tick(MatchState.Ended, 0f, 105f);
             Assert.AreEqual(0, sink.OfKind(Kind.RoundEnded).Count(), "The dropped end is not re-armed.");
+        }
+
+        [Test]
+        public void Announcer_AThrowingSnapshot_IsLoggedOnce_CountedAfter_AndNeverEscapesTheTick()
+        {
+            var sink = new RecordingMatchEventSink();
+            var log = new RecordingLogService();
+            var source = new FakeSnapshotSource { SnapshotThrows = new ArgumentOutOfRangeException("role", "no key for this role") };
+            var announcer = new RoundAnnouncer(sink, source, log);
+
+            for (int round = 0; round < 3; round++)
+            {
+                float t = 1000f * round;
+                Assert.DoesNotThrow(() =>
+                {
+                    announcer.Tick(MatchState.Active, 45f, t + 10f);
+                    announcer.Tick(MatchState.Ended, 0f, t + 100f);
+                    announcer.Tick(MatchState.Ended, 0f, t + 100f + RoundAnnouncer.EndSettleSeconds);
+                });
+            }
+
+            Assert.AreEqual(3, announcer.EndFailureCount);
+            Assert.AreEqual(1, log.OfLevel(LogLevel.Error).Count(), "One Error for the first failure, the rest only counted.");
+            Assert.AreEqual(0, sink.OfKind(Kind.RoundEnded).Count());
+            Assert.AreEqual(3, sink.OfKind(Kind.RoundStarted).Count(), "The announcer keeps working after a failure.");
         }
 
         [Test]

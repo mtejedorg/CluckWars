@@ -1,4 +1,5 @@
 using System;
+using CluckWars.Logging;
 using CluckWars.Progression;
 using UnityEngine;
 
@@ -68,9 +69,13 @@ namespace CluckWars.Gameplay
         private float _endEdgeTime;
         private float _pendingDuration;
         private int _edgeBaseCount;
+        private readonly ILogService _log;
+        private int _endFailures;
 
-        public RoundAnnouncer(IMatchEventSink sink, IRoundSnapshotSource source)
+        /// <param name="log">Where the first round-end failure is reported; null only counts them.</param>
+        public RoundAnnouncer(IMatchEventSink sink, IRoundSnapshotSource source, ILogService log = null)
         {
+            _log = log;
             _sink = sink ?? throw new ArgumentNullException(nameof(sink));
             _source = source ?? throw new ArgumentNullException(nameof(source));
         }
@@ -132,11 +137,33 @@ namespace CluckWars.Gameplay
         /// </summary>
         public static bool ShouldFlushAtTeardown(int basesAtEdge, int basesNow) => basesNow >= basesAtEdge;
 
+        /// <summary>How many times building or announcing a round end has thrown (PA-15a).</summary>
+        public int EndFailureCount => _endFailures;
+
+        /// <remarks>
+        /// The snapshot is built outside the guarded sink, and <c>UnlockKeyTable.RoleKey</c> throws for a class
+        /// missing from the key table, so the capture is wrapped here: a throw would otherwise escape
+        /// <c>GameManager.LateUpdate</c> and lose the round (PA-15a). The first failure is an Error through
+        /// <see cref="ILogService"/>; later ones are only counted, like <c>GuardedMatchEventSink</c>.
+        /// </remarks>
         private void EmitPendingEnd()
         {
             _endPending = false;
-            var (standings, localActorId) = _source.CaptureEndSnapshot();
-            _sink.RoundEnded(standings, localActorId, _pendingDuration);
+            try
+            {
+                var (standings, localActorId) = _source.CaptureEndSnapshot();
+                _sink.RoundEnded(standings, localActorId, _pendingDuration);
+            }
+            catch (Exception e)
+            {
+                if (++_endFailures == 1)
+                {
+                    _log?.Error("RoundAnnouncer",
+                        $"Building or announcing the round end threw {e.GetType().Name}: {e.Message} " +
+                        "The round is not recorded and play carries on. Further failures are counted " +
+                        "(RoundAnnouncer.EndFailureCount), not logged.", e);
+                }
+            }
         }
     }
 }

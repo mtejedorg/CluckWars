@@ -175,7 +175,7 @@ namespace CluckWars.Gameplay
             // announcer stays null (LateUpdate no-ops) and the wiring bug is reported once.
             if (_matchEvents != null)
             {
-                _roundAnnouncer = new RoundAnnouncer(_matchEvents, this);
+                _roundAnnouncer = new RoundAnnouncer(_matchEvents, this, _log);
             }
             else
             {
