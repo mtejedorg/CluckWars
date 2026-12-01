@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cluck Wars: Progression</title>
+<meta name="description" content="The Cluck Wars meta layer: the onboarding ramp, Grain, weekly goals, the daily task, records and titles, mastery, the public nameplate, and the dated history of the design decisions.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html">Cluck Wars</a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="index.html">Home</a>
+      <a href="mechanics.html">Mechanics</a>
+      <a href="progression.html" aria-current="page">Progression</a>
+      <a href="tech.html">Tech</a>
+      <a href="https://github.com/mtejedorg/CluckWars">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>Progression</h1>
+    <p class="lede">What keeps a player coming back, and what it never touches. Numbers are read from the shipped progression assets in <code>Assets/_Game/Data/Progression/</code> and from the progression code; the reasoning comes from the rules and decision documents in the repository. The layer lives on the branch <code>feature/progression</code> and has not been played yet.</p>
+  </div>
+  <ul class="toc" aria-label="On this page">
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#timeline">Timelines</a></li>
+    <li><a href="#kits">Fixed kits</a></li>
+    <li><a href="#nameplate">Nameplate</a></li>
+    <li><a href="#unverified">Not verified</a></li>
+    <li><a href="#notes">Design notes</a></li>
+  </ul>
+
+  <section id="overview">
+    <h2>What the meta layer is</h2>
+    <!-- Source: docs/STATE.md "Progression on develop", docs/ARCHITECTURE_RULES.md ARCH-PRG-01..07 -->
+    <p>The match never knows progression exists. Gameplay reports what happened to one listener, a single <strong>match event sink</strong> (<code>IMatchEventSink</code>), and the progression code turns those reports into a record of the player's rounds. Nothing in it changes a stat, a cooldown or who can pick what inside a match: it only decides what the menu offers.</p>
+    <ul class="tight">
+      <li><strong>Journal.</strong> One line per finished round, written to a JSONL file on the device (<code>JournalStore</code>, schema 1). Everything else is re-derived from it on load, so content added later can credit rounds that already happened.</li>
+      <li><strong>Grain.</strong> The one currency, paid per round (formula below) plus bonuses for goals and the daily task. It buys nothing; it is a number that grows.</li>
+      <li><strong>Mastery.</strong> One point per round played as a class, turned into levels 1 to 10. It grants nothing and is shown as a ring on the class tile.</li>
+      <li><strong>Records and titles.</strong> Named things a player has done; each record awards a title that can be worn on the nameplate, and two unlock a banner.</li>
+      <li><strong>Nameplate.</strong> A generated name, a title and a banner, shown on the player's own strip and to rivals.</li>
+      <li><strong>Onboarding ramp.</strong> A fixed four-step path that opens classes and kits one by one.</li>
+      <li><strong>Weekly goals and the daily task.</strong> Targets that repeat on a calendar, open only after the ramp.</li>
+      <li><strong>Profile page.</strong> Opened from the identity strip: name, Grain, mastery per class, records, this week's goals.</li>
+    </ul>
+
+    <h3>The rules that hold it together</h3>
+    <!-- Source: docs/ARCHITECTURE_RULES.md ARCH-PRG-01..07 (rule titles), each pinned by tests -->
+    <ul class="rules">
+      <li><code>ARCH-PRG-01</code> Gameplay reaches progression only through the event sink contract, and progression imports no gameplay.</li>
+      <li><code>ARCH-PRG-02</code> A steal is announced only at the three thief-side settlements, after the credit; every other moment at its one settlement.</li>
+      <li><code>ARCH-PRG-03</code> The round end is polled in <code>GameManager.LateUpdate</code> and captured after a settle window, never by a change detector.</li>
+      <li><code>ARCH-PRG-04</code> The sink is wrapped so a throwing sink never reaches gameplay.</li>
+      <li><code>ARCH-PRG-05</code> Every unlockable has a stable string key pinned in a manifest; the goal and daily catalogues only grow.</li>
+      <li><code>ARCH-PRG-06</code> A class opens on its signature kit, the ramp offers every other kit, and a ramp step grants no ability.</li>
+      <li><code>ARCH-PRG-07</code> Every goal, daily task and record is reachable by every kit; a kit-bound record names its class.</li>
+    </ul>
+
+    <h3>How a round pays</h3>
+    <!-- Source: Assets/_Game/Data/Progression/ProgressionConfig.asset (Participation 20, PerBank 0.4, PerSteal 1.2, StealCap 12, PlacementGrain 14/8/5/3, RestedMultiplier 1.5, RestedRounds 3, DailyTaskBonus 15); formula: Scripts/Progression/ProgressionRules.cs -->
+    <div class="tw wide">
+      <table>
+        <thead><tr><th>Part</th><th class="num">Value</th></tr></thead>
+        <tbody>
+          <tr><td>Finishing the round</td><td class="num">20</td></tr>
+          <tr><td>Per food banked</td><td class="num">0.4</td></tr>
+          <tr><td>Per food taken from rivals (at most 12 per round)</td><td class="num">1.2</td></tr>
+          <tr><td>Placement, 1st / 2nd / 3rd / 4th</td><td class="num">14 / 8 / 5 / 3</td></tr>
+          <tr><td>Rested: the first 3 rounds of each local day</td><td class="num">x 1.5</td></tr>
+          <tr><td>Daily task done</td><td class="num">+15 once a day</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">Grain per round = floor((20 + 0.4 x banked + min(1.2 x stolen, 12) + placement) x rested multiplier). The example 25 banked, nothing stolen, 1st place, first round of the day: (20 + 10 + 0 + 14) x 1.5 = 66.</p>
+  </section>
+
+  <section id="timeline">
+    <h2>The timelines</h2>
+    <p class="lede">Two layers. The player journey follows a new player from the first round to the long game; the design history follows how the rules came to be, by date.</p>
+
+    <div class="tabs" id="tabs" role="tablist" aria-label="Timeline layer" hidden>
+      <button class="tab" role="tab" id="tab-journey" aria-controls="panel-journey" aria-selected="true" data-tab="journey" type="button">Player journey</button>
+      <button class="tab" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" data-tab="history" type="button">Design history</button>
+    </div>
+
+    <div class="tabpanel" id="panel-journey" role="tabpanel" aria-labelledby="tab-journey">
+      <div class="chips" id="phase-chips" aria-label="Filter the journey" hidden>
+        <button class="chip" type="button" data-f="all" aria-pressed="true">All</button>
+        <button class="chip" type="button" data-f="ramp" aria-pressed="false">Ramp</button>
+        <button class="chip" type="button" data-f="weekly" aria-pressed="false">Weekly goals</button>
+        <button class="chip" type="button" data-f="daily" aria-pressed="false">Daily task</button>
+        <button class="chip" type="button" data-f="records" aria-pressed="false">Records and titles</button>
+        <button class="chip" type="button" data-f="mastery" aria-pressed="false">Mastery</button>
+        <button class="chip" type="button" id="toggle-all" aria-pressed="false">Open all</button>
+      </div>
+      <p class="small muted" id="journey-count" aria-live="polite"></p>
+
+      <ol class="timeline" id="journey">
+        <li class="node" data-phase="ramp">
+          <!-- Source: Assets/_Game/Data/Progression/Ramp/FirstCluck.asset; clear value Step1BankTarget in Scripts/Progression/RampController.cs -->
+          <details>
+            <summary><b>Step 1: First Cluck</b><span class="tag t-warrior">Warrior</span><span class="when">first launch</span></summary>
+            <div class="body">
+              <dl>
+                <dt>Trigger</dt><dd>Active from the first launch. Cleared by banking <strong>10 in total</strong> across rounds.</dd>
+                <dt>Offers</dt><dd>The Warrior class on its signature kit, the <strong>Enforcer</strong> (<code>class.warrior</code>, <code>passive.enforcer</code>). Every other class and kit is locked.</dd>
+                <dt>Reward</dt><dd>Reaching step 2 opens the Bully.</dd>
+              </dl>
+              <p class="src">Data: <code>Data/Progression/Ramp/FirstCluck.asset</code>, key <code>ramp.first_cluck</code>. The clear target lives in code, not on the asset.</p>
+            </div>
+          </details>
+        </li>
+        <li class="node" data-phase="ramp">
+          <!-- Source: Assets/_Game/Data/Progression/Ramp/GettingRobbed.asset; Step2BankTarget in RampController.cs -->
+          <details>
+            <summary><b>Step 2: Getting Robbed</b><span class="tag t-warrior">Warrior</span><span class="when">after 10 banked</span></summary>
+            <div class="body">
+              <dl>
+                <dt>Trigger</dt><dd>Active once step 1 is cleared. Cleared by banking <strong>20 in total</strong>.</dd>
+                <dt>Offers</dt><dd>The Warrior's second kit, the <strong>Bully</strong> (<code>passive.bully</code>).</dd>
+                <dt>Reward</dt><dd>Reaching step 3.</dd>
+              </dl>
+              <p class="src">Data: <code>Data/Progression/Ramp/GettingRobbed.asset</code>, key <code>ramp.getting_robbed</code>.</p>
+            </div>
+          </details>
+        </li>
+        <li class="node" data-phase="ramp">
+          <!-- Source: Assets/_Game/Data/Progression/Ramp/YourLoadout.asset (Grants empty); Step3StealTarget in RampController.cs -->
+          <details>
+            <summary><b>Step 3: Your Loadout</b><span class="when">after 20 banked</span></summary>
+            <div class="body">
+              <dl>
+                <dt>Trigger</dt><dd>Active once step 2 is cleared. Cleared by <strong>stealing 5 in total</strong> from rivals.</dd>
+                <dt>Offers</dt><dd>Nothing. The asset carries no grant. Both Warrior kits can earn the steal: the Enforcer has the Steal move, the Bully takes food with its hits.</dd>
+                <dt>Reward</dt><dd>Reaching step 4, the choice step.</dd>
+              </dl>
+              <p class="src">Data: <code>Data/Progression/Ramp/YourLoadout.asset</code>, key <code>ramp.your_loadout</code>.</p>
+            </div>
+          </details>
+        </li>
+        <li class="node" data-phase="ramp">
+          <!-- Source: Assets/_Game/Data/Progression/Ramp/OtherChickens.asset (Sequential 1, six grants); rule text ARCH-PRG-06 -->
+          <details open>
+            <summary><b>Step 4: Other Chickens</b><span class="tag t-shared">all classes</span><span class="when">after 5 stolen</span></summary>
+            <div class="body">
+              <dl>
+                <dt>Trigger</dt><dd>Active once step 3 is cleared. The player <strong>chooses</strong> which kit to try next by playing it: a round with an offered kit claims it, and nothing else is recorded as a pick.</dd>
+                <dt>Offers</dt><dd>The first kit of every other class is offered at once and marked <strong>NEW</strong>: Hoarder, Slippery and Spoiler. A class's second kit (Bulwark, Featherfoot, Thief) is offered once its first is claimed, and only if that class was not the one claimed last, unless no other class has a kit left, which forces it.</dd>
+                <dt>Second kit</dt><dd>A locked second kit names the kit to play first when the prerequisite is one specific kit (the Thief waits for the Spoiler).</dd>
+                <dt>Completes</dt><dd>When <strong>every kit is claimed</strong>, six kits over six rounds at best. Completion, not the last grant, ends the ramp.</dd>
+                <dt>After</dt><dd>Weekly goals and the daily task start counting. Rounds before this point never count toward them.</dd>
+              </dl>
+              <p class="src">Data: <code>Data/Progression/Ramp/OtherChickens.asset</code>, key <code>ramp.other_chickens</code> (<code>Sequential: 1</code>, six grants). Kit unlock rules: ARCH-PRG-06.</p>
+            </div>
+          </details>
+        </li>
+
+        <li class="node" data-phase="weekly">
+          <!-- Source: Assets/_Game/Data/Progression/Goals/*.asset, ProgressionConfig.asset (ClassMissionEveryWeeks 4); rotation: Scripts/Progression/GoalRotation.cs -->
+          <details>
+            <summary><b>Weekly goals: three a week</b><span class="when">after the ramp</span></summary>
+            <div class="body">
+              <dl>
+                <dt>Trigger</dt><dd>Each ISO week the rotation deals <strong>three</strong> different goals from the live catalogue, one tier each, the same on every device with nothing stored. The UI shows the refresh day, never a countdown.</dd>
+                <dt>Reward</dt><dd>Bonus Grain per goal, by tier (table below).</dd>
+                <dt>Catalogue</dt><dd>Append-only and date-gated: entries start on 2026-11-30 and are retired by date, never deleted, so a past week is never re-dealt.</dd>
+              </dl>
+              <div class="tw wide">
+                <table>
+                  <thead><tr><th>Goal</th><th>Counts</th><th class="num">Tier 1</th><th class="num">Tier 2</th><th class="num">Tier 3</th></tr></thead>
+                  <tbody>
+                    <tr><td>Play Rounds</td><td>Rounds played in the week</td><td class="num">20 for 45</td><td class="num">30 for 70</td><td class="num">-</td></tr>
+                    <tr><td>Bank Total</td><td>Food banked in the week</td><td class="num">100 for 40</td><td class="num">150 for 60</td><td class="num">200 for 85</td></tr>
+                    <tr><td>Use Moves</td><td>Moves cast (every Peck counts)</td><td class="num">150 for 40</td><td class="num">225 for 65</td><td class="num">-</td></tr>
+                    <tr><td>Good Rounds</td><td>Rounds banking 10 or more</td><td class="num">8 for 45</td><td class="num">14 for 70</td><td class="num">-</td></tr>
+                    <tr><td>Class Mission</td><td>Rounds as the week's class</td><td class="num">5 for 50</td><td class="num">-</td><td class="num">-</td></tr>
+                    <tr><td>Land Hits</td><td colspan="4">Retired 2026-11-30 (see Design history); never dealt</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="small muted">Cells read "threshold for Grain".</p>
+              <p class="src">Data: <code>Data/Progression/Goals/PlayRounds.asset, BankTotal.asset, UseMoves.asset, GoodRounds.asset, ClassMission.asset, LandHits.asset</code>. The Good Rounds bar (10) is <code>PerRoundAtLeast</code> on <code>GoodRounds.asset</code>.</p>
+            </div>
+          </details>
+        </li>
+        <li class="node" data-phase="weekly">
+          <!-- Source: ProgressionConfig.asset ClassMissionEveryWeeks 4; ClassMission.asset; GoalRotation.cs -->
+          <details>
+            <summary><b>Class mission: every 4th week</b><span class="when">weeks 0, 4, 8 from 2024-01-01</span></summary>
+            <div class="body">
+              <dl>
+                <dt>Trigger</dt><dd>Every <strong>4th</strong> ISO week deals two normal goals plus the class mission. Its class cycles through every class, so each class gets its week.</dd>
+                <dt>Goal</dt><dd>Play 5 rounds as that week's class (any kit of it).</dd>
+                <dt>Reward</dt><dd>50 Grain.</dd>
+              </dl>
+              <p class="src">Data: <code>Data/Progression/ProgressionConfig.asset</code> (<code>ClassMissionEveryWeeks: 4</code>), <code>Goals/ClassMission.asset</code>. The week count starts from Monday 2024-01-01 and runs across years (<code>GoalRotation.cs</code>).</p>
+            </div>
+          </details>
+        </li>
+
+        <li class="node" data-phase="daily">
+          <!-- Source: Scripts/Progression/DailyTask.cs (the catalogue is code, not assets); ProgressionConfig.asset DailyTaskBonus 15 -->
+          <details>
+            <summary><b>Daily task: one a day</b><span class="when">from the day the ramp ends</span></summary>
+            <div class="body">
+              <dl>
+                <dt>Trigger</dt><dd>One task is offered per local day, shown before the first round and <strong>open all day</strong>: any round that day that meets it counts, so a bad first round never burns it. Hidden during the ramp.</dd>
+                <dt>Reward</dt><dd><strong>15 Grain</strong> once a day. Every task can be done while losing: none asks for a placement.</dd>
+              </dl>
+              <div class="tw wide">
+                <table>
+                  <thead><tr><th>Task</th><th>Needs, in one round</th><th>State</th></tr></thead>
+                  <tbody>
+                    <tr><td>Play a Round</td><td>Finish any round</td><td>Live</td></tr>
+                    <tr><td>Bank 5</td><td>Bank at least 5</td><td>Live</td></tr>
+                    <tr><td>Use 10 Moves</td><td>Cast 10 moves</td><td>Live</td></tr>
+                    <tr><td>Bank 10</td><td>Bank the Good Rounds bar, 10 today, read from <code>GoodRounds.asset</code></td><td>Live</td></tr>
+                    <tr><td>Land 3 Hits</td><td>Land 3 hits</td><td>Retired 2026-11-30</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="src">Data: the table <code>DailyTask.Templates</code> in <code>Scripts/Progression/DailyTask.cs</code> (an in-code catalogue, no assets); bonus <code>DailyTaskBonus</code> in <code>Data/Progression/ProgressionConfig.asset</code>; the Bank 10 bar from <code>Goals/GoodRounds.asset</code>.</p>
+            </div>
+          </details>
+        </li>
+
+        <li class="node" data-phase="records">
+          <!-- Source: Assets/_Game/Data/Progression/Records/*.asset; enum names from Scripts/Progression/RecordDefinitionSO.cs -->
+          <details>
+            <summary><b>Records and titles: eight to earn</b><span class="when">any time after the first rounds</span></summary>
+            <div class="body">
+              <dl>
+                <dt>Trigger</dt><dd>A record is a list of conditions on one round, or one question about the whole career. The journal is re-read each time, so a record added later credits play that already happened.</dd>
+                <dt>Reward</dt><dd>A <strong>title</strong> for the nameplate. Full Coop also unlocks the Harvest banner, Highway Hen the Midnight banner. Barnwood is the starter banner.</dd>
+                <dt>Class labels</dt><dd>Steal records name the class that can earn them. The game says SNEAKY where the assets say Assassin.</dd>
+              </dl>
+              <div class="tw wide">
+                <table>
+                  <thead><tr><th>Record</th><th>Group</th><th>Earned by</th><th>Class</th><th>While losing</th></tr></thead>
+                  <tbody>
+                    <tr><td>Full Coop</td><td>Foraging</td><td>Bank 40 in one round</td><td>any</td><td>no</td></tr>
+                    <tr><td>Featherweight Hauler</td><td>Foraging</td><td>Bank 30 in one round</td><td>Speedy</td><td>yes</td></tr>
+                    <tr><td>Three-Time Thief</td><td>Thievery</td><td>Rob three different rivals in one round</td><td>Warrior</td><td>yes</td></tr>
+                    <tr><td>Highway Hen</td><td>Thievery</td><td>Steal 20 in one round</td><td>Assassin (Sneaky)</td><td>yes</td></tr>
+                    <tr><td>Empty Beak</td><td>Thievery</td><td>Steal more than you bank in a round</td><td>Assassin (Sneaky)</td><td>yes</td></tr>
+                    <tr><td>The Unbanked</td><td>Denial</td><td>Win a round (placement 1) banking more than 0 and under 15</td><td>any</td><td>no</td></tr>
+                    <tr><td>Devoted</td><td>Mastery</td><td>Reach mastery level 10 on any class</td><td>any</td><td>yes</td></tr>
+                    <tr><td>Whole Flock</td><td>Mastery</td><td>Win a round with every class</td><td>any</td><td>no</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="src">Data: <code>Data/Progression/Records/</code> (FullCoop, FeatherweightHauler, ThreeTimeThief, HighwayHen, EmptyBeak, TheUnbanked, Devoted, WholeFlock). Banners: <code>Banners</code> in <code>Data/Progression/ProgressionConfig.asset</code>.</p>
+            </div>
+          </details>
+        </li>
+
+        <li class="node" data-phase="mastery">
+          <!-- Source: Assets/_Game/Data/Progression/ProgressionConfig.asset MasteryRoundThresholds (hex 01,03,06,0a,0f,15,1c,24,2d,37 as little-endian ints); rule: Scripts/Progression/MasteryRules.cs -->
+          <details>
+            <summary><b>Mastery: ten levels per class</b><span class="when">one point per round</span></summary>
+            <div class="body">
+              <dl>
+                <dt>Trigger</dt><dd>One point for every round played as a class, win or lose. Mastery is per class, not per kit.</dd>
+                <dt>Reward</dt><dd>A level number and a ring on the class tile. <strong>It grants nothing else</strong>: progression never hands out a stat. Level 10 on any class earns the Devoted record.</dd>
+              </dl>
+              <div class="tw wide">
+                <table>
+                  <thead><tr><th>Level</th><th class="num">1</th><th class="num">2</th><th class="num">3</th><th class="num">4</th><th class="num">5</th><th class="num">6</th><th class="num">7</th><th class="num">8</th><th class="num">9</th><th class="num">10</th></tr></thead>
+                  <tbody><tr><td>Rounds as the class</td><td class="num">1</td><td class="num">3</td><td class="num">6</td><td class="num">10</td><td class="num">15</td><td class="num">21</td><td class="num">28</td><td class="num">36</td><td class="num">45</td><td class="num">55</td></tr></tbody>
+                </table>
+              </div>
+              <p class="src">Data: <code>MasteryRoundThresholds</code> in <code>Data/Progression/ProgressionConfig.asset</code> (stored as one packed hex string; decoded here as ten whole numbers). Rule: <code>Scripts/Progression/MasteryRules.cs</code>.</p>
+            </div>
+          </details>
+        </li>
+      </ol>
+    </div>
+
+    <div class="tabpanel" id="panel-history" role="tabpanel" aria-labelledby="tab-history">
+      <p class="small muted">Dated decisions and events on <code>feature/progression</code>. Dates come from <code>git log</code> (commit hashes in brackets); the decision wording is from <code>docs/STATE.md</code>, <code>docs/BACKLOG.md</code> and the plans in <code>docs/superpowers/plans/</code>. D1 to D12 are the numbered decisions of 2026-11-30; PA-nn are the findings of the 2026-12-01 progression architecture check.</p>
+      <ol class="timeline" id="history">
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-09-11</span><b>Design spec and pitch-milestone plan</b></summary><div class="body"><p>Slice 0: the event contract and stable unlock keys (70b125ca). The pitch is slices 0 to 4, local only. Source: <code>docs/superpowers/plans/2026-09-11-progression-pitch-milestone.md</code>.</p></div></details></li>
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-09-13 to 09-16</span><b>Slices 1 to 4</b></summary><div class="body"><p>Announcement sites (3701d7e8), tracker, journal and Grain (b2258396), identity (b7069889), then ramp, weekly goals and the daily task (1ab6784d).</p></div></details></li>
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-10-26</span><b>Merged into develop, then parked</b></summary><div class="body"><p>The pitch milestone merged (c74e5903). On 2026-11-19 the old <code>develop</code> was kept as <code>feature/progression</code> and <code>develop</code> moved to the balance line, so progression waits for a merge (dd5c6f63).</p></div></details></li>
+        <li class="node" data-phase="decision"><details open><summary><span class="when">2026-11-30</span><b>D1a to D6b: progression on fixed kits</b></summary><div class="body">
+          <p>After merging <code>develop</code> back (384fb789, 29985fec), Maestro answered six decisions and the work went in as batches A to C (38c2a169, 5c47fa56, cffd133a):</p>
+          <ul class="tight">
+            <li><strong>D1a</strong> The ramp gates classes first; it grants no ability. ARCH-PRG-06 adopted.</li>
+            <li><strong>D2a</strong> The journal gains kit, actor count, human count and game winner facts; schema stays 1.</li>
+            <li><strong>D3a</strong> Weekly goals and bonus Grain are visible (strip, profile, lobby daily card, results line).</li>
+            <li><strong>D4a</strong> Goals, dailies and records are kit-neutral. ARCH-PRG-07 adopted.</li>
+            <li><strong>D5b</strong> Name and title are visible to rivals through the network (protocol 4).</li>
+            <li><strong>D6b</strong> What counts as a win is unchanged for now (placement 1); a stricter rule is BL-247.</li>
+          </ul>
+          <p class="src">Source: <code>docs/STATE.md</code> "Progression on develop", <code>docs/superpowers/plans/2026-11-30-progression-fixed-kits.md</code>, BL-243.</p></div></details></li>
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-11-30</span><b>D7a: the player chooses the next kit</b></summary><div class="body"><p>Step 4 offers kits, offers alternate between classes, the round played is the choice (nothing journalled as a pick), six rounds at best (f80696dd; closes BL-246). Source: <code>docs/superpowers/plans/2026-11-30-progression-pending.md</code>.</p></div></details></li>
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-11-30</span><b>D8a, D9a: class mission every 4th week</b></summary><div class="body"><p>The class mission is dealt every 4th week and is not the only goal, so no week is spent on one class.</p></div></details></li>
+        <li class="node" data-phase="retired"><details open><summary><span class="when">2026-11-30</span><b>Retired: Land Hits and the Land 3 Hits daily</b></summary><div class="body"><p><code>goal.land_hits</code> and <code>daily.hits_3</code> were retired by date (<code>RetiredFromDay</code> 2026-11-30). The Hoarder lands about one hit per round and has no hit in half its rounds, so hits are not fair to every kit; ARCH-PRG-07 now forbids hits in goals and dailies. Good Rounds (<code>goal.good_rounds</code>, tiers 8 and 14, bar 10) and Bank 10 replace them, and Use Moves tier 2 was set to 225 from a 4200-match oracle run per population (b9c2bee7). Hits stay valid for records.</p></div></details></li>
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-11-30</span><b>D10a: the Good Rounds bar stays 10</b></summary><div class="body"><p>The oracle measured banked food per round per kit; the lowest share of rounds at the child bar is 47% (Spoiler) and 49% (Thief) under the game bot, so no data edit (c0e199db; BL-250).</p></div></details></li>
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-11-30</span><b>D11b: a locked kit names the kit to play first</b></summary><div class="body"><p>The refusal message names the prerequisite kit when it is one specific kit, for example the Spoiler before the Thief (972c1c53; BL-255).</p></div></details></li>
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-12-01</span><b>D12a: the Good Rounds tiers stay</b></summary><div class="body"><p>The tiers stay until the first human journals exist, even though a Sneaky main needs about twice the rounds of a Speedy or Warrior main for the same tier (d816ca88; open question BL-256).</p></div></details></li>
+        <li class="node" data-phase="decision"><details open><summary><span class="when">2026-12-01</span><b>Architecture check: grade B, PA-01 to PA-21</b></summary><div class="body">
+          <p>PA-01 to PA-12 were fixed in cc80e662 (UI query helpers, plate-write guard, the 30 px menu font floor, a fold-time debug log, comment rot). The decisions then taken, by commit subject:</p>
+          <ul class="tight">
+            <li><strong>PA-13b</strong> the journal is refolded one frame after the round-end write (8136887e).</li>
+            <li><strong>PA-14b</strong> the teardown flush is skipped when bases despawned since the round-end edge (fc13c67a).</li>
+            <li><strong>PA-15a</strong> a throwing round-end snapshot is logged once and counted, never lost to the tick (670051de).</li>
+            <li><strong>PA-17a</strong> the Bank 10 daily reads its bar from the Good Rounds goal asset (f84c850f).</li>
+            <li><strong>PA-18a</strong> the dead ability-card lock plumbing is deleted (641627b7).</li>
+          </ul>
+          <p>PA-16, PA-20 and PA-21 have no commit on this branch yet; they are listed as open in BL-261 and their wording lives on the review page, which this site did not read.</p>
+          <p class="src">Source: <code>git log</code> on <code>feature/progression</code>, <code>docs/BACKLOG.md</code> BL-258 to BL-263, <code>docs/STATE.md</code>.</p></div></details></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="kits">
+    <h2>The fixed kits and how the ramp offers them</h2>
+    <!-- Source: Assets/_Game/Data/Progression/Ramp/FirstCluck.asset, GettingRobbed.asset, OtherChickens.asset (Grants order); kit contents: docs/site/mechanics.html roster table -->
+    <p>Free ability picking was replaced by fixed kits: each class has two, and progression decides when a kit shows up in PICK YOUR BIRD. The kit's moves are on the <a href="mechanics.html#roster">Mechanics page</a>. Every class opens on its signature kit; the second kit follows.</p>
+    <div class="tw wide">
+      <table>
+        <thead><tr><th>Class</th><th>Signature kit</th><th>How it is offered</th><th>Second kit</th><th>How it is offered</th></tr></thead>
+        <tbody>
+          <tr><td><span class="tag t-warrior">Warrior</span></td><td>Enforcer</td><td>Open from the first launch (step 1)</td><td>Bully</td><td>Step 2, after 10 banked in total</td></tr>
+          <tr><td><span class="tag t-fatty">Fatty</span></td><td>Hoarder</td><td>Step 4, marked NEW at once</td><td>Bulwark</td><td>Step 4, once the Hoarder is claimed and Fatty was not the class played last</td></tr>
+          <tr><td><span class="tag t-speedy">Speedy</span></td><td>Slippery</td><td>Step 4, marked NEW at once</td><td>Featherfoot</td><td>Step 4, once Slippery is claimed and Speedy was not the class played last</td></tr>
+          <tr><td><span class="tag t-assassin">Sneaky</span></td><td>Spoiler</td><td>Step 4, marked NEW at once</td><td>Thief</td><td>Step 4, once the Spoiler is claimed and Sneaky was not the class played last</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">The ramp is complete when all six kits that step 4 offers are claimed, by playing a round with each. If only one class still has a kit left, it is offered at once, whatever was played last.</p>
+    <p class="src">Source: <code>Data/Progression/Ramp/*.asset</code> (grants), offer rule ARCH-PRG-06 in <code>docs/ARCHITECTURE_RULES.md</code>. The Spoiler and Thief order inside step 4 follows the order of the grants on <code>OtherChickens.asset</code>.</p>
+  </section>
+
+  <section id="nameplate">
+    <h2>The nameplate</h2>
+    <!-- Source: Scripts/Progression/PublicNameplateRules.cs, NameGenerator.cs, ProfileEvent.cs, Scripts/Gameplay/ChickenController.Plate.cs, docs/STATE.md D5b -->
+    <p>Every player has a name and, once a record is earned, a title. Rivals see both in the waiting room and on the results screen; the arena shows only the usual seat names.</p>
+    <ul class="tight">
+      <li><strong>Names are generated, never typed.</strong> A name is an adjective, a noun, then <code>#</code> and four digits, for example <code>SwiftBeak#2213</code>, at most 24 characters. A free-text name cannot reach another player.</li>
+      <li><strong>The receiver validates.</strong> It shows a name only if its own build's generator could have made it (<code>PublicNameplateRules.IsShowableName</code>). Anything else, an older word list, a tampered string, an empty plate, shows as the seat tag, such as <code>P2</code>.</li>
+      <li><strong>The title travels as a record key,</strong> never as text. The receiver looks the key up in its own records and shows nothing for a key it does not know. A peer can wear a title it never earned, so the title is cosmetic and gates nothing.</li>
+      <li><strong>Transport.</strong> Two networked strings of 32 characters (<code>PlateName</code>, <code>PlateTitleKey</code>), set once when the chicken spawns, with no RPC. Bots are never stamped and keep their bot names.</li>
+    </ul>
+    <p>The change added networked fields, so the network protocol version rose to <strong>4</strong> (<code>NetworkProtocol.Version</code>). A build with another version cannot join a match with this one. The layout fingerprint is pinned in <code>NetworkProtocolTests</code> and may move with later work, so it is not repeated here: see the tests.</p>
+    <p class="src">Source: <code>Scripts/Progression/PublicNameplateRules.cs</code>, <code>NameGenerator.cs</code>, <code>ProfileEvent.cs</code> (<code>MaxNameLength</code> 24), <code>Scripts/Gameplay/ChickenController.Plate.cs</code>, <code>Scripts/Networking/NetworkProtocol.cs</code> (<code>Version</code> 4), <code>Scripts/Editor/Tests/NetworkProtocolTests.cs</code>.</p>
+  </section>
+
+  <section id="unverified">
+    <h2>Not verified yet</h2>
+    <div class="box">
+      <h3>Nothing has been played</h3>
+      <!-- Source: docs/STATE.md "Not verified", docs/TESTING.md "Progression checks" -->
+      <ul class="tight">
+        <li>No human has played this layer. The logic is covered by tests; the feel and the numbers are not.</li>
+        <li>The layouts have never been looked at: the NEW marks and top-left tile slot, the one-line ramp objective at phone width, the goals block on the profile page, title rows, the win banner with a long name.</li>
+        <li>The two-client nameplate check (names and titles in the waiting room and on the podium) has not been run.</li>
+        <li>The four-client journal check (each journal line must equal that client's results panel) has not been run.</li>
+        <li>Goal tiers rest on bot matches, not on children; human journals are the real check.</li>
+        <li>The podium music timing was never listened to.</li>
+      </ul>
+      <p class="src">Source: <code>docs/STATE.md</code> "Progression on develop", checklists in <code>docs/TESTING.md</code> "Progression checks" (BL-244, BL-240).</p>
+    </div>
+  </section>
+
+  <section id="notes">
+    <h2>Design notes</h2>
+    <p class="muted">A dated log of changes to this site's progression coverage.</p>
+    <ul class="notes">
+      <li><time datetime="2026-12-01">2026-12-01</time>The progression compendium was added: this page, with the player journey, the design history, the kit table and the nameplate rules. Numbers come from <code>Assets/_Game/Data/Progression/</code> and the progression code, not from the design prose.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p>Cluck Wars. Numbers on this page are read from the shipped progression data; the reasoning comes from the rules and plans in the repository.</p>
+    <p><a href="https://github.com/mtejedorg/CluckWars">github.com/mtejedorg/CluckWars</a></p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  // Layer tabs. Without JS both layers stay visible one after the other.
+  var tabs = document.getElementById('tabs');
+  var panels = { journey: document.getElementById('panel-journey'), history: document.getElementById('panel-history') };
+  if (tabs && panels.journey && panels.history) {
+    var show = function (name) {
+      tabs.querySelectorAll('button[data-tab]').forEach(function (b) {
+        b.setAttribute('aria-selected', b.getAttribute('data-tab') === name ? 'true' : 'false');
+      });
+      Object.keys(panels).forEach(function (k) { panels[k].hidden = k !== name; });
+    };
+    tabs.hidden = false;
+    tabs.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-tab]');
+      if (b) show(b.getAttribute('data-tab'));
+    });
+    show('journey');
+  }
+
+  // Phase filter and open-all for the player journey.
+  var chips = document.getElementById('phase-chips');
+  var nodes = [].slice.call(document.querySelectorAll('#journey > li.node'));
+  var count = document.getElementById('journey-count');
+  var phase = 'all';
+  var update = function () {
+    var shown = 0;
+    nodes.forEach(function (n) {
+      var on = phase === 'all' || n.getAttribute('data-phase') === phase;
+      n.hidden = !on;
+      if (on) shown++;
+    });
+    if (count) count.textContent = shown + ' of ' + nodes.length + ' steps shown';
+  };
+  if (chips && nodes.length) {
+    chips.hidden = false;
+    chips.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      if (b.id === 'toggle-all') {
+        var open = b.getAttribute('aria-pressed') !== 'true';
+        b.setAttribute('aria-pressed', open ? 'true' : 'false');
+        b.textContent = open ? 'Close all' : 'Open all';
+        document.querySelectorAll('#journey details, #history details').forEach(function (d) { d.open = open; });
+        return;
+      }
+      phase = b.getAttribute('data-f');
+      chips.querySelectorAll('button[data-f]').forEach(function (x) {
+        x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+      });
+      update();
+    });
+  }
+  update();
+})();
+</script>
+<script src="phone.js" defer></script>
+</body>
+</html>
