@@ -293,6 +293,24 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void TheShippedThiefAsset_SerializesEveryRuleV2Field_WithItsRuleOn()
+        {
+            // The file text, not the loaded object: a missing field loads as its C# initializer, and the balance delta tooling then has no shipped value.
+            const string path = "Assets/_Game/Data/Abilities/Passives/Thief.asset";
+            string text = System.IO.File.ReadAllText(path);
+            foreach (string field in new[]
+                     {
+                         "LootMinCargo", "LootFallbackMinCargo", "LootStallSeconds", "LootHomeRadius", "LootHomeMinWeight",
+                         "LootKeepCargo", "LootSwitchSlackMeters", "LootOpeningSeconds", "LootRedrawGapSeconds",
+                     })
+            {
+                var line = System.Text.RegularExpressions.Regex.Match(text, $@"^  {field}: ([0-9.]+)?$", System.Text.RegularExpressions.RegexOptions.Multiline);
+                Assert.IsTrue(line.Success, $"{path} does not serialize {field}");
+                Assert.Greater(float.Parse(line.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 0f, $"{field}: 0 switches its rule off");
+            }
+        }
+
+        [Test]
         public void NoLootValue_LivesOnTheStealAbility()
         {
             string snatch = RuntimeSourceGuardTests.Code(SnatchPath);
