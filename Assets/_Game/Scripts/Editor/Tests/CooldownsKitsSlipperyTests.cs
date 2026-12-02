@@ -167,7 +167,8 @@ namespace CluckWars.Tests
             string cc = Src(ControllerPath);
             // The one writer of SlowSource.Ability, carrying the strength hook.
             string choke = Between(cc, "private void ApplyAbilitySlow(float factor)", "/// <summary>");
-            StringAssert.Contains("ModifyIncomingSlowFactor(factor, this)", choke);
+            StringAssert.Contains("ApplySlow(SlowSource.Ability, ResistedSlowFactor(factor));", choke);
+            StringAssert.Contains("p.ModifyIncomingSlowFactor(factor, this)", cc, "the resist ResistedSlowFactor applies");
             StringAssert.Contains("ApplySlow(SlowSource.Ability,", choke);
             Assert.AreEqual(1, Regex.Matches(cc, @"ApplySlow\(SlowSource\.Ability").Count, "only ApplyAbilitySlow writes the Ability source");
             StringAssert.Contains("ApplyAbilitySlow(_abilitySlowFactor);", cc, "the timed ability slow");

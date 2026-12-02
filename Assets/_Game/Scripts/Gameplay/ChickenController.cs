@@ -1299,17 +1299,20 @@ namespace CluckWars.Gameplay
         /// <summary>
         /// The one place an ABILITY slow touches this chicken's speed, every tick it holds: the timed ability slow
         /// (<see cref="RPC_ApplyAbilitySlow"/>'s merged factor) and each zone / aura slow (<see cref="CheckAbilityZoneSlow"/>).
-        /// The specialization's <c>ModifyIncomingSlowFactor</c> (Slippery) is applied here and nowhere else; pile and bump
+        /// The specialization's <c>ModifyIncomingSlowFactor</c> (Slippery) is applied through <see cref="ResistedSlowFactor"/> and nowhere else; pile and bump
         /// slows call <see cref="ApplySlow"/> directly and are never resisted.
         /// </summary>
         /// <remarks>
         /// Scaling the stored factor at application rather than on the RPC's arrival keeps <c>ControlReapplyRules.MergeSlow</c>
         /// comparing authored factors, and the scaling is monotonic, so "the strongest slow wins" is the same either way.
         /// </remarks>
-        private void ApplyAbilitySlow(float factor)
+        private void ApplyAbilitySlow(float factor) => ApplySlow(SlowSource.Ability, ResistedSlowFactor(factor));
+
+        /// <summary>An ability slow's factor after this chicken's specialization. Also read by a bot estimating a rival's slow (BL-252).</summary>
+        public float ResistedSlowFactor(float factor)
         {
             var p = Passive;
-            ApplySlow(SlowSource.Ability, p != null ? p.ModifyIncomingSlowFactor(factor, this) : factor);
+            return p != null ? p.ModifyIncomingSlowFactor(factor, this) : factor;
         }
 
         /// <summary>

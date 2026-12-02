@@ -73,6 +73,8 @@ namespace CluckWars.Balance
         public bool Removed;
         public bool Shelled;
         public bool Hidden;
+        /// <summary>The share of its speed the seat's slows take away now (0 when free): the strongest of pile, timed slow and aura. Read for the loot mark's catch check.</summary>
+        public float Slowdown;
         /// <summary>The seat this seat's live Death Mark is on, -1 for none (replicated in the game, so every seat sees it).</summary>
         public int MarkTarget;
         /// <summary>The seat whose live mark is on this one, -1 for none.</summary>

@@ -11,6 +11,13 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-02 - Bot catch check counts the marked bird's slow (BL-287, develop BL-252, `develop`)
+
+- Maestro's decision: estimate from the replicated state, no new `[Networked]` field or RPC. `BotController` uses the mark's exact `SlowMultiplier` when its peer has authority over it, else `BotLootRules.EstimatedSlowFactor` over `ControlFlags`: snared = the shipped Slow's factor (0.55) after the bird's passive, slowed only = the pile slow (0.80). The simulator's P0 reads `SeatView.Slowdown` (pile, timed, aura).
+- Not covered: stun and root of the mark; the sim still uses the Thief's own unslowed speed (BL-272). Not played, and the remote-peer estimate has no multiplayer run. No prefab wiring needed.
+- Batch EditMode 4641/4641; the Oracle reference did not move.
+- This supersedes the "BL-287 not done" line below.
+
 ## 2026-12-02 - `develop` (`e891c29b`) merged into `feature/progression`
 
 - Brings loot mark rule v2 text and the nine `Thief.asset` v2 fields, the build tag script fixes, the `ThiefLoot` once-only log and the audit fixes. Class speeds were already equal on both sides (`d052ff55` is shared).

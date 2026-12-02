@@ -25,6 +25,18 @@ namespace CluckWars.Gameplay
             markLive && known && !shelled && !behindWall && catchable;
 
         /// <summary>
+        /// The speed factor of a bird this peer has no authority over, read from its replicated flags (BL-252): <c>SlowMultiplier</c> itself is
+        /// authority-local. No <see cref="ControlVfx.Slowed"/>: 1. With <see cref="ControlVfx.Snared"/> (an ability slow):
+        /// <paramref name="abilitySlowFactor"/>, the shipped Slow's factor after the bird's passive. Slowed alone is a pile or a bump:
+        /// <paramref name="pileSlowFactor"/>, the milder of the two. An estimate: it cannot tell a stronger source apart.
+        /// </summary>
+        public static float EstimatedSlowFactor(ControlVfx flags, float abilitySlowFactor, float pileSlowFactor)
+        {
+            if ((flags & ControlVfx.Slowed) == 0) return 1f;
+            return (flags & ControlVfx.Snared) != 0 ? abilitySlowFactor : pileSlowFactor;
+        }
+
+        /// <summary>
         /// Can the Thief still catch the marked bird (Maestro, 2026-11-27: "decide if it reaches him; if not, use Steal on another bird and trust the mark
         /// will move")? Worst case the bird runs straight home: the Thief must be able to get within <paramref name="reach"/> of the point where the bird
         /// crosses its base's wall no later than the bird gets there (the Thief may cut the corner, so it measures the Thief's own distance to the base).

@@ -159,10 +159,19 @@ namespace CluckWars.Gameplay
 
         // ---- Injection ------------------------------------------------------
 
+        // The shipped Slow: the strength assumed on a snared bird this peer does not simulate (BotLootRules.EstimatedSlowFactor).
+        // The Slow Area aura ships the same factor; the other zone slows are retired.
+        private AbilityBaseSO _shippedSlow;
+
         [Inject]
-        public void Construct(ILogService log)
+        public void Construct(ILogService log, AbilityRegistrySO abilities)
         {
             _log = log;
+            if (abilities != null && abilities.All != null)
+                foreach (var a in abilities.All)
+                    if (a != null && !a.Retired && a.Job == AbilityJob.Slow) { _shippedSlow = a; break; }
+            if (_shippedSlow == null)
+                _log?.Error(Source, "no Slow ability in the AbilityRegistry: a snared loot mark is judged at full speed unless this peer simulates it.");
         }
 
         // ---- Fusion lifecycle -----------------------------------------------
@@ -709,7 +718,15 @@ namespace CluckWars.Gameplay
             }
             Vector3 me = _controller.transform.position;
             return BotLootRules.CanIntercept(Vector2.Distance(new Vector2(me.x, me.z), centre), Vector2.Distance(new Vector2(markPos.x, markPos.z), centre),
-                config.BaseKeepOutRadius, reach, EstimateMoveSpeed(), mark.Stats.MoveSpeed, Planar.Distance(me, markPos));
+                config.BaseKeepOutRadius, reach, EstimateMoveSpeed(), mark.Stats.MoveSpeed * SlowFactorOf(mark), Planar.Distance(me, markPos));
+        }
+
+        // The marked bird's slow: exact where this peer simulates it, else estimated from the replicated flags (BL-252).
+        private float SlowFactorOf(ChickenController mark)
+        {
+            if (mark.HasStateAuthority) return mark.SlowMultiplier;
+            float ability = mark.ResistedSlowFactor(_shippedSlow != null ? _shippedSlow.EmittedControl.SlowFactor : 1f);
+            return BotLootRules.EstimatedSlowFactor(mark.ControlFlags, ability, ChickenController.PileSlowFactor);
         }
 
         /// <summary>
