@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-02 - Small audit fixes (BL-249..251, 253, 254, `develop`)
+
+- Thief perk text and compendium describe loot mark v2; the rc tag now needs a tree with no untracked files either; `ThiefLoot` logs a missing config or cargo once; `Thief.asset` serializes the nine v2 fields (same values); the compendium's Oracle column is from the 2026-12-02 report (Speedy and Warrior no longer reach 40 inside the clock there, so the SCT prose next to it is out of line with the numbers).
+- Batch EditMode 4639/4639. Not played; the compendium Artifact is not republished; `build.ps1` was parse-checked, not run. No prefab wiring needed.
+- **BL-252 not done:** the marked bird's `SlowMultiplier` is computed only on its own state authority and is not replicated (only the `ControlVfx.Slowed` flag), so a bot cannot read a remote bird's slow. Needs a decision: replicate the factor, estimate from the flag, or apply it only to birds this peer owns.
+
 ## 2026-12-02 - Review of loot mark v2 and build tooling; the EditMode suite is RED (BL-235)
 
 - A static review of `b12399c5..a3bbe248` filed BL-235..248 and fixed the tag scripts (`40df330f`; BL-236, BL-241 in part).
