@@ -795,6 +795,7 @@ namespace CluckWars.Balance
                     v.Stunned = Stunned(ch);
                     v.Removed = ch.Removed;
                     v.Shelled = EggPhase(ch);
+                    v.Slowdown = ch.Present ? 1f - SlowFactorOf(s) : 0f;
                     v.MarkTarget = ch.MarkTarget;
                     v.LootTarget = ch.LootTarget;
                     v.LootMarkedBy = -1;
@@ -1935,11 +1936,17 @@ namespace CluckWars.Balance
                 float speed = kit.MoveSpeed * fx.MoveSpeedMultiplier;
                 if (ch.Surge) speed *= _rules.SurgeSpeedFactor;
 
-                // Slows do not stack: only the strongest of the pile, the timed ability slow and the aura applies. The timed slow keeps running
-                // through the Shield's walk, which refuses only new ones.
-                float pile = !kit.IgnoresPileSlow && _slow < 1f && InAnyPileReach(ch.Pos) ? _slow : 1f;
+                return speed * SlowFactorOf(s);
+            }
+
+            // Slows do not stack: only the strongest of the pile, the timed ability slow and the aura applies. The timed slow keeps running
+            // through the Shield's walk, which refuses only new ones.
+            private float SlowFactorOf(int s)
+            {
+                var ch = _c[s];
+                float pile = !_s.Seats[s].Farm.IgnoresPileSlow && _slow < 1f && InAnyPileReach(ch.Pos) ? _slow : 1f;
                 float timed = _time + Eps < ch.SlowUntil ? ch.SlowFactor : 1f;
-                return speed * MatchCombat.CombineSlows(pile, timed, ch.AuraFactor);
+                return MatchCombat.CombineSlows(pile, timed, ch.AuraFactor);
             }
 
             private void Move(int s)

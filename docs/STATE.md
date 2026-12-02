@@ -11,6 +11,13 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-02 - Bot catch check counts the marked bird's slow (BL-252, `develop`)
+
+- Maestro's decision: estimate from the replicated state, no new `[Networked]` field or RPC. `BotController` uses the mark's exact `SlowMultiplier` when its peer has authority over it, else `BotLootRules.EstimatedSlowFactor` over `ControlFlags`: snared = the shipped Slow's factor (0.55) after the bird's passive, slowed only = the pile slow (0.80). The simulator's P0 reads `SeatView.Slowdown` (pile, timed, aura).
+- Not covered: stun and root of the mark; the sim still uses the Thief's own unslowed speed (BL-237). Not played, and the remote-peer estimate has no multiplayer run. No prefab wiring needed.
+- Batch EditMode 4641/4641; the Oracle reference did not move.
+- This supersedes the "BL-252 not done" line below.
+
 ## 2026-12-02 - Small audit fixes (BL-249..251, 253, 254, `develop`)
 
 - Thief perk text and compendium describe loot mark v2; the rc tag now needs a tree with no untracked files either; `ThiefLoot` logs a missing config or cargo once; `Thief.asset` serializes the nine v2 fields (same values); the compendium's Oracle column is from the 2026-12-02 report (Speedy and Warrior no longer reach 40 inside the clock there, so the SCT prose next to it is out of line with the numbers).

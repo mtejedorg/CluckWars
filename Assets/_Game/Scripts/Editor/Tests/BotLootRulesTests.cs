@@ -35,6 +35,26 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void EstimatedSlowFactor_ReadsTheReplicatedFlags()
+        {
+            Assert.AreEqual(1f, BotLootRules.EstimatedSlowFactor(ControlVfx.None, 0.5f, 0.8f));
+            Assert.AreEqual(1f, BotLootRules.EstimatedSlowFactor(ControlVfx.Stunned | ControlVfx.Rooted, 0.5f, 0.8f), "not a slow");
+            Assert.AreEqual(0.8f, BotLootRules.EstimatedSlowFactor(ControlVfx.Slowed, 0.5f, 0.8f), "a pile or a bump");
+            Assert.AreEqual(0.5f, BotLootRules.EstimatedSlowFactor(ControlVfx.Slowed | ControlVfx.Snared, 0.5f, 0.8f), "an ability slow");
+        }
+
+        [Test]
+        public void CanIntercept_ASlowedMarkBecomesCatchable()
+        {
+            var slow = UnityEditor.AssetDatabase.LoadAssetAtPath<CluckWars.Abilities.SlowAbilitySO>("Assets/_Game/Data/Abilities/Slow.asset");
+            Assert.IsNotNull(slow);
+            float factor = BotLootRules.EstimatedSlowFactor(ControlVfx.Slowed | ControlVfx.Snared, slow.SlowFactor, ChickenController.PileSlowFactor);
+            // The Thief needs 2.95 s; the bird 22 m out needs 1.81 s free, longer once slowed.
+            Assert.IsFalse(BotLootRules.CanIntercept(40f, 22f, 2.5f, 5f, 11f, 10.8f, 30f), "free, he is home first");
+            Assert.IsTrue(BotLootRules.CanIntercept(40f, 22f, 2.5f, 5f, 11f, 10.8f * factor, 30f), "under the shipped Slow, the Thief cuts him off");
+        }
+
+        [Test]
         public void BehindWall_IsInsideTheKeepOutCircleOfItsOwnBase()
         {
             var centre = new Vector2(10f, 10f);
