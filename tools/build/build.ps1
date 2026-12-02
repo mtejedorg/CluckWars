@@ -80,7 +80,7 @@ function Get-Verdict([string]$log) {
 $headAtStart = (git rev-parse HEAD)
 $branchAtStart = (git branch --show-current)
 # The build itself rewrites the URP global settings asset (see the NOTE below); a leftover from the last build must not block the next tag.
-$cleanAtStart = -not (git status --porcelain --untracked-files=no -- . ':(exclude)Assets/UniversalRenderPipelineGlobalSettings.asset')
+$cleanAtStart = -not (git status --porcelain -- . ':(exclude)Assets/UniversalRenderPipelineGlobalSettings.asset')
 
 $attempt = 0; $verdict = $null; $log = ''
 do {
@@ -109,7 +109,7 @@ if ($verdict.ok) {
     if ($Target -eq 'TestSession') { Write-Host '[build] no tag: dev-tools builds are not release candidates' }
     elseif (-not $tagLine) { Write-Host '[build] no tag: the log carries no build-number line' }
     elseif ($branchAtStart -ne 'develop') { Write-Host "[build] no tag: release candidates are cut on develop (branch is '$branchAtStart')" }
-    elseif (-not $cleanAtStart) { Write-Host '[build] no tag: the tree had uncommitted tracked changes when the build started' }
+    elseif (-not $cleanAtStart) { Write-Host '[build] no tag: the tree had uncommitted or untracked files when the build started' }
     elseif ((git rev-parse HEAD) -ne $headAtStart) { Write-Host '[build] no tag: HEAD moved during the build' }
     else {
         $plain = $tagLine.Matches[0].Groups[1].Value

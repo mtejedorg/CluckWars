@@ -53,7 +53,7 @@ commit's number (the build info's `+dirty` tells them apart). The same number is
   `build=` in the `Session` line (`unknown` for builds from before it existed, `editor` in the Editor);
 - the git **tag**, in two stages (Maestro, 2026-11-30). A production build on `develop` makes a **release
   candidate** tag, `v<semver>-rc+<build number>` (e.g. `v0.1-rc+26476131`): `tools\build\build.ps1` creates it on
-  `PASS`, locally, only on `develop`, when the tree had no uncommitted tracked changes when the build started (the URP global settings asset, which every build rewrites, is ignored) and HEAD did not move
+  `PASS`, locally, only on `develop`, when the tree had no uncommitted changes and no untracked files (git-ignored ones aside) when the build started (the URP global settings asset, which every build rewrites, is ignored) and HEAD did not move
   (never for `TestSession`); push it with `git push origin "<tag>"`. The **release** tag, `v<semver>+<build number>`,
   is made at the merge to `main`, once Maestro has approved the candidate: on `main`, run
   `tools\build\release.ps1 -Candidate "v0.1-rc+26476131"`. It refuses unless the branch is `main`, the candidate
