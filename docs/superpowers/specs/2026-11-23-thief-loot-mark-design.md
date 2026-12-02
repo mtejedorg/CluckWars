@@ -668,7 +668,7 @@ Maestro's rulings (commits bf549e36, aafa14de): `MatchConfig.asset` `ExecuteBoun
 4. **A live mark ends unpaid** (`LootRules.Keep`, in this order, after the "marked steal pending" guard): `Gone` (removed); `Home` (the bird crossed into his own base's wall: until he does, the mark follows him home); `Empty` (cargo 0); `Light` (cargo above 0 but below `LootKeepCargo`): with Steal on cooldown the mark ends, with Steal ready it is kept unless an eligible candidate is no farther from the Thief than the marked bird plus `LootSwitchSlackMeters`; then the mark moves straight to one of those (`LootPickRules.SwitchTarget`, a weighted pick, home factor included) with no redraw gap and the old bird becomes the last victim. The age timeout (`LootRules.Advance`, `LootSeconds`) is unchanged.
 5. After an unpaid end the next draw obeys rule 1; after a paid end nothing new.
 
-**Parameters** (fields on `ThiefPassiveSO` and `LootMarkFacts`; a value of 0 switches its rule off; `Thief.asset` is not edited, a missing serialized field takes the initializer).
+**Parameters** (fields on `ThiefPassiveSO` and `LootMarkFacts`; a value of 0 switches its rule off; `Thief.asset` serializes them since BL-288 (develop BL-253), at the initializer values).
 
 | Field | Default | Meaning |
 |---|---|---|

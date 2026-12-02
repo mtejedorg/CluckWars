@@ -59,6 +59,7 @@ namespace CluckWars.Gameplay
         private float _unpaidEndAt = float.NegativeInfinity;   // Runner.SimulationTime of the last unpaid end: the redraw gap counts from it
         private float _dryFor;           // seconds a draw has been allowed and found nobody carrying anything (the stalled draw's clock)
         private bool _speculative;       // the live mark came from the stalled draw and its bird has not carried anything yet
+        private bool _reportedNoConfig, _reportedNoCargo, _reportedNoRivalCargo;   // each wiring fault is logged once, not every tick
         private readonly System.Collections.Generic.List<float> _distances = new System.Collections.Generic.List<float>(4);
         private readonly System.Collections.Generic.List<NetworkBehaviourId> _candidates = new System.Collections.Generic.List<NetworkBehaviourId>(4);
         private readonly System.Collections.Generic.List<float> _weights = new System.Collections.Generic.List<float>(4);
@@ -187,7 +188,7 @@ namespace CluckWars.Gameplay
             // Rule v2, 4a to 4d (LootRules.Keep): home, empty and light end the mark unpaid. A light bird with Steal ready keeps it unless a bird no farther
             // than he is (plus the slack) could carry it instead; then it moves there directly, with no redraw gap.
             float wall = WallRadius(gm);
-            float targetCargo = target.Cargo != null ? target.Cargo.Stealable : 0f;
+            float targetCargo = RivalCargo(target);
             bool stealReady = stealLeft <= 0f;
             if (_speculative && targetCargo > 1e-4f) _speculative = false;   // he carries something now: the ordinary rules take over
             if (_speculative && !InsideOwnBase(target, wall))
@@ -292,12 +293,32 @@ namespace CluckWars.Gameplay
         {
             float now = (float)Runner.SimulationTime;
             float matchTime = gm.MatchDurationSeconds - gm.TimeRemaining;
+            if (_cargo == null) ReportOnce(ref _reportedNoCargo, "the Thief has no ChickenCargo: no loot mark is ever drawn");
             float room = _cargo != null ? _cargo.Capacity - _cargo.Cargo : 0f;
             return LootRules.MayDraw(stealLeft, facts.LeadSeconds, matchTime, facts.OpeningSeconds, now - _unpaidEndAt, facts.RedrawGapSeconds,
                 room, _cargo != null && _cargo.MarkedStealPending);
         }
 
-        private static float WallRadius(GameManager gm) => gm != null && gm.Config != null ? gm.Config.BaseKeepOutRadius : 0f;
+        private float WallRadius(GameManager gm)
+        {
+            if (gm != null && gm.Config != null) return gm.Config.BaseKeepOutRadius;
+            ReportOnce(ref _reportedNoConfig, "no MatchConfig on the GameManager: the loot mark ignores base walls");
+            return 0f;
+        }
+
+        private float RivalCargo(ChickenController rival)
+        {
+            if (rival.Cargo != null) return rival.Cargo.Stealable;
+            ReportOnce(ref _reportedNoRivalCargo, $"{rival.name} has no ChickenCargo: the loot mark reads it as empty");
+            return 0f;
+        }
+
+        private void ReportOnce(ref bool reported, string what)
+        {
+            if (reported) return;
+            reported = true;
+            _log?.Error(Source, $"{name}: {what}.");
+        }
 
         // He stands inside his own base's wall (no ability crosses it): the same IsInside the base wall uses. No wall radius or no base: not inside.
         private static bool InsideOwnBase(ChickenController c, float wall) =>

@@ -352,7 +352,7 @@ namespace CluckWars.EditorTools
                 _runBuildNumber = 0;
             }
             if (built)
-                Debug.Log($"{LogTag} Build number {number} - tag this commit as {TagName(PlayerSettings.bundleVersion, number)}");
+                Debug.Log($"{LogTag} Build number {number} - tag this commit as {TagName(PlayerSettings.bundleVersion, number)} (build.ps1 adds -rc on develop; release.ps1 makes the final tag)");
         }
 
         /// <summary>

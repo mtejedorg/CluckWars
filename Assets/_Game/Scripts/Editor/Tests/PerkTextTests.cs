@@ -46,7 +46,7 @@ namespace CluckWars.Tests
                     int tCap = (int)Math.Round(t.MinimumCapacity, MidpointRounding.AwayFromZero);
                     return ($"Steal from the bird with your loot bag for {t.LootBounty} extra food. {t.ClockPrize} extra food if time runs out. Carry {tCap} food.",
                             $"One rival carries your loot bag, and only you and that bird can see it. Steal from that bird: you grab the food it holds, and {t.LootBounty} new food drops into your beak, as far as it fits. " +
-                            $"A new bag shows up just before your Steal is ready again. If time runs out before anyone reaches {cfg.FoodTargetToWin}, you get {t.ClockPrize} extra food at home. You carry up to {tCap} food.");
+                            $"Your next bag looks for a rival carrying enough food. While it looks, your Steal button shows an empty ring. If time runs out before anyone reaches {cfg.FoodTargetToWin}, you get {t.ClockPrize} extra food at home. You carry up to {tCap} food.");
                 case SlipperyPassiveSO s:
                     return ($"Ability slows on you are {Pct(1.0 - s.Resist)}% weaker and end {Pct(1.0 - s.Resist)}% sooner.",
                             "Stuns still land in full. Pile and bump slows still apply.");

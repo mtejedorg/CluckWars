@@ -12,8 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6f1c0b7e9d3a4e58b2a47c10d5e8f391, type: 3}
   m_Name: OracleReference
   m_EditorClassIdentifier: 
-  AcceptedOn: 2026-11-30
-  Note: speed flatten d052ff55 and Thief mark v2
+  AcceptedOn: 2026-12-02
+  Note: 'Merge develop e891c29b into feature/progression 2026-12-02: speed flatten
+    and Thief mark v2 (BL-270, develop BL-235)'
   MapFingerprint: be5e5449aca95e44
   Origin: 1
   Entries:

@@ -11,6 +11,14 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-02 - `develop` (`e891c29b`) merged into `feature/progression`
+
+- Brings loot mark rule v2 text and the nine `Thief.asset` v2 fields, the build tag script fixes, the `ThiefLoot` once-only log and the audit fixes. Class speeds were already equal on both sides (`d052ff55` is shared).
+- **Backlog ids renumbered:** develop's BL-235..BL-254 collide with this branch's, so they are BL-270..BL-289 here (old id kept on each line as "(develop BL-xxx)"; +35 for each). References in `STATE.md`, the loot mark spec and `MatchSimFarmTests` follow. BL-251 (record the baseline on develop) is done.
+- Child-safe wording (CODE-TEXT-13) applied to develop's v2 Thief text ("Steal", not "Rob") in `UiText.csv`, `PerkTextTests` and the compendium ("steals", not "robs").
+- `MatchSimFarmTests` keeps develop's tolerance (one peck plus the largest last bite, measured by speed sweep); it replaces this branch's CentreFirst-only peck + 1, which covered the same case.
+- `OracleReference.asset` re-recorded on the merged code (`OracleMenu.RecordBatch`, prices kept): entries unchanged, only date and note. The compendium Oracle column (Speedy 60.0, Fatty 19.1 to 19.6, Warrior 56.3 to 58.1) matches it. Compendium Artifact not republished.
+
 ## Progression on develop (merge 2026-11-30, then fixed-kit batches A to C, branch `feature/progression`)
 
 Spec: `docs/superpowers/plans/2026-11-30-progression-fixed-kits.md`. Rules: ARCH-PRG-01 to ARCH-PRG-07, CODE_RULES G-23. Files: `docs/FILE_STRUCTURE.md` (`Scripts/Progression/`, 30 files, in `CluckWars.Gameplay` by `.asmref`; menu side `UI/MenuUiController.Progression.cs`, `UI/ProfileController.cs`, `UI/ProgressionText.cs`, `UI/RampTileRules.cs`). The older slice log is `docs/progression/STATE_LOG.md`.
@@ -34,6 +42,18 @@ Spec: `docs/superpowers/plans/2026-11-30-progression-fixed-kits.md`. Rules: ARCH
 - **Architecture check 2026-12-01 (grade B, run on `d816ca88`, fixes in `cc80e662`).** Fixed PA-01..PA-12: `UiElements.Query` and `SetShown` in the progression UI, the plate-write guard scans every `ChickenController` partial, `Profile.uss` at the 30 px menu floor (CODE-UI-13), a Debug fold-time log in `ProgressionService.HandleOutcome`, comment rot. The eight decisions were answered the same day (PA-13b, 14b, 15a, 16b, 17a, 18a, 20a, 21a) and applied in `8136887e`..`56186798`, rules in `b9aab68b`; protocol 4 fingerprint is now `b5d8c2e5`; the Spoiler kit lock message now reads Assassin; the Progression compendium page is `docs/site/progression.html`. Still open: BL-262, BL-263: https://claude.ai/artifact/R586ZjUwtmQ1uUPojYY146. Mechanical-check tool: `mutable_public_registry` no longer flags methods, `ugs_outside_service` allows `App/RemoteConfigBalanceSource.cs`. Full EditMode run 5079 of 5079 after the decisions.
 
 ---
+## 2026-12-02 - Small audit fixes (BL-284..286, 288, 289 on this branch; develop BL-249..251, 253, 254, `develop`)
+
+- Thief perk text and compendium describe loot mark v2; the rc tag now needs a tree with no untracked files either; `ThiefLoot` logs a missing config or cargo once; `Thief.asset` serializes the nine v2 fields (same values); the compendium's Oracle column is from the 2026-12-02 report (Speedy and Warrior no longer reach 40 inside the clock there, so the SCT prose next to it is out of line with the numbers).
+- Batch EditMode 4639/4639. Not played; the compendium Artifact is not republished; `build.ps1` was parse-checked, not run. No prefab wiring needed.
+- **BL-287 not done:** the marked bird's `SlowMultiplier` is computed only on its own state authority and is not replicated (only the `ControlVfx.Slowed` flag), so a bot cannot read a remote bird's slow. Needs a decision: replicate the factor, estimate from the flag, or apply it only to birds this peer owns.
+
+## 2026-12-02 - Review of loot mark v2 and build tooling; the EditMode suite is RED (BL-270)
+
+- A static review of `b12399c5..a3bbe248` filed BL-270..283 (develop BL-235..248) and fixed the tag scripts (`40df330f`; BL-271, BL-276 in part).
+- **Suite, batch, at `e1613b44`:** 4636/4638. Failing: `OracleReferenceTests.Measured_EqualsTheAcceptedReference` and `MatchSimFarmTests.FourStandardFarmers_...(CentreFirst)`; both follow the 2026-11-27 speed change by all appearances (the second not investigated). Candidate `v0.1-rc+26476131` carries these.
+- **Suite green again (2026-12-02, BL-270 closed):** batch EditMode 4638/4638 (`Captures/tests/editmode-20261202-audit.xml`, not committed). `OracleReference.asset` re-recorded with `OracleMenu.RecordBatch`, prices kept: `Fatty_Hoarder` 19.11 s, `Fatty_Bulwark` 19.62 s, `Warrior_Enforcer` 58.06 s (the other three entries did not move). The farm equivalence test was not a simulator defect: with the walk speed swept from 10.0 to 12.5 the CentreFirst rank gap between `FarmSim` and `MatchSim` is 0, 1, 3 or 4 food by arrival tick alone (4 also at 10.1), the other routes never differ and the totals are 140/140 at every speed; its rank tolerance is now one peck plus the largest last bite of a pile (3 + 1 on the shipped data), the total stays within one food. Candidate `v0.1-rc+26476131` was cut before these two commits; they change a test and an editor-only reference, no shipped behaviour. Not updated: the "Oracle: seconds to 40" column of `docs/site/mechanics.html` still shows a 2026-11-21 report for every class.
+- **Needs a decision:** BL-275 (bot freezes on an uncatchable mark), BL-276 (rc tag for partial builds), BL-279, BL-280.
 
 ## 2026-11-27 - Thief loot mark v2 and flatter class speeds, shipped to Play (BL-217, `develop`)
 

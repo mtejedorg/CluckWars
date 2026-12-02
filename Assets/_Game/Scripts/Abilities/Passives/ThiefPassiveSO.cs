@@ -12,13 +12,12 @@ namespace CluckWars.Abilities
     [CreateAssetMenu(fileName = "Thief", menuName = "Cluck Wars/Passive/Thief", order = 18)]
     public sealed class ThiefPassiveSO : PassiveAbilitySO
     {
-        [Tooltip("Multiplier on cargo taken per steal. Thief.asset ships 1 since 2026-11-24 (the loot mark replaced the 1.6x); the field stays so the " +
-                 "simulator can sweep it.")]
+        [Tooltip("Multiplier on cargo taken per steal by the Thief.")]
         [Min(1f)] public float StealMultiplier = 1.6f;
 
         [Header("Loot mark (BL-217)")]
         [Tooltip("New food a marked steal adds to the Thief's cargo on top of what it takes, as far as it fits (the stolen food comes first). " +
-                 "0 switches the loot mark off; Thief.asset ships 10.")]
+                 "0 switches the loot mark off.")]
         [Min(0)] public int LootBounty = 0;
         [Tooltip("Seconds after which a mark moves to another rival. Checked only while Steal is on cooldown: with Steal ready the mark stays.")]
         [Min(1f)] public float LootSeconds = 12f;
@@ -57,7 +56,7 @@ namespace CluckWars.Abilities
 
         [Header("Carrying")]
         [Tooltip("Capacity floor of the Thief's beak, like the Hoarder's: the Sneaky class stat is shared with the Spoiler and does not move. " +
-                 "0 is no floor (the class capacity); Thief.asset ships 20. It sets how many marked steals one trip holds.")]
+                 "0 is no floor (the class capacity). It sets how many marked steals one trip holds.")]
         [Min(0f)] public float MinimumCapacity = 0f;
 
         [Header("End of the clock")]

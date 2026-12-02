@@ -86,7 +86,7 @@ perk.bully.detail,"Moves recharge {pct}% faster, except Peck, which is {peck}% s
 perk.enforcer.line,Hit a bird and win a snack from it. Each snack makes your Steal take {steal} more food.
 perk.enforcer.detail,"Every stun or shove that lands wins you one snack from that bird. Hit a bird that is pecking, or pecked food up in the last {fresh} seconds, and you win one more. Each snack makes your Steal take {steal} more food, up to {cap} snacks. Snacks go away after {secs} seconds with no new one. Your Peck is {peck}% slower."
 perk.thief.line,Steal from the bird with your loot bag for {bounty} extra food. {prize} extra food if time runs out. Carry {cap} food.
-perk.thief.detail,"One rival carries your loot bag, and only you and that bird can see it. Steal from that bird: you grab the food it holds, and {bounty} new food drops into your beak, as far as it fits. A new bag shows up just before your Steal is ready again. If time runs out before anyone reaches {goal}, you get {prize} extra food at home. You carry up to {cap} food."
+perk.thief.detail,"One rival carries your loot bag, and only you and that bird can see it. Steal from that bird: you grab the food it holds, and {bounty} new food drops into your beak, as far as it fits. Your next bag looks for a rival carrying enough food. While it looks, your Steal button shows an empty ring. If time runs out before anyone reaches {goal}, you get {prize} extra food at home. You carry up to {cap} food."
 perk.slippery.line,Ability slows on you are {pct}% weaker and end {pct}% sooner.
 perk.slippery.detail,Stuns still land in full. Pile and bump slows still apply.
 perk.bulwark.line,Barely budges when shoved.

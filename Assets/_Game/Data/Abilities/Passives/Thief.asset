@@ -38,6 +38,15 @@ MonoBehaviour:
   LootCarriedWeight: 0.5
   LootOverFraction: 0.625
   LootOverBonus: 10
+  LootMinCargo: 6
+  LootFallbackMinCargo: 1
+  LootStallSeconds: 5
+  LootHomeRadius: 8
+  LootHomeMinWeight: 0.05
+  LootKeepCargo: 3
+  LootSwitchSlackMeters: 3
+  LootOpeningSeconds: 5
+  LootRedrawGapSeconds: 1.5
   MinimumCapacity: 16
   ClockPrize: 20
   Subclass: 8

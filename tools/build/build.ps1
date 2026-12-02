@@ -78,7 +78,9 @@ function Get-Verdict([string]$log) {
 
 # Release-candidate tag: only a production build of a clean tree is worth one (the tag must name what was built).
 $headAtStart = (git rev-parse HEAD)
-$cleanAtStart = -not (git status --porcelain --untracked-files=no)
+$branchAtStart = (git branch --show-current)
+# The build itself rewrites the URP global settings asset (see the NOTE below); a leftover from the last build must not block the next tag.
+$cleanAtStart = -not (git status --porcelain -- . ':(exclude)Assets/UniversalRenderPipelineGlobalSettings.asset')
 
 $attempt = 0; $verdict = $null; $log = ''
 do {
@@ -106,12 +108,24 @@ if ($verdict.ok) {
     $tagLine = Select-String -Path $log -Pattern 'tag this commit as (v\S+)' | Select-Object -Last 1
     if ($Target -eq 'TestSession') { Write-Host '[build] no tag: dev-tools builds are not release candidates' }
     elseif (-not $tagLine) { Write-Host '[build] no tag: the log carries no build-number line' }
-    elseif (-not $cleanAtStart) { Write-Host '[build] no tag: the tree had uncommitted tracked changes when the build started' }
+    elseif ($branchAtStart -ne 'develop') { Write-Host "[build] no tag: release candidates are cut on develop (branch is '$branchAtStart')" }
+    elseif (-not $cleanAtStart) { Write-Host '[build] no tag: the tree had uncommitted or untracked files when the build started' }
     elseif ((git rev-parse HEAD) -ne $headAtStart) { Write-Host '[build] no tag: HEAD moved during the build' }
     else {
-        $rc = $tagLine.Matches[0].Groups[1].Value -replace '\+', '-rc+'
-        if (git tag -l $rc) { Write-Host "[build] tag $rc already exists" }
-        else { git tag $rc $headAtStart; Write-Host "[build] tagged $headAtStart as $rc (local; push with: git push origin `"$rc`")" }
+        $plain = $tagLine.Matches[0].Groups[1].Value
+        $at = $plain.LastIndexOf('+')   # only the build number's '+': a version may carry its own
+        $rc = if ($at -gt 0) { $plain.Substring(0, $at) + '-rc' + $plain.Substring($at) } else { '' }
+        if (-not $rc) { Write-Host "[build] no tag: '$plain' has no +<build>" }
+        elseif (git tag -l $rc) {
+            $onto = (git rev-list -n 1 $rc)
+            if ($onto -eq $headAtStart) { Write-Host "[build] tag $rc already names this commit" }
+            else { Write-Host "[build] no tag: $rc already exists on $onto (the build number is minute-granular: two commits in one minute share it); commit again or tag by hand" }
+        }
+        else {
+            git tag $rc $headAtStart
+            if ($LASTEXITCODE -eq 0) { Write-Host "[build] tagged $headAtStart as $rc (local; push with: git push origin `"$rc`")" }
+            else { Write-Host "[build] no tag: git tag $rc failed (exit $LASTEXITCODE)" }
+        }
     }
     Write-Host "[build] PASS ($Target)"; exit 0
 }
