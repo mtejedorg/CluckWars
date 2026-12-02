@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-02 - Review of loot mark v2 and build tooling; the EditMode suite is RED (BL-235)
+
+- A static review of `b12399c5..a3bbe248` filed BL-235..248 and fixed the tag scripts (`40df330f`; BL-236, BL-241 in part).
+- **Suite, batch, at `e1613b44`:** 4636/4638. Failing: `OracleReferenceTests.Measured_EqualsTheAcceptedReference` and `MatchSimFarmTests.FourStandardFarmers_...(CentreFirst)`; both follow the 2026-11-27 speed change by all appearances (the second not investigated). Candidate `v0.1-rc+26476131` carries these.
+- **Needs a decision:** BL-240 (bot freezes on an uncatchable mark), BL-241 (rc tag for partial builds), BL-244, BL-245.
+
 ## 2026-11-27 - Thief loot mark v2 and flatter class speeds, shipped to Play (BL-217, `develop`)
 
 - **Two commits on `develop`:** `4ffb32f3` the loot mark rule v2 (candidates carry 6, last resort 1; soft 8 m home radius; never the same victim twice in a row; kept through Steal cooldown unless he goes home or drops below 3; stalled draw after 5 s of nothing; the bot drops a mark it cannot reach); `d052ff55` class speeds Fatty 10.9, Warrior 11.3, Sneaky 11.4 (Speedy 12.15 unchanged). Detail: the design doc's "v2" section and its 2026-11-27 additions.
