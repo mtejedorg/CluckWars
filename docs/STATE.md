@@ -11,6 +11,14 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-03 - In-match audio pass: every sound id has a clip, four new moments (BL-133, BL-147, branch `claude/project-thread-hdvuyn`)
+
+- Maestro's direction: "realistas pero caricaturescos, exagerados y divertidos"; he delegated the choices. 18 clips synthesised by the new `tools/audio/match_sfx.py` (numpy/scipy, menu mastering; DeniedClick at -21 LUFS). Six ability-feedback clips into `Audio/Abilities/` (closes BL-133, BL-147; HuntLive ends the pitched MarkLock fallback), plus AbilityActivate and AbilityExpire; the rest into the new `Audio/Match/` (see its MANIFEST). The procedural placeholders (`ProceduralAudioBank`) no longer play for any wired slot.
+- New moments, all own-player only through `OwnSoundRules`: `SfxId.Hit` (own bird hit, from `HitFeedback.TriggerVictimHit` inside the shake/haptic gate), `SfxId.CargoLost` (from `NotifyCargoLoss`), `SfxId.StealGrab` (with the thief's held `+n`), `SfxId.Collect` (own `PeckLanded`). One victim sound per impact: `OwnSoundRules.VictimSoundPlays`, `FeedbackTuning.VictimSfxWindowSeconds` 0.15. New registry slots `CargoLost`, `StealGrab`. `Swing` and `Pickup` are still played by nothing (tooltip says reserved); `MenuMusic` likewise (the menu uses `UiAudioSO`).
+- `tools/audio/menu/synth.py`: its output path is now repo-relative instead of a fixed Windows path.
+- **Not compiled, not run, not played:** written in a cloud session without Unity. New tests in `AudioRegistryTests` (every SfxId has a shipped clip; the victim-sound rule; hook source guards). `.meta` files were written by hand with new GUIDs. Needs the EditMode suite and a listen in the Ability Lab and a match.
+- **Docs upkeep for `librarian`:** CODE-AUD-05 ("empty slots are expected, HitConfirm and nine others") is now stale; `docs/FILE_STRUCTURE.md` needs `Audio/Match/` and `tools/audio/match_sfx.py`; FEEDBACK.md section 7.1 cases 9, 10 and 29 now have their audio half.
+
 ## 2026-12-02 - Bot catch check counts the marked bird's slow (BL-252, `develop`)
 
 - Maestro's decision: estimate from the replicated state, no new `[Networked]` field or RPC. `BotController` uses the mark's exact `SlowMultiplier` when its peer has authority over it, else `BotLootRules.EstimatedSlowFactor` over `ControlFlags`: snared = the shipped Slow's factor (0.55) after the bird's passive, slowed only = the pile slow (0.80). The simulator's P0 reads `SeatView.Slowdown` (pile, timed, aura).
