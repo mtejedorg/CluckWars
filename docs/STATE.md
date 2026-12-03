@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-03 - README rewritten for investors and portfolio; merge to `main` prepared, not done (branch `claude/project-thread-2mk9tv`)
+
+- `README.md` now pitches the game (hook, why it matters, classes and specializations by their current names, what is built, where it goes next, tech, how it is made with AI agents). Numbers are the shipped ones (`MatchConfig.asset`: 45 s, 40 food, 140-food map) or point to the site. The old README still listed Assassin, Brute, Relentless and an 80-food map.
+- Merge state: `origin/main` (`f67d2af`) is an ancestor of `develop` (589 commits ahead), so the merge is a fast-forward. Gate per CLAUDE.md "Branches": the human test (BL-124) and Maestro's go. `release.ps1` would refuse at `develop` HEAD: Assets differ from `v0.1-rc+26476131` in 17 files (BL-249..253); a release tag needs a new rc built from HEAD. Tags `v0.1+26458919` / `v0.1+26458925` are not on origin.
+- Last suite run: batch EditMode 4641/4641 at `0fe95e2`; the two later commits are docs only. Not re-run (no Unity in the cloud session).
+
 ## 2026-12-02 - Bot catch check counts the marked bird's slow (BL-252, `develop`)
 
 - Maestro's decision: estimate from the replicated state, no new `[Networked]` field or RPC. `BotController` uses the mark's exact `SlowMultiplier` when its peer has authority over it, else `BotLootRules.EstimatedSlowFactor` over `ControlFlags`: snared = the shipped Slow's factor (0.55) after the bird's passive, slowed only = the pile slow (0.80). The simulator's P0 reads `SeatView.Slowdown` (pile, timed, aura).
