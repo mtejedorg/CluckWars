@@ -17,15 +17,24 @@ namespace CluckWars.Audio
     public sealed class AudioRegistrySO : ScriptableObject
     {
         [Header("Combat")]
+        [Tooltip("Not played by anything yet (reserved).")]
         public AudioClip Swing;
+        [Tooltip("Thwack + squawk (~240 ms) when the local player's own bird is hit; one per hit, CargoLost wins when both land together (HitFeedback; local only).")]
         public AudioClip Hit;
+        [Tooltip("Execute removal: bonk, squawk, feathers. Heard by every peer, for every chicken (ChickenCombat).")]
         public AudioClip Stun;
 
         [Header("Cargo")]
-        public AudioClip Collect;       // optional — fires per discrete unit, can get noisy
+        [Tooltip("Beak pecks on corn (~130 ms) when the local player's own Peck lands on a pile (HitFeedback; local only).")]
+        public AudioClip Collect;
         public AudioClip Deposit;
-        public AudioClip Pickup;        // ground-dropped food picked up
+        [Tooltip("Not played by anything yet (reserved for ground-dropped food).")]
+        public AudioClip Pickup;
         public AudioClip CargoFull;
+        [Tooltip("Kernels spilling + 'buk-buk-BAWK?!' (~420 ms) when the local player's own bird loses food to a rival (HitFeedback; local only).")]
+        public AudioClip CargoLost;
+        [Tooltip("Sack snatch + cash-register ching (~380 ms) when the local player's stolen food lands in their cargo (HitFeedback; local only).")]
+        public AudioClip StealGrab;
 
         [Header("Abilities")]
         public AudioClip AbilityActivate;
@@ -86,6 +95,10 @@ namespace CluckWars.Audio
             SfxId.ShellClose => ShellClose,
             SfxId.ShellOpen => ShellOpen,
             SfxId.HuntLive => HuntLive,
+            SfxId.Hit => Hit,
+            SfxId.Collect => Collect,
+            SfxId.CargoLost => CargoLost,
+            SfxId.StealGrab => StealGrab,
             _ => null,
         };
 

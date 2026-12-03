@@ -212,6 +212,8 @@ namespace CluckWars.Visuals
         // point these beats have always run at.
         private ChickenLocalEvents _events;
         private bool _knockPending;
+        private float _lastVictimSfxAt = float.NegativeInfinity;
+        private SfxId _lastVictimSfx = SfxId.None;
         private bool _castPending;
         private CastEvent _cast;
 
@@ -323,6 +325,7 @@ namespace CluckWars.Visuals
             _events.ZoneTriggered      += NotifyZoneTriggered;
             _events.ClassModelAttached += RefreshBodyRenderers;
             _events.AbilityCueRaised   += OnAbilityCue;
+            _events.PeckLanded         += OnPeckLanded;
         }
 
         private void OnDisable()
@@ -338,6 +341,7 @@ namespace CluckWars.Visuals
                 _events.ZoneTriggered      -= NotifyZoneTriggered;
                 _events.ClassModelAttached -= RefreshBodyRenderers;
                 _events.AbilityCueRaised   -= OnAbilityCue;
+                _events.PeckLanded         -= OnPeckLanded;
                 _events = null;
             }
             _knockPending = false;
@@ -357,6 +361,9 @@ namespace CluckWars.Visuals
         }
 
         private void OnDeposited() => PlayOwnSfx(SfxId.Deposit);
+
+        /// <summary>This chicken's Peck landed on a pile (every peer): the own player hears the beak on the corn.</summary>
+        private void OnPeckLanded() => PlayOwnSfx(SfxId.Collect);
 
         /// <summary>The own-player ability cues (S-2): what each one sounds like. Gameplay only names the moment.</summary>
         private void OnAbilityCue(AbilityCue cue)
@@ -405,7 +412,7 @@ namespace CluckWars.Visuals
         }
 
         /// <summary>
-        /// This chicken's own sounds (cast, deposit, hit-confirm, whiff, cancel, fizzle, cargo full, expire), by id, for the audience <see cref="OwnSoundRules"/> names
+        /// This chicken's own sounds (cast, deposit, peck collect, hit-confirm, whiff, cancel, fizzle, cargo full, expire, victim hit, cargo lost, steal grab), by id, for the audience <see cref="OwnSoundRules"/> names
         /// (the human who drives it, on that human's peer; never a bot, a rival or a decoy). Local, off the
         /// replicated event, never RPC'd. A missing service is reported once; a missing clip by the audio service.
         /// </summary>
@@ -423,6 +430,19 @@ namespace CluckWars.Visuals
                 return;
             }
             _audio.PlaySFX(id, volume);
+        }
+
+        /// <summary>
+        /// The victim's own sound (Hit or CargoLost), one per impact (<see cref="OwnSoundRules.VictimSoundPlays"/>): a
+        /// single hit can reach <see cref="TriggerVictimHit"/> through the knockback, a control edge and the cargo loss at once.
+        /// </summary>
+        private void PlayVictimSfx(SfxId sound)
+        {
+            float now = Time.unscaledTime;
+            if (!OwnSoundRules.VictimSoundPlays(sound, now - _lastVictimSfxAt, _lastVictimSfx, FeedbackTuning.VictimSfxWindowSeconds)) return;
+            _lastVictimSfxAt = now;
+            _lastVictimSfx = sound;
+            PlayOwnSfx(sound);
         }
 
         /// <summary>
@@ -864,7 +884,7 @@ namespace CluckWars.Visuals
             if (_log != null && _log.IsEnabled(LogLevel.Verbose))
                 _log.Verbose(Source, $"Cargo loss of {amount:0.0} treated as a hit.");
 
-            TriggerVictimHit();
+            TriggerVictimHit(HapticKind.Hit, SfxId.CargoLost);
         }
 
         /// <summary>
@@ -925,7 +945,7 @@ namespace CluckWars.Visuals
         /// player's channels and a decoy must never reach them — see <see cref="Render"/>
         /// for why <c>HasInputAuthority</c> alone is not enough of a gate here.
         /// </summary>
-        private void TriggerVictimHit(HapticKind haptic = HapticKind.Hit)
+        private void TriggerVictimHit(HapticKind haptic = HapticKind.Hit, SfxId sound = SfxId.Hit)
         {
             // A1: a white flash on a hidden bird (Hide / Smoke Roost) would point a remote peer straight at it.
             if (!HiddenVisibilityRules.IsHiddenFor(_controller)) StartFlash();
@@ -947,6 +967,7 @@ namespace CluckWars.Visuals
                         FeedbackTuning.VictimHitShakeDurationSeconds);
                 // The phone buzz rides the same local gate as the shake: only the victim's own peer, never a decoy.
                 _haptics?.Buzz(haptic);
+                PlayVictimSfx(sound);
             }
 
             if (_attribution.TryClaimAtImpact(AttributionNow, out var attackerPos))
@@ -1292,6 +1313,7 @@ namespace CluckWars.Visuals
         {
             if (delta <= 0f || _controller == null) return;
             FloatingCombatText.SpawnCargoPop(_controller, _controller.PopAnchor(), delta);
+            PlayOwnSfx(SfxId.StealGrab);   // the cha-ching lands with the corn, like the +n
         }
 
         private void AddGrabVictim(ChickenController victim)
