@@ -295,6 +295,9 @@ namespace CluckWars.Visuals
             // bearing for a hit that happened to somebody else.
             _attribution = new HitAttribution(FeedbackTuning.HitAttributionWindowSeconds);
             _stealPop.Clear();
+            // Same reason: the victim-sound window must not carry over, or the new occupant's first hit could be silent.
+            _lastVictimSfxAt = float.NegativeInfinity;
+            _lastVictimSfx   = SfxId.None;
 
             _log?.Debug(Source, $"Spawned. HasInputAuthority={HasInputAuthority}, hitStop={_enableHitStop}.");
         }

@@ -182,6 +182,11 @@ namespace CluckWars.Tests
             Assert.GreaterOrEqual(gate, 0);
             Assert.Greater(sound, gate, "the victim sound plays inside the local gate");
             StringAssert.Contains("PlayOwnSfx(sound);", AssassinExecuteCreditTests.MethodBody("Assets/_Game/Scripts/Visuals/HitFeedback.cs", "private void PlayVictimSfx("));
+
+            // Fusion pools chickens: Spawned clears the window so a recycled bird's first hit is never swallowed.
+            string spawned = AssassinExecuteCreditTests.MethodBody("Assets/_Game/Scripts/Visuals/HitFeedback.cs", "public override void Spawned(");
+            StringAssert.Contains("_lastVictimSfxAt = float.NegativeInfinity;", spawned);
+            StringAssert.Contains("_lastVictimSfx   = SfxId.None;", spawned);
         }
     }
 }
