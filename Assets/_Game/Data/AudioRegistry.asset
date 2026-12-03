@@ -13,19 +13,19 @@ MonoBehaviour:
   m_Name: AudioRegistry
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Audio.AudioRegistrySO
   Swing: {fileID: 0}
-  Hit: {fileID: 0}
-  Stun: {fileID: 0}
-  Collect: {fileID: 0}
-  Deposit: {fileID: 0}
+  Hit: {fileID: 8300000, guid: 76ea361aaacd4cd3943eb2cc6de65c12, type: 3}
+  Stun: {fileID: 8300000, guid: f82576976ec54ad7814bcb2f9654b104, type: 3}
+  Collect: {fileID: 8300000, guid: 956bc4261a334fd396e8b773cad41877, type: 3}
+  Deposit: {fileID: 8300000, guid: 50b6905e15d541beb08f144ea9430c9f, type: 3}
   Pickup: {fileID: 0}
-  CargoFull: {fileID: 0}
-  AbilityActivate: {fileID: 0}
-  AbilityExpire: {fileID: 0}
+  CargoFull: {fileID: 8300000, guid: cc28bd7ddb454e50969b68d9a9e19ff1, type: 3}
+  AbilityActivate: {fileID: 8300000, guid: b71d423dd6484b29b6dfae3c26d509ae, type: 3}
+  AbilityExpire: {fileID: 8300000, guid: 45c4acbbecb94c6d8ca181b223f08cc0, type: 3}
   AbilityFizzle: {fileID: 8300000, guid: 58d56336dc21440e948d3075f63da40d, type: 3}
   AbilityCancel: {fileID: 8300000, guid: f044040db1944d49b95d7c41657ec9a5, type: 3}
-  MatchStart: {fileID: 0}
-  MatchEnd: {fileID: 0}
-  MatchVictory: {fileID: 0}
+  MatchStart: {fileID: 8300000, guid: 5f312f8b23164a138125abb9109744fd, type: 3}
+  MatchEnd: {fileID: 8300000, guid: f0cf008175444738adee91e037e8b40a, type: 3}
+  MatchVictory: {fileID: 8300000, guid: 70e34bd0b7cc4e1e91b26521d2dc8dd0, type: 3}
   MarkDrawTick: {fileID: 8300000, guid: 2a2e14d82023367419cf85c7d54b4cd0, type: 3}
   MarkLock: {fileID: 8300000, guid: cac7f9a5b88b356499dca4b80c88ab3d, type: 3}
   MarkVictim: {fileID: 8300000, guid: d45415dc39febc845945050358c7499e, type: 3}
@@ -33,3 +33,11 @@ MonoBehaviour:
   MenuMusic: {fileID: 0}
   MatchMusic: {fileID: 8300000, guid: 3977b21a2609fe54198fb293023dfc57, type: 3}
   MatchMusicIntense: {fileID: 8300000, guid: b1d397c071c4d1441b151b8ec5b20c03, type: 3}
+  HitConfirm: {fileID: 8300000, guid: 1f86f81f958b4fb6a365f5069757e7c1, type: 3}
+  CastWhiff: {fileID: 8300000, guid: 36afa3e49bb2486f9fbe4f4d00c39048, type: 3}
+  DeniedClick: {fileID: 8300000, guid: c7001615ef6c4104aeb0e594186e81bc, type: 3}
+  ShellClose: {fileID: 8300000, guid: 653843b2f930487bb3c58933b1cb6121, type: 3}
+  ShellOpen: {fileID: 8300000, guid: d60d959c64af4bcca38752b136a1d161, type: 3}
+  HuntLive: {fileID: 8300000, guid: bebd5c7750414aa0876449974b83682b, type: 3}
+  CargoLost: {fileID: 8300000, guid: fabc0db8db1047728e04cd77a80d6653, type: 3}
+  StealGrab: {fileID: 8300000, guid: eb86137fdece4bcdbb04d6615d5de880, type: 3}
