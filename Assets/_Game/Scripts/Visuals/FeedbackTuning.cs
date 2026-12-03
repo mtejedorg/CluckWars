@@ -420,6 +420,12 @@ namespace CluckWars.Visuals
         public const float WhiffSfxVolumeMultiplier = 0.6f;
 
         /// <summary>
+        /// Seconds after one victim sound (Hit, CargoLost) during which another is dropped, except a first cargo loss
+        /// (<see cref="OwnSoundRules.VictimSoundPlays"/>). One hit can reach several victim sinks in the same moment.
+        /// </summary>
+        public const float VictimSfxWindowSeconds = 0.15f;
+
+        /// <summary>
         /// Kill/execute hit-stop duration. Confirmed at the spec's 0.08 s — see
         /// <see cref="ExecuteHitStopTimeScale"/> for why the *depth* of the dip
         /// matters more than the duration on this project.
