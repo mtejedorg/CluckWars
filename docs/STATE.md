@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-04 - Pending develop items before the merge to `main` (branch `claude/project-thread-xrcmvs`)
+
+- **Maestro's answers (2026-12-04, cards):** BL-240 the Thief bot spends Steal on any rival in reach once its loot mark is Overdue and it does not pursue it (`BotLootRules.SpendStealToMoveMark`, `BotController.TrySpendStealToMoveMark`, P0 `ScriptedPolicy.SpendStealToMoveMark`; new `SeatView.LootOverdue`); the loot rule is unchanged for humans. BL-244 "only rival in the match" is meant (no change). BL-245 two Thieves may mark the same bird (no change). BL-255 a stunned or rooted mark counts as standing still in the catch check (`BotLootRules.MarkSpeedFactor`; P0 reads stun only); the multi-client check stays open.
+- **Debt and docs:** BL-176 `UiTextTests` scans every `MenuUiController*.cs` (the partial files were checked by hand with the same regexes: no hit). BL-239 a test pins the shipped loot mark v2 numbers through `LootMark`. BL-247 class speeds and Jump reach after the flatten in GDD, compendium and the loot mark spec. BL-248 the Steal hex loot dot writes colour and ring on a state change and its scale only when it moves. BL-242 the candidate note below now carries its real tag. BL-256 compendium prose only; the cause of the seconds-to-40 jump is not measured (hypothesis in the backlog line).
+- **Not verified:** nothing was compiled or run (cloud session, no Unity). The EditMode suite must run before the PR merges. P0 changed for Thief seats (BL-240, BL-255), so the match records and `OracleReference` may move: re-record with `OracleMenu.RecordBatch` if `OracleReferenceTests` fails. Not played. The compendium Artifact is not republished.
+
 ## 2026-12-02 - Bot catch check counts the marked bird's slow (BL-252, `develop`)
 
 - Maestro's decision: estimate from the replicated state, no new `[Networked]` field or RPC. `BotController` uses the mark's exact `SlowMultiplier` when its peer has authority over it, else `BotLootRules.EstimatedSlowFactor` over `ControlFlags`: snared = the shipped Slow's factor (0.55) after the bird's passive, slowed only = the pile slow (0.80). The simulator's P0 reads `SeatView.Slowdown` (pile, timed, aura).
