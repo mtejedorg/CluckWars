@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-04 - Oracle map variants: two "more walls" maps to play in the simulator (cloud session, branch `claude/project-thread-nq4zzi`)
+
+- **Why:** fun diagnosis H1 (too few encounters). Maestro picked from the sketch pages ("Bocetos de mapa", "Híbridos de mapa"): variant 4 (the pinwheel with a fence round the centre, funnels round the contested piles and short cover walls) and variant 3 (fence + funnels) on variant 6's shape (a cross with a central square).
+- **Built (Editor only, no game code, no asset changed):** `Editor/OracleMapVariants.cs` builds both as synthetic `OracleMapSO`s (baked places, clearances and footprints; the extra walls are segments; legs computed like the bake's). `Cluck Wars/Balance/Oracle/Map variants` (batch `OracleMenu.MapVariantsBatch`) plays the standard designs at half the replicates on the baked map and on each variant with one seed, and writes `Captures/oracle/map-variants-<UTC>.md` plus one full report per map.
+- **Not verified:** written without Unity: not compiled, not run. The cross keeps a square arena box with its outline as walls; jump legs are straight lines, so a jumping kit can cut across the cross's empty corners. No scene was built: the playable map waits for the simulator numbers.
+
 ## 2026-12-04 - Leader crown: a crown on whoever leads, a NEW LEADER! banner and a sting (cloud session, branch `claude/project-thread-nq4zzi`, PR into `develop`)
 
 - **Why:** fun diagnosis H3 (no "everyone stop the leader" moment); Maestro's rules, 2026-12-04: the leader is the bird with the most food **banked** (`ChickenMatchStats.FoodDeposited`), from **10** up (`FeedbackTuning.LeaderCrownMinimumBanked`); a tie at the top crowns every tied bird; the local player sees its own crown; everybody sees it; on each change a loud top-centre banner and a sound; after each change the crown is **held 5 s** and not recomputed (`LeaderCrownHoldSeconds`).

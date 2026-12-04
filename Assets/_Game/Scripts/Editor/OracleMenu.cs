@@ -31,6 +31,9 @@ namespace CluckWars.EditorTools
         public const string SensitivityMenuPath = "Cluck Wars/Balance/Oracle/Match sensitivity";
         public const string AcceptMatchMenuPath = "Cluck Wars/Balance/Oracle/Accept match as balanced";
         public const string WhatIfMenuPath = "Cluck Wars/Balance/Oracle/Match what-if";
+        public const string MapVariantsMenuPath = "Cluck Wars/Balance/Oracle/Map variants";
+        /// <summary>Share of the standard replicates each map variant plays: the variants' extra walls make the walk graph several times bigger.</summary>
+        public const double MapVariantsReplicateScale = 0.5;
         public const string WhatIfFileName = "whatif.json";
         public const string WhatIfArgument = "-oracleWhatIf";
         public const string SeedArgument = "-oracleSeed";
@@ -289,6 +292,111 @@ namespace CluckWars.EditorTools
                 throw;
             }
             return current;
+        }
+
+        [MenuItem(MapVariantsMenuPath, priority = 70)]
+        private static void MapVariantsFromMenu() => MapVariants();
+
+        /// <summary>
+        /// Batch entry: <c>-executeMethod CluckWars.EditorTools.OracleMenu.MapVariantsBatch [-oracleSeed n] [-oracleThreads n]</c>. Plays the standard
+        /// match designs (no splits, <see cref="MapVariantsReplicateScale"/> of the replicates) on the baked map and on each
+        /// <see cref="OracleMapVariants"/> map with the same seed, and writes one full report per map plus a comparison,
+        /// <c>Captures/oracle/map-variants-&lt;UTC&gt;.md</c>. Read-only: no asset changes.
+        /// </summary>
+        public static void MapVariantsBatch() => InBatch("The map variants run failed.", () => MapVariants());
+
+        public static string MapVariants()
+        {
+            var log = new UnityLogService(LogLevel.Info);
+            if (Application.isPlaying) throw new InvalidOperationException("Leave Play mode before the map variants run: it reads the shipped assets.");
+            var (seed, threads) = MatchArguments();
+            var reference = LoadReference();
+            string dir = OutputDirectory();
+            string stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+            var shipped = Inputs().Map;
+
+            var rows = new List<(OracleMapVariants.Variant variant, MatchReportSection section, string file)>();
+            try
+            {
+                foreach (var variant in OracleMapVariants.All(shipped, OracleMapBaker.ArenaHalf()))
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var context = MatchContext.From(Inputs(), variant.ArenaHalf, BotArrivalRadius());
+                    context.Map = variant.Map;
+                    context.Nav = OracleNav.For(variant.Map, variant.ArenaHalf);
+                    log.Info(Source, $"Map variant {variant.Key}: {variant.Map.WallA.Length} walls, walk graph ready in {clock.Elapsed.TotalSeconds:0.0} s.");
+                    var runs = MatchReports.PlayStandard(context, seed, threads, false, line => log.Info(Source, $"[{variant.Key}] {line}"), MapVariantsReplicateScale);
+                    var section = MatchReports.Build(context, runs, reference);
+                    string file = Path.Combine(dir, $"map-variant-{variant.Key}-{stamp}.md");
+                    File.WriteAllText(file, section.ToMarkdown());
+                    rows.Add((variant, section, file));
+                    log.Info(Source, $"Map variant {variant.Key} played in {clock.Elapsed.TotalSeconds:0.0} s: {file}");
+                }
+            }
+            finally
+            {
+                OracleMapVariants.Release();
+            }
+
+            string md = Path.Combine(dir, $"map-variants-{stamp}.md");
+            File.WriteAllText(md, MapVariantsMarkdown(rows, seed));
+            log.Info(Source, $"Map variants comparison written: {md} (seed={seed}).");
+            return md;
+        }
+
+        private static string MapVariantsMarkdown(List<(OracleMapVariants.Variant variant, MatchReportSection section, string file)> rows, ulong seed)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("# Map variants (fun diagnosis H1)");
+            sb.AppendLine();
+            sb.AppendLine($"Seed {seed}, standard designs at {MapVariantsReplicateScale:0.##} of the replicates, no splits. P0 is the game's bot. " +
+                          "Per-kit economy numbers are means over the kits, per appearance. The full report of each map is linked below the table.");
+            sb.AppendLine();
+            sb.AppendLine("| Map | Walls | Mixed P0 matches | Ended on 40 | Mean length (s) | First contact median (s) | No contact | Foraged | Stolen | Bounty | Banked | Trips |");
+            sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|");
+            foreach (var (variant, section, _) in rows)
+            {
+                RunLine mixed = null;
+                foreach (var r in section.Runs)
+                    if (r.Design == MatchDesignKind.Mixed && r.Population == PolicyPopulation.P0) { mixed = r; break; }
+                float foraged = 0f, stolen = 0f, bounty = 0f, banked = 0f, trips = 0f;
+                int kits = section.Economy.Count;
+                foreach (var e in section.Economy) { foraged += e.Foraged; stolen += e.Stolen; bounty += e.Bounty; banked += e.Banked; trips += e.Trips; }
+                float k = Math.Max(1, kits);
+                var c = section.FirstContact;
+                sb.AppendLine($"| {variant.Name} | {variant.Map.WallA.Length} | {(mixed != null ? mixed.Matches.ToString() : "-")} | " +
+                              $"{(mixed != null ? (mixed.EndedOnTarget / (float)Math.Max(1, mixed.Matches)).ToString("P0") : "-")} | " +
+                              $"{(mixed != null ? mixed.MeanEndSeconds.ToString("0.0") : "-")} | " +
+                              $"{(c != null ? c.Median.ToString("0.0") : "-")} | {(c != null ? $"{c.Never}/{c.Matches}" : "-")} | " +
+                              $"{foraged / k:0.0} | {stolen / k:0.0} | {bounty / k:0.0} | {banked / k:0.0} | {trips / k:0.0} |");
+            }
+            sb.AppendLine();
+            sb.AppendLine("## Class win rate, P0 headline");
+            sb.AppendLine();
+            var header = new System.Text.StringBuilder("| Class |");
+            var rule = new System.Text.StringBuilder("|---|");
+            foreach (var row in rows) { header.Append($" {row.variant.Name} |"); rule.Append("---|"); }
+            sb.AppendLine(header.ToString());
+            sb.AppendLine(rule.ToString());
+            if (rows.Count > 0)
+            {
+                foreach (var line in rows[0].section.Classes)
+                {
+                    sb.Append($"| {line.Class} |");
+                    foreach (var row in rows)
+                    {
+                        ClassWinLine match = null;
+                        foreach (var other in row.section.Classes) if (other.Class == line.Class) { match = other; break; }
+                        sb.Append(match != null ? $" {match.Headline.Rate:P0} |" : " - |");
+                    }
+                    sb.AppendLine();
+                }
+            }
+            sb.AppendLine();
+            sb.AppendLine("## Full reports");
+            sb.AppendLine();
+            foreach (var (variant, _, file) in rows) sb.AppendLine($"- {variant.Name}: `{Path.GetFileName(file)}`");
+            return sb.ToString();
         }
 
         private static (ulong seed, int threads) MatchArguments()
