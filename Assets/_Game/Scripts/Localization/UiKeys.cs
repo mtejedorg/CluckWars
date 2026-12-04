@@ -261,6 +261,12 @@ namespace CluckWars.Localization
         public const string HudEventGoldenPile = "hud.event.goldenPile";
         public const string HudEventUnderdogSurge = "hud.event.underdogSurge";
         public const string HudEventRestock = "hud.event.restock";
+        /// <summary>The top-centre banner when one bird takes the leader crown (LeaderFeedback; Maestro 2026-12-04).</summary>
+        public const string HudBannerLeaderNew = "hud.banner.leaderNew";
+        /// <summary>The same banner when several birds share the top and all wear the crown.</summary>
+        public const string HudBannerLeaderTied = "hud.banner.leaderTied";
+        /// <summary>Joins two names on the tied-leaders line ("You & DashFox"); folded left for three or four.</summary>
+        [UiArgs("a", "b")] public const string HudBannerLeaderPair = "hud.banner.leaderPair";
         /// <summary>Grey floating pop over a victim whose steal was refused by the steal-proof state.</summary>
         public const string HudPopSafe = "hud.pop.safe";
         public const string HudPopStun = "hud.pop.stun";

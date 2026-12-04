@@ -215,6 +215,9 @@ hud.event.header,FINAL {n}!
 hud.event.goldenPile,GOLDEN PILE!
 hud.event.underdogSurge,UNDERDOG SURGE!
 hud.event.restock,PILES RESTOCKED!
+hud.banner.leaderNew,NEW LEADER!
+hud.banner.leaderTied,TIED FOR THE LEAD!
+hud.banner.leaderPair,{a} & {b}
 hud.pop.safe,SAFE
 hud.pop.missed,MISSED
 hud.pop.stun,STUN

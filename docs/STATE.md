@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-04 - Leader crown: a crown on whoever leads, a NEW LEADER! banner and a sting (cloud session, branch `claude/project-thread-nq4zzi`, PR into `develop`)
+
+- **Why:** fun diagnosis H3 (no "everyone stop the leader" moment); Maestro's rules, 2026-12-04: the leader is the bird with the most food **banked** (`ChickenMatchStats.FoodDeposited`), from **10** up (`FeedbackTuning.LeaderCrownMinimumBanked`); a tie at the top crowns every tied bird; the local player sees its own crown; everybody sees it; on each change a loud top-centre banner and a sound; after each change the crown is **held 5 s** and not recomputed (`LeaderCrownHoldSeconds`).
+- **Built (presentation only, no `[Networked]` field, no RPC, no protocol change):** `Visuals/LeaderCrownRules.cs` (pure rule + the pop ease), `Visuals/LeaderFeedback.cs` (scene adapter created by `RivalIndicator` like `LootFeedback`; plays `AudioRegistry.LeaderChange` and a `HuntLive` buzz; logs `Leader NewLeader|Tied: <names>` at Info), `UI/MarkHudController.Leader.cs` (crown over each crowned head, above its badges and nameplate; a crown in a dark disc at the tip of a crowned rival's floor arrow or inside its edge chevron; the banner), `MarkHud.uxml` / `MarkHud.uss` (`LeaderCrown0-3`, `LeaderArrowCrown0-3`, `LeaderBanner`; art is the podium's `Crown_Gold.png`), keys `hud.banner.leaderNew|leaderTied|leaderPair`, `Audio/Hud/leader_change.wav` (generator `tools/audio/hud/leader_sting.py`, 1.25 s, -15 LUFS loudest 100 ms). Tests: `LeaderCrownTests`.
+- **NOT verified:** written in a cloud session with no Unity: **not compiled, suite not run, never played or captured**. Each peer computes the crown from its own replicated totals; the 5 s hold should make peers agree, but no multiplayer run checked it. Known gaps: the crown can overlap the Assassin's hunt marker or the Thief's bag when they sit over the same head; bots ignore the crown.
+
 ## 2026-12-02 - Bot catch check counts the marked bird's slow (BL-252, `develop`)
 
 - Maestro's decision: estimate from the replicated state, no new `[Networked]` field or RPC. `BotController` uses the mark's exact `SlowMultiplier` when its peer has authority over it, else `BotLootRules.EstimatedSlowFactor` over `ControlFlags`: snared = the shipped Slow's factor (0.55) after the bird's passive, slowed only = the pile slow (0.80). The simulator's P0 reads `SeatView.Slowdown` (pile, timed, aura).
