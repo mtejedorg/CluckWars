@@ -190,9 +190,9 @@ namespace CluckWars.Tests
 
         // ---- Call sites ------------------------------------------------------------------------
 
+        // MenuUiController is split into partial classes (MenuUiController.*.cs); MenuControllerFiles() adds them all (BL-176).
         private static readonly string[] CodeFiles =
         {
-            "Assets/_Game/Scripts/UI/MenuUiController.cs",
             "Assets/_Game/Scripts/UI/MatchSettingsText.cs",
             "Assets/_Game/Scripts/UI/MatchOverlaysController.cs",
             "Assets/_Game/Scripts/UI/MatchStandings.cs",
@@ -204,8 +204,11 @@ namespace CluckWars.Tests
             "Assets/_Game/Scripts/Diagnostics/DevBuildStamp.cs",
         };
 
+        private static IEnumerable<string> MenuControllerFiles() =>
+            Directory.GetFiles(ProjectPath("Assets/_Game/Scripts/UI"), "MenuUiController*.cs").Select(Path.GetFullPath);
+
         private static IEnumerable<string> AllCodeFiles() =>
-            CodeFiles.Concat(Directory.GetFiles(ProjectPath("Assets/_Game/Scripts/Abilities/Passives"), "*PassiveSO.cs")
+            CodeFiles.Concat(MenuControllerFiles()).Concat(Directory.GetFiles(ProjectPath("Assets/_Game/Scripts/Abilities/Passives"), "*PassiveSO.cs")
                 .Select(Path.GetFullPath));
 
         private static string ReadCode(string path) =>
@@ -235,7 +238,9 @@ namespace CluckWars.Tests
         [Test]
         public void MenuController_HasNoPlayerFacingStringLiterals()
         {
-            var hits = LiteralTextHits("Assets/_Game/Scripts/UI/MenuUiController.cs");
+            var files = MenuControllerFiles().ToList();
+            Assert.Greater(files.Count, 1, "MenuUiController and its partial files were not found");
+            var hits = files.SelectMany(LiteralTextHits).ToList();
             Assert.IsEmpty(hits, "Player-facing literals in MenuUiController (move to UiText.csv):\n" + string.Join("\n", hits));
         }
 
