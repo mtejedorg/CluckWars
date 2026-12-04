@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-04 - Map variants run in the simulator, with a "within 3 m" measure
+
+- **Verified on the PC:** the branch compiles unchanged, `LeaderCrownTests` 18/18, `Match*` EditMode 401/401, the map variants comparison runs (about 9 minutes). The full EditMode suite was not run.
+- **New (`b2fe030e`):** the match reports and the comparison give seconds and pair-seconds within 3 m (`MatchSim.ProximityRadius`) and encounters per match.
+- **Result (seed 20261122):** the fenced cross has about 20-28 % more close time and 23-34 % more encounters than the shipped map over all matches; the fenced pinwheel barely changes close time. The simulator has no body collision, so funnels are probably undervalued. No map decision yet.
+
 ## 2026-12-04 - Oracle map variants: two "more walls" maps to play in the simulator (cloud session, branch `claude/project-thread-nq4zzi`)
 
 - **Why:** fun diagnosis H1 (too few encounters). Maestro picked from the sketch pages ("Bocetos de mapa", "Híbridos de mapa"): variant 4 (the pinwheel with a fence round the centre, funnels round the contested piles and short cover walls) and variant 3 (fence + funnels) on variant 6's shape (a cross with a central square).
