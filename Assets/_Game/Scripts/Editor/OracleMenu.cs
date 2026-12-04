@@ -344,6 +344,9 @@ namespace CluckWars.EditorTools
             return md;
         }
 
+        private static string ProximityCells(ProximityLine l) =>
+            l == null || l.Matches == 0 ? "- | - | - | -" : $"{l.CloseSeconds:0.0} | {l.PairSeconds:0.0} | {l.Encounters:0.0} | {l.CloseShare:P0}";
+
         private static string MapVariantsMarkdown(List<(OracleMapVariants.Variant variant, MatchReportSection section, string file)> rows, ulong seed)
         {
             var sb = new System.Text.StringBuilder();
@@ -369,6 +372,17 @@ namespace CluckWars.EditorTools
                               $"{(mixed != null ? mixed.MeanEndSeconds.ToString("0.0") : "-")} | " +
                               $"{(c != null ? c.Median.ToString("0.0") : "-")} | {(c != null ? $"{c.Never}/{c.Matches}" : "-")} | " +
                               $"{foraged / k:0.0} | {stolen / k:0.0} | {bounty / k:0.0} | {banked / k:0.0} | {trips / k:0.0} |");
+            }
+            sb.AppendLine();
+            sb.AppendLine($"## Proximity (within {MatchSim.ProximityRadius:0.0#} m), means per match");
+            sb.AppendLine();
+            sb.AppendLine("| Map | Population | Close s | Pair-s | Encounters | Share of match | No Assassin: close s | Pair-s | Encounters | Share of match |");
+            sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
+            foreach (var (variant, section, _) in rows)
+            {
+                var pops = section.Policies.Count > 0 ? section.Policies : new List<MatchReportSection> { section };
+                foreach (var p in pops)
+                    sb.AppendLine($"| {variant.Name} | {p.Population} | {ProximityCells(p.Proximity)} | {ProximityCells(p.ProximityNoAssassin)} |");
             }
             sb.AppendLine();
             sb.AppendLine("## Class win rate, P0 headline");
