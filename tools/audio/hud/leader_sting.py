@@ -56,7 +56,7 @@ def leader_change():
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "Assets", "_Game", "Audio", "Hud", "leader_change.wav")
-    os.makedirs(os.path.dirname(out), exist_ok=True)
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     x = s.master_sfx(leader_change())
     pcm = np.round(np.clip(x, -1, 1) * 32767).astype(np.int16)
     from scipy.io import wavfile
