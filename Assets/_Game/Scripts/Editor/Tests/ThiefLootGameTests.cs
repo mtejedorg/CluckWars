@@ -304,10 +304,40 @@ namespace CluckWars.Tests
                          "LootKeepCargo", "LootSwitchSlackMeters", "LootOpeningSeconds", "LootRedrawGapSeconds",
                      })
             {
-                var line = System.Text.RegularExpressions.Regex.Match(text, $@"^  {field}: ([0-9.]+)?$", System.Text.RegularExpressions.RegexOptions.Multiline);
+                var line = System.Text.RegularExpressions.Regex.Match(text, $@"^  {field}: ([0-9.]+)\r?$", System.Text.RegularExpressions.RegexOptions.Multiline);
                 Assert.IsTrue(line.Success, $"{path} does not serialize {field}");
                 Assert.Greater(float.Parse(line.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 0f, $"{field}: 0 switches its rule off");
             }
+        }
+
+        [Test]
+        public void TheShippedThief_LootMarkFacts_CarryTheAuthoredRuleV2Numbers()
+        {
+            // BL-239: every sim test hand-builds its facts, so this is the one test that reads the shipped numbers through LootMark.
+            // If a number here changes on purpose, update it together with the loot mark design doc and the compendium.
+            var thief = TestAssets.Load<ThiefPassiveSO>(TestAssets.AbilitiesDir + "/Passives/Thief.asset");
+            var facts = thief.LootMark;
+
+            Assert.AreEqual(thief.LootMinCargo,          facts.MinCargo,          "MinCargo comes from the asset");
+            Assert.AreEqual(thief.LootFallbackMinCargo,  facts.FallbackMinCargo,  "FallbackMinCargo comes from the asset");
+            Assert.AreEqual(thief.LootStallSeconds,      facts.StallSeconds,      "StallSeconds comes from the asset");
+            Assert.AreEqual(thief.LootHomeRadius,        facts.HomeRadius,        "HomeRadius comes from the asset");
+            Assert.AreEqual(thief.LootHomeMinWeight,     facts.HomeMinWeight,     "HomeMinWeight comes from the asset");
+            Assert.AreEqual(thief.LootKeepCargo,         facts.KeepCargo,         "KeepCargo comes from the asset");
+            Assert.AreEqual(thief.LootSwitchSlackMeters, facts.SwitchSlackMeters, "SwitchSlackMeters comes from the asset");
+            Assert.AreEqual(thief.LootOpeningSeconds,    facts.OpeningSeconds,    "OpeningSeconds comes from the asset");
+            Assert.AreEqual(thief.LootRedrawGapSeconds,  facts.RedrawGapSeconds,  "RedrawGapSeconds comes from the asset");
+
+            const float eps = 1e-4f;
+            Assert.AreEqual(6f,    facts.MinCargo,          eps);
+            Assert.AreEqual(1f,    facts.FallbackMinCargo,  eps);
+            Assert.AreEqual(5f,    facts.StallSeconds,      eps);
+            Assert.AreEqual(8f,    facts.HomeRadius,        eps);
+            Assert.AreEqual(0.05f, facts.HomeMinWeight,     eps);
+            Assert.AreEqual(3f,    facts.KeepCargo,         eps);
+            Assert.AreEqual(3f,    facts.SwitchSlackMeters, eps);
+            Assert.AreEqual(5f,    facts.OpeningSeconds,    eps);
+            Assert.AreEqual(1.5f,  facts.RedrawGapSeconds,  eps);
         }
 
         [Test]
@@ -502,7 +532,7 @@ namespace CluckWars.Tests
         {
             string bot = RuntimeSourceGuardTests.Code(BotPath);
             string p0 = RuntimeSourceGuardTests.Code(Scripts + "Balance/ScriptedPolicy.cs");
-            foreach (var call in new[] { "BotLootRules.BankNow(", "BotLootRules.Pursue(", "BotLootRules.HoldSteal(", "BotLootRules.BehindWall(", "BotLootRules.Retreat(" })
+            foreach (var call in new[] { "BotLootRules.BankNow(", "BotLootRules.Pursue(", "BotLootRules.HoldSteal(", "BotLootRules.BehindWall(", "BotLootRules.Retreat(", "BotLootRules.SpendStealToMoveMark(" })
             {
                 StringAssert.Contains(call, bot, "the game's bot plays the loot mark by the shared rule");
                 StringAssert.Contains(call, p0, "P0 plays it by the same rule");

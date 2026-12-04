@@ -37,6 +37,14 @@ namespace CluckWars.Gameplay
         }
 
         /// <summary>
+        /// The marked bird's speed factor for <see cref="CanIntercept"/> (BL-255, Maestro 2026-12-04): a stunned or rooted bird is not walking home, so
+        /// it counts as standing still (0, which <see cref="CanIntercept"/> reads as catchable); otherwise its slow factor. The stun or root may end
+        /// before the Thief arrives; the bot re-judges every think.
+        /// </summary>
+        public static float MarkSpeedFactor(ControlVfx flags, float slowFactor) =>
+            (flags & (ControlVfx.Stunned | ControlVfx.Rooted)) != 0 ? 0f : slowFactor;
+
+        /// <summary>
         /// Can the Thief still catch the marked bird (Maestro, 2026-11-27: "decide if it reaches him; if not, use Steal on another bird and trust the mark
         /// will move")? Worst case the bird runs straight home: the Thief must be able to get within <paramref name="reach"/> of the point where the bird
         /// crosses its base's wall no later than the bird gets there (the Thief may cut the corner, so it measures the Thief's own distance to the base).
@@ -88,6 +96,15 @@ namespace CluckWars.Gameplay
             if (banked + carried >= winTarget) return true;
             return NextMarkedStealWouldNotFit(carried, capacity, bounty);
         }
+
+        /// <summary>
+        /// Spend Steal on any rival in reach to move a mark the bot has let go (BL-240, Maestro 2026-12-04: "el bot gasta Steal en otro"). An Overdue mark
+        /// moves only once Steal is on cooldown (<see cref="LootRules.Advance"/>); a bot that does not pursue it and meets no rival worth a steal keeps Steal
+        /// ready, and the mark sat Overdue until its bird went home or emptied. Only Overdue: a younger mark stays whatever Steal does, so the cast would be
+        /// wasted. The rule is the bot's only; a human Thief's mark follows the unchanged loot rule.
+        /// </summary>
+        public static bool SpendStealToMoveMark(bool markOverdue, bool pursuing, bool stealReady) =>
+            markOverdue && !pursuing && stealReady;
 
         /// <summary>The free room is below the bounty: another marked steal would lose part of it.</summary>
         public static bool NextMarkedStealWouldNotFit(float carried, float capacity, float bounty) =>

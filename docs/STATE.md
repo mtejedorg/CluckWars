@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-04 - Pending develop items before the merge to `main` (branch `claude/project-thread-xrcmvs`)
+
+- **Maestro's answers (2026-12-04, cards):** BL-240 the Thief bot spends Steal on any rival in reach once its loot mark is Overdue and it does not pursue it (`BotLootRules.SpendStealToMoveMark`, `BotController.TrySpendStealToMoveMark`, P0 `ScriptedPolicy.SpendStealToMoveMark`; new `SeatView.LootOverdue`); the loot rule is unchanged for humans. BL-244 "only rival in the match" is meant (no change). BL-245 two Thieves may mark the same bird (no change). BL-241 partial builds (Windows or Android only) keep their rc tag; the missing targets are built later from that tagged commit (no change). BL-255 a stunned or rooted mark counts as standing still in the catch check (`BotLootRules.MarkSpeedFactor`; P0 reads stun only); the multi-client check stays open.
+- **Debt and docs:** BL-176 `UiTextTests` scans every `MenuUiController*.cs` (the partial files were checked by hand with the same regexes: no hit). BL-239 a test pins the shipped loot mark v2 numbers through `LootMark`. BL-247 class speeds and Jump reach after the flatten in GDD, compendium and the loot mark spec. BL-248 the Steal hex loot dot writes colour and ring on a state change and its scale only when it moves. BL-242 the candidate note below now carries its real tag. BL-256 compendium prose only; the cause of the seconds-to-40 jump is not measured (hypothesis in the backlog line).
+- **Not verified:** nothing was compiled or run (cloud session, no Unity). The EditMode suite must run before the PR merges. P0 changed for Thief seats (BL-240, BL-255), so the match records and `OracleReference` may move: re-record with `OracleMenu.RecordBatch` if `OracleReferenceTests` fails. Not played. The compendium Artifact is not republished.
+
 ## 2026-12-02 - Bot catch check counts the marked bird's slow (BL-252, `develop`)
 
 - Maestro's decision: estimate from the replicated state, no new `[Networked]` field or RPC. `BotController` uses the mark's exact `SlowMultiplier` when its peer has authority over it, else `BotLootRules.EstimatedSlowFactor` over `ControlFlags`: snared = the shipped Slow's factor (0.55) after the bird's passive, slowed only = the pile slow (0.80). The simulator's P0 reads `SeatView.Slowdown` (pile, timed, aura).
@@ -34,7 +40,7 @@ what's shipped, what's in flight, and what's blocked on testing.
 ## 2026-11-27 - Thief loot mark v2 and flatter class speeds, shipped to Play (BL-217, `develop`)
 
 - **Two commits on `develop`:** `4ffb32f3` the loot mark rule v2 (candidates carry 6, last resort 1; soft 8 m home radius; never the same victim twice in a row; kept through Steal cooldown unless he goes home or drops below 3; stalled draw after 5 s of nothing; the bot drops a mark it cannot reach); `d052ff55` class speeds Fatty 10.9, Warrior 11.3, Sneaky 11.4 (Speedy 12.15 unchanged). Detail: the design doc's "v2" section and its 2026-11-27 additions.
-- **Build 26476131** (`v0.1+26476131`, built from a dirty tree: other sessions' test files were in it): Windows, APK and the Play bundle. Maestro uploaded and published the bundle by hand.
+- **Build 26476131** (tag `v0.1-rc+26476131` on `d052ff55`; built from a dirty tree, other sessions' test files were in it): Windows, APK and the Play bundle. Maestro uploaded and published the bundle by hand. Because of the dirty tree, `release.ps1`'s rule "the release is what was tested" does not hold for this candidate: the release to `main` needs a new candidate cut from a clean tree (BL-242).
 - **Measured, not played:** Thief 13 to 17 % wins (floor 20 %), 1.6 to 1.9 marks paid per match; speed change neutral. Maestro's call: the feeling in play decides. Open: bounty 10 (declined for now), a counter for "mark dropped as not catchable", Fatty_Hoarder 46 % with P0 vs 18 % with P1, Bulwark P1 34 %.
 
 ## 2026-11-26 - Warrior feedback fixes and the one-button build (BL-232, BL-231, `develop`)
