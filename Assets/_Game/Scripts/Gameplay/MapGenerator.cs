@@ -175,6 +175,15 @@ namespace CluckWars.Gameplay
         [Tooltip("Name of the additively-loaded scene holding the baked arena geometry. Must be present in Build Settings.")]
         [SerializeField] private string _bakedMapSceneName = "Map";
 
+        [Header("Test map variant (fun diagnosis H1)")]
+        [Tooltip("EMPTY IN THE SHIPPED SCENE. A test arena laid over the baked map: extra walls and blocks, moved bases and piles, a re-baked NavMesh. Set it with Cluck Wars/Map/Test variant; every peer must run the same build. Logs a TEST MAP VARIANT warning while set.")]
+        [SerializeField] private MapVariantSO _testVariant;
+
+        private bool _variantApplied;
+
+        /// <summary>The test variant this scene plays, or null for the shipped arena.</summary>
+        public MapVariantSO TestVariant => _testVariant;
+
         /// <summary>
         /// Parent for all generated static geometry. Defaults to this transform; the
         /// Editor baker points it at a detached root so the geometry can be moved into
@@ -351,17 +360,26 @@ namespace CluckWars.Gameplay
             Instance = this;
             ArenaHalfSize = _planeSize * 0.5f;
             ComputeSpawnPoints();
+            ApplyVariantSpawnPoints();
 
             if (_useBakedGeometry)
             {
+                if (_testVariant != null) SceneManager.sceneLoaded += HandleSceneLoadedForVariant;
                 EnsureBakedMapLoaded();
+                // Already loaded (a reload of the game scene): apply now, the callback will not come.
+                if (_testVariant != null)
+                {
+                    var map = SceneManager.GetSceneByName(_bakedMapSceneName);
+                    if (map.IsValid() && map.isLoaded) ApplyVariant(map);
+                }
             }
             else
             {
                 BuildPlane();
                 BuildBoundaryWalls();
                 BuildInteriorObstacles();
-                BuildNavMesh();
+                if (_testVariant != null) ApplyVariant(default);
+                else BuildNavMesh();
             }
 
             if (_network != null) _network.OnRunnerReady += HandleRunnerReady;
@@ -421,6 +439,7 @@ namespace CluckWars.Gameplay
         {
             if (Instance == this) Instance = null;
             if (_network != null) _network.OnRunnerReady -= HandleRunnerReady;
+            SceneManager.sceneLoaded -= HandleSceneLoadedForVariant;
             DestroyObstacleMaterials();
         }
 
@@ -481,6 +500,35 @@ namespace CluckWars.Gameplay
             {
                 _spawnPoints[i] = SpawnPointNominal(_corners[i]);
             }
+        }
+
+        // ---- Test map variant ---------------------------------------------------------------------------
+
+        /// <summary>A variant that moves the places moves the spawns (and so the bases, which sit on them) before anything reads them.</summary>
+        private void ApplyVariantSpawnPoints()
+        {
+            if (_testVariant == null || !_testVariant.HasPlaces) return;
+            for (int i = 0; i < _spawnPoints.Length && i < MapVariantSO.Seats; i++)
+                _spawnPoints[i] = MapVariantSO.ToWorld(_testVariant.Bases[i]);
+        }
+
+        private void HandleSceneLoadedForVariant(Scene scene, LoadSceneMode mode)
+        {
+            if (scene.name != _bakedMapSceneName) return;
+            ApplyVariant(scene);
+        }
+
+        /// <summary>Lays the test variant over the arena once per load: walls, blocks, hidden pinwheel, NavMesh re-bake.</summary>
+        private void ApplyVariant(Scene bakedMap)
+        {
+            if (_testVariant == null || _variantApplied) return;
+            _variantApplied = true;
+            SceneManager.sceneLoaded -= HandleSceneLoadedForVariant;
+            var root = new GameObject("MapVariantGeometry").transform;
+            root.SetParent(transform, worldPositionStays: false);
+            // The tinted terrain material, cloned from the wall or ground material (no primitive default: a probe cube's collider would land in the re-bake).
+            var material = EnsureTerrainMaterial(null);
+            MapVariantBuilder.Apply(_testVariant, bakedMap, root, gameObject, material, _log);
         }
 
         private void BuildPlane()
@@ -942,10 +990,13 @@ namespace CluckWars.Gameplay
             // match, so the centre is what the endgame converges on.
             SpawnPile(runner, pilePrefab, Vector3.zero, 0f, centreFood, _centerPileFootprint, _centerPileIsPermanent, centre: true);
 
-            // Personal doorstep islands — 4 piles on the corner diagonals.
+            bool variantPlaces = _testVariant != null && _testVariant.HasPlaces;
+
+            // Personal doorstep islands — 4 piles on the corner diagonals (or the test variant's spots).
             for (int i = 0; i < _corners.Length; i++)
             {
-                var pos = OuterPilePosition(PersonalPileNominal(_corners[i], _personalPileInset), personalNudge, i);
+                var pos = variantPlaces ? MapVariantSO.ToWorld(_testVariant.PersonalPiles[i])
+                    : OuterPilePosition(PersonalPileNominal(_corners[i], _personalPileInset), personalNudge, i);
                 SpawnPile(runner, pilePrefab, pos, PileFootprintShape.RadialLongAxisYaw(pos), personalFood, _personalPileFootprint);
                 loggedCoords.AppendLine($"Personal {i}: ({pos.x:F2}, {pos.z:F2}) | Food: {personalFood:0.00}");
             }
@@ -953,9 +1004,10 @@ namespace CluckWars.Gameplay
             // Contested islands — 4 piles on the edge midpoints.
             for (int i = 0; i < _corners.Length; i++)
             {
-                var pos = OuterPilePosition(
-                    ContestedPileNominal(_corners[i], _corners[(i + 1) % _corners.Length], _contestedEdgeInset),
-                    contestedNudge, i);
+                var pos = variantPlaces ? MapVariantSO.ToWorld(_testVariant.ContestedPiles[i])
+                    : OuterPilePosition(
+                        ContestedPileNominal(_corners[i], _corners[(i + 1) % _corners.Length], _contestedEdgeInset),
+                        contestedNudge, i);
                 SpawnPile(runner, pilePrefab, pos, PileFootprintShape.RadialLongAxisYaw(pos), contestedFood, _contestedPileFootprint);
                 loggedCoords.AppendLine($"Contested {i}: ({pos.x:F2}, {pos.z:F2}) | Food: {contestedFood:0.00}");
             }
