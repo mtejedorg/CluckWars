@@ -97,5 +97,15 @@ namespace CluckWars.Tests
             Assert.IsFalse(BotLootRules.NextMarkedStealWouldNotFit(4f, 14f, 10f));
             Assert.IsTrue(BotLootRules.NextMarkedStealWouldNotFit(5f, 14f, 10f));
         }
+
+        [Test]
+        public void SpendStealToMoveMark_OnlyForAnOverdueMarkTheBotLetGo_WithStealReady()
+        {
+            // BL-240 (Maestro 2026-12-04): the bot spends Steal elsewhere so an abandoned Overdue mark moves.
+            Assert.IsTrue(BotLootRules.SpendStealToMoveMark(true, false, true), "overdue, abandoned, Steal ready: spend it");
+            Assert.IsFalse(BotLootRules.SpendStealToMoveMark(false, false, true), "a younger mark stays whatever Steal does: the cast would be wasted");
+            Assert.IsFalse(BotLootRules.SpendStealToMoveMark(true, true, true), "a pursued mark keeps Steal for the marked rival");
+            Assert.IsFalse(BotLootRules.SpendStealToMoveMark(true, false, false), "Steal on cooldown: the mark already moves");
+        }
     }
 }

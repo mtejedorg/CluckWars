@@ -89,6 +89,15 @@ namespace CluckWars.Gameplay
             return NextMarkedStealWouldNotFit(carried, capacity, bounty);
         }
 
+        /// <summary>
+        /// Spend Steal on any rival in reach to move a mark the bot has let go (BL-240, Maestro 2026-12-04: "el bot gasta Steal en otro"). An Overdue mark
+        /// moves only once Steal is on cooldown (<see cref="LootRules.Advance"/>); a bot that does not pursue it and meets no rival worth a steal keeps Steal
+        /// ready, and the mark sat Overdue until its bird went home or emptied. Only Overdue: a younger mark stays whatever Steal does, so the cast would be
+        /// wasted. The rule is the bot's only; a human Thief's mark follows the unchanged loot rule.
+        /// </summary>
+        public static bool SpendStealToMoveMark(bool markOverdue, bool pursuing, bool stealReady) =>
+            markOverdue && !pursuing && stealReady;
+
         /// <summary>The free room is below the bounty: another marked steal would lose part of it.</summary>
         public static bool NextMarkedStealWouldNotFit(float carried, float capacity, float bounty) =>
             capacity - carried < bounty;
