@@ -37,6 +37,14 @@ namespace CluckWars.Gameplay
         }
 
         /// <summary>
+        /// The marked bird's speed factor for <see cref="CanIntercept"/> (BL-255, Maestro 2026-12-04): a stunned or rooted bird is not walking home, so
+        /// it counts as standing still (0, which <see cref="CanIntercept"/> reads as catchable); otherwise its slow factor. The stun or root may end
+        /// before the Thief arrives; the bot re-judges every think.
+        /// </summary>
+        public static float MarkSpeedFactor(ControlVfx flags, float slowFactor) =>
+            (flags & (ControlVfx.Stunned | ControlVfx.Rooted)) != 0 ? 0f : slowFactor;
+
+        /// <summary>
         /// Can the Thief still catch the marked bird (Maestro, 2026-11-27: "decide if it reaches him; if not, use Steal on another bird and trust the mark
         /// will move")? Worst case the bird runs straight home: the Thief must be able to get within <paramref name="reach"/> of the point where the bird
         /// crosses its base's wall no later than the bird gets there (the Thief may cut the corner, so it measures the Thief's own distance to the base).

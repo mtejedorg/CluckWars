@@ -632,7 +632,8 @@ namespace CluckWars.Balance
             for (int a = 0; a < abilities.Length; a++)
                 if (abilities[a].Job == AbilityJob.Steal) { reach = abilities[a].Reach * BotTactics.CommitReachFraction; break; }
             bool catchable = BotLootRules.CanIntercept(Vector2.Distance(me.Pos, baseCentre), Vector2.Distance(m.Pos, baseCentre), v.Rules.KeepOutRadius,
-                reach, v.Kits[_seat].Farm.MoveSpeed, v.Kits[mark].Farm.MoveSpeed * (1f - m.Slowdown), Vector2.Distance(me.Pos, m.Pos));
+                reach, v.Kits[_seat].Farm.MoveSpeed, v.Kits[mark].Farm.MoveSpeed * BotLootRules.MarkSpeedFactor(m.Stunned ? ControlVfx.Stunned : ControlVfx.None, 1f - m.Slowdown),
+                Vector2.Distance(me.Pos, m.Pos));
             return BotLootRules.Pursue(m.Present && !m.Removed, m.Known, m.Shelled, behind, catchable);
         }
 

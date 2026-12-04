@@ -99,6 +99,19 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void MarkSpeedFactor_AStunnedOrRootedMarkStandsStill_AndCountsAsCatchable()
+        {
+            // BL-255 (Maestro 2026-12-04): a stunned or rooted bird is not walking home.
+            Assert.AreEqual(0f, BotLootRules.MarkSpeedFactor(ControlVfx.Stunned, 1f));
+            Assert.AreEqual(0f, BotLootRules.MarkSpeedFactor(ControlVfx.Rooted | ControlVfx.Slowed, 0.55f));
+            Assert.AreEqual(0.55f, BotLootRules.MarkSpeedFactor(ControlVfx.Slowed | ControlVfx.Snared, 0.55f));
+            Assert.AreEqual(1f, BotLootRules.MarkSpeedFactor(ControlVfx.None, 1f));
+            // A rooted bird far from the Thief and close to home: its speed 0 makes it catchable.
+            Assert.IsTrue(BotLootRules.CanIntercept(40f, 4f, 2.5f, 3f, 11f, 12f * BotLootRules.MarkSpeedFactor(ControlVfx.Rooted, 1f), 38f));
+            Assert.IsFalse(BotLootRules.CanIntercept(40f, 4f, 2.5f, 3f, 11f, 12f * BotLootRules.MarkSpeedFactor(ControlVfx.None, 1f), 38f));
+        }
+
+        [Test]
         public void SpendStealToMoveMark_OnlyForAnOverdueMarkTheBotLetGo_WithStealReady()
         {
             // BL-240 (Maestro 2026-12-04): the bot spends Steal elsewhere so an abandoned Overdue mark moves.

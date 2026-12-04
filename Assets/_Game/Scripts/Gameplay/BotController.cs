@@ -719,7 +719,7 @@ namespace CluckWars.Gameplay
             }
             Vector3 me = _controller.transform.position;
             return BotLootRules.CanIntercept(Vector2.Distance(new Vector2(me.x, me.z), centre), Vector2.Distance(new Vector2(markPos.x, markPos.z), centre),
-                config.BaseKeepOutRadius, reach, EstimateMoveSpeed(), mark.Stats.MoveSpeed * SlowFactorOf(mark), Planar.Distance(me, markPos));
+                config.BaseKeepOutRadius, reach, EstimateMoveSpeed(), mark.Stats.MoveSpeed * BotLootRules.MarkSpeedFactor(mark.ControlFlags, SlowFactorOf(mark)), Planar.Distance(me, markPos));
         }
 
         // The marked bird's slow: exact where this peer simulates it, else estimated from the replicated flags (BL-252).
