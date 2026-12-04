@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c76ed382311b4f7f9503a76ec66004c1, type: 3}
+  m_Name: MapVariant_FencedCross
+  m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Gameplay.MapVariantSO
+  DisplayName: Cruz cercada
+  Notes: Hybrid variant 3 (fence + funnels) on variant 6's shape (cross with a central square). Pinwheel, floor marks and scatter cover switched off; bases and piles moved; the four corners filled with solid blocks.
+  HidePinwheel: 1
+  Walls:
+  - A: {x: -6.8805, y: 4.0815}
+    B: {x: -8, y: 0}
+  - A: {x: -8, y: 0}
+    B: {x: -6.8805, y: -4.0815}
+  - A: {x: -4.0815, y: -6.8805}
+    B: {x: 0, y: -8}
+  - A: {x: 0, y: -8}
+    B: {x: 4.0815, y: -6.8805}
+  - A: {x: 6.8805, y: -4.0815}
+    B: {x: 8, y: 0}
+  - A: {x: 8, y: 0}
+    B: {x: 6.8805, y: 4.0815}
+  - A: {x: 4.0815, y: 6.8805}
+    B: {x: 0, y: 8}
+  - A: {x: 0, y: 8}
+    B: {x: -4.0815, y: 6.8805}
+  - A: {x: -11.4905, y: 5.4801}
+    B: {x: -15.7331, y: 9.7227}
+  - A: {x: -5.4801, y: 11.4905}
+    B: {x: -9.7227, y: 15.7331}
+  - A: {x: -17.1473, y: 9.7227}
+    B: {x: -9.7227, y: 17.1473}
+  - A: {x: -5.4801, y: -11.4905}
+    B: {x: -9.7227, y: -15.7331}
+  - A: {x: -11.4905, y: -5.4801}
+    B: {x: -15.7331, y: -9.7227}
+  - A: {x: -9.7227, y: -17.1473}
+    B: {x: -17.1473, y: -9.7227}
+  - A: {x: 11.4905, y: -5.4801}
+    B: {x: 15.7331, y: -9.7227}
+  - A: {x: 5.4801, y: -11.4905}
+    B: {x: 9.7227, y: -15.7331}
+  - A: {x: 17.1473, y: -9.7227}
+    B: {x: 9.7227, y: -17.1473}
+  - A: {x: 5.4801, y: 11.4905}
+    B: {x: 9.7227, y: 15.7331}
+  - A: {x: 11.4905, y: 5.4801}
+    B: {x: 15.7331, y: 9.7227}
+  - A: {x: 9.7227, y: 17.1473}
+    B: {x: 17.1473, y: 9.7227}
+  Blocks:
+  - Min: {x: 9, y: 17}
+    Max: {x: 25.65, y: 25.65}
+  - Min: {x: 17, y: 9}
+    Max: {x: 25.65, y: 17}
+  - Min: {x: -25.65, y: 9}
+    Max: {x: -17, y: 25.65}
+  - Min: {x: -17, y: 17}
+    Max: {x: -9, y: 25.65}
+  - Min: {x: -25.65, y: -25.65}
+    Max: {x: -9, y: -17}
+  - Min: {x: -25.65, y: -17}
+    Max: {x: -17, y: -9}
+  - Min: {x: 17, y: -25.65}
+    Max: {x: 25.65, y: -9}
+  - Min: {x: 9, y: -25.65}
+    Max: {x: 17, y: -17}
+  WallThickness: 0.7
+  Height: 1.4
+  OverridePlaces: 1
+  Bases:
+  - {x: 0, y: 23}
+  - {x: -23, y: 0}
+  - {x: 0, y: -23}
+  - {x: 23, y: 0}
+  PersonalPiles:
+  - {x: 0, y: 17}
+  - {x: -17, y: 0}
+  - {x: 0, y: -17}
+  - {x: 17, y: 0}
+  ContestedPiles:
+  - {x: -10.6066, y: 10.6066}
+  - {x: -10.6066, y: -10.6066}
+  - {x: 10.6066, y: -10.6066}
+  - {x: 10.6066, y: 10.6066}

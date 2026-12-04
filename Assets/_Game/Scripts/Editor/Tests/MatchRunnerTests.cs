@@ -170,6 +170,9 @@ namespace CluckWars.Tests
             Assert.AreEqual(a.Comeback, b.Comeback, where);
             CollectionAssert.AreEqual(a.Banked, b.Banked, where);
             CollectionAssert.AreEqual(a.Kills, b.Kills, where);
+            Assert.AreEqual(a.CloseSeconds, b.CloseSeconds, where);
+            Assert.AreEqual(a.ClosePairSeconds, b.ClosePairSeconds, where);
+            Assert.AreEqual(a.CloseEncounters, b.CloseEncounters, where);
             for (int s = 0; s < a.Counters.Length; s++)
             {
                 Assert.AreEqual(a.Counters[s].Foraged, b.Counters[s].Foraged, where);

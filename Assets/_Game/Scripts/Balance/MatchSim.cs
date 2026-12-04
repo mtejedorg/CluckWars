@@ -102,6 +102,12 @@ namespace CluckWars.Balance
         public int CastsLostToReactionDelay;
         /// <summary>One entry per seat (an empty seat has zeros).</summary>
         public SeatCounters[] Counters;
+        /// <summary>Seconds of the match during which at least one pair of chickens was within <see cref="MatchSim.ProximityRadius"/>.</summary>
+        public float CloseSeconds;
+        /// <summary>Seconds within <see cref="MatchSim.ProximityRadius"/>, summed over every pair of chickens.</summary>
+        public float ClosePairSeconds;
+        /// <summary>Times a pair came within <see cref="MatchSim.ProximityRadius"/> after being farther (or one of them removed).</summary>
+        public int CloseEncounters;
         /// <summary>The comeback event that fired, or <c>None</c> when it did not (the match ended first, or the event is off).</summary>
         public CluckWars.Gameplay.MatchEventKind Comeback;
         public float ComebackTime;
@@ -191,6 +197,11 @@ namespace CluckWars.Balance
         private const float ShoveCounts = 1f;
         /// <summary>The game applies a push while its velocity squared is above this (<c>ChickenMovement.Tick</c>).</summary>
         private const float PushFloor = 0.001f;
+        /// <summary>
+        /// Metres, centre to centre: two chickens present and not removed this close (inclusive) count as close. Observation only
+        /// (<see cref="MatchResult.CloseSeconds"/> and its siblings); no rule or policy reads it.
+        /// </summary>
+        public const float ProximityRadius = 3f;
 
         public static MatchResult Run(MatchSetup setup, ulong matchSeed)
         {
@@ -422,6 +433,10 @@ namespace CluckWars.Balance
             private int _winner = -1;
             private float _winTime;
             private bool _contactSeen;
+            // proximity: the pairs close on the last sampled tick, and whole-tick counts turned into seconds at the end
+            private readonly bool[] _close = new bool[Seats * Seats];
+            private int _closeTicks, _closePairTicks, _closeEncounters, _closePairsNow;
+            private float _sampledAt;
             private CluckWars.Gameplay.MatchEventKind _activeEvent = CluckWars.Gameplay.MatchEventKind.None;
 
             public Core(MatchSetup s, ulong matchSeed)
@@ -547,6 +562,7 @@ namespace CluckWars.Balance
                     Look();
                     TickComeback();
                     NoteContact();
+                    NoteProximity();
                     ForceKills();
                     MarkUpkeep();
                     LootUpkeep();
@@ -666,6 +682,37 @@ namespace CluckWars.Balance
                         return;
                     }
                 }
+            }
+
+            // One sample per tick, standing for the tick that starts now. A pair already close on the first tick counts as an encounter.
+            private void NoteProximity()
+            {
+                _sampledAt = _time;
+                _closePairsNow = 0;
+                for (int a = 0; a < Seats; a++)
+                    for (int b = a + 1; b < Seats; b++)
+                    {
+                        bool close = _c[a].Present && _c[b].Present && !_c[a].Removed && !_c[b].Removed
+                                     && MatchCombat.InRange(_c[a].Pos, _c[b].Pos, ProximityRadius);
+                        int k = a * Seats + b;
+                        if (close)
+                        {
+                            _closePairsNow++;
+                            if (!_close[k]) _closeEncounters++;
+                        }
+                        _close[k] = close;
+                    }
+                if (_closePairsNow > 0) _closeTicks++;
+                _closePairTicks += _closePairsNow;
+            }
+
+            // The last sampled tick may run past the end of the match (a win inside the tick): that part is not counted.
+            private void FinishProximity(float endSeconds)
+            {
+                float over = Math.Max(0f, _sampledAt + _tick - endSeconds);
+                _result.CloseSeconds = Math.Max(0f, _closeTicks * _tick - (_closePairsNow > 0 ? over : 0f));
+                _result.ClosePairSeconds = Math.Max(0f, _closePairTicks * _tick - _closePairsNow * over);
+                _result.CloseEncounters = _closeEncounters;
             }
 
             // ---- phase 1: completions ----
@@ -2023,10 +2070,12 @@ namespace CluckWars.Balance
                     _result.Winner = _result.WinnerWithoutSpoilerBonus = _winner;
                     _result.ReachedTarget = true;
                     _result.EndSeconds = _winTime;
+                    FinishProximity(_winTime);
                     return _result;
                 }
 
                 _result.EndSeconds = _clock;
+                FinishProximity(_clock);
                 _result.NobodyReachedTarget = true;
                 var present = new bool[Seats];
                 for (int s = 0; s < Seats; s++) present[s] = _c[s].Present;

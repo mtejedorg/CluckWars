@@ -151,6 +151,25 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
+        <!-- The leader crown (MarkHudController.Leader, Maestro 2026-12-04): a gold crown over the head of every bird that leads on food banked (ties
+             crown them all), and a smaller one at the tip of a crowned rival's floor arrow. Everybody sees them. Four slots each: a match has at most
+             four birds. The NEW LEADER! banner sits top centre, under the top bar. -->
+        <ui:VisualElement name="LeaderCrown0" class="cw-leader-crown" picking-mode="Ignore" />
+        <ui:VisualElement name="LeaderCrown1" class="cw-leader-crown" picking-mode="Ignore" />
+        <ui:VisualElement name="LeaderCrown2" class="cw-leader-crown" picking-mode="Ignore" />
+        <ui:VisualElement name="LeaderCrown3" class="cw-leader-crown" picking-mode="Ignore" />
+        <ui:VisualElement name="LeaderArrowCrown0" class="cw-leader-arrowcrown" picking-mode="Ignore" />
+        <ui:VisualElement name="LeaderArrowCrown1" class="cw-leader-arrowcrown" picking-mode="Ignore" />
+        <ui:VisualElement name="LeaderArrowCrown2" class="cw-leader-arrowcrown" picking-mode="Ignore" />
+        <ui:VisualElement name="LeaderArrowCrown3" class="cw-leader-arrowcrown" picking-mode="Ignore" />
+        <ui:VisualElement name="LeaderBanner" class="cw-leader-banner" picking-mode="Ignore">
+            <ui:VisualElement name="LeaderBannerPlate" class="cw-leader-banner__plate" picking-mode="Ignore">
+                <ui:VisualElement class="cw-leader-banner__crown" picking-mode="Ignore" />
+                <ui:Label name="LeaderBannerHeader" text="" class="cw-leader-banner__header" picking-mode="Ignore" />
+                <ui:Label name="LeaderBannerNames" text="" class="cw-leader-banner__names" picking-mode="Ignore" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
         <!-- The local victim's own cue while an Enforcer holds debts on it: the words YOU OWE and the count, the debt pips and their decay, bordered in the Enforcer's
              colour. Last in the file, so it draws over every rival tag (the local player's stack is on top, CODE-UI-09). -->
         <ui:VisualElement name="WarriorOwe" class="cw-wowe" picking-mode="Ignore">
