@@ -253,7 +253,8 @@ namespace CluckWars.Input
         {
             var refs = _slots[slot];
             var view = _lootView[slot];
-            if (view.Dot != _appliedLootDot[slot])
+            bool dotChanged = view.Dot != _appliedLootDot[slot];
+            if (dotChanged)
             {
                 bool wasOff = _appliedLootDot[slot] == LootDotState.Off;
                 _appliedLootDot[slot] = view.Dot;
@@ -266,16 +267,23 @@ namespace CluckWars.Input
                     SetLootRing(refs.HuntDot, false);
                     _appliedHuntCorner[slot] = int.MinValue;
                 }
+                _appliedLootScale[slot] = float.NaN;
             }
             if (view.Dot == LootDotState.Off || refs.HuntDot == null) return;
 
-            bool searching = view.Dot == LootDotState.Searching;
-            refs.HuntDot.style.backgroundColor = searching ? new StyleColor(Color.clear)
-                : view.Dot == LootDotState.Live ? FeedbackTuning.LootGoldColor : FeedbackTuning.LootEmptyColor;
-            SetLootRing(refs.HuntDot, searching);
+            // Colour and ring depend on the dot state only: written on its change (BL-248). The scale follows the cooldown fill and the pulse.
+            if (dotChanged)
+            {
+                bool searching = view.Dot == LootDotState.Searching;
+                refs.HuntDot.style.backgroundColor = searching ? new StyleColor(Color.clear)
+                    : view.Dot == LootDotState.Live ? FeedbackTuning.LootGoldColor : FeedbackTuning.LootEmptyColor;
+                SetLootRing(refs.HuntDot, searching);
+            }
             float scale = view.Dot == LootDotState.Coming ? Mathf.Lerp(0.55f, 1f, view.Fill01) : 1f;
             if (view.Pulse && !PlayerPreferences.ReducedMotionEnabled)
                 scale *= 1f + FeedbackTuning.LootDotPulse * 0.5f * (1f + Mathf.Sin(Time.unscaledTime * FeedbackTuning.LootDotPulseHz * 2f * Mathf.PI));
+            if (!float.IsNaN(_appliedLootScale[slot]) && Mathf.Abs(scale - _appliedLootScale[slot]) < 0.002f) return;
+            _appliedLootScale[slot] = scale;
             refs.HuntDot.style.scale = new Scale(new Vector3(scale, scale, 1f));
         }
 
