@@ -238,6 +238,58 @@ namespace CluckWars.Tests
                 "DrawDue and DrawAt are one rule: due exactly when the draw time has reached now");
         }
 
+        // ---- BL-237: the stalled draw's shared rules (2026-11-27) -----------------------------------------------------
+
+        [TestCase(0f, true)]
+        [TestCase(LootRules.Epsilon, true)]
+        [TestCase(LootRules.Epsilon * 1.5f, false)]
+        [TestCase(3f, false)]
+        public void StealReady_IsWithinEpsilonOfZero(float left, bool ready) => Assert.AreEqual(ready, LootRules.StealReady(left));
+
+        [Test]
+        public void DryClockStep_FiresExactlyAtStallSeconds_OnlyWithStealReady()
+        {
+            float d = LootRules.DryClockStep(4f, 1f, true, 5f, out bool fires);
+            Assert.AreEqual(5f, d, 1e-5f);
+            Assert.IsTrue(fires, "exactly at stallSeconds fires");
+            d = LootRules.DryClockStep(3.9f, 1f, true, 5f, out fires);
+            Assert.AreEqual(4.9f, d, 1e-5f);
+            Assert.IsFalse(fires, "just under does not");
+            LootRules.DryClockStep(10f, 1f, false, 5f, out fires);
+            Assert.IsFalse(fires, "Steal on cooldown: the clock runs, the draw waits");
+        }
+
+        [Test]
+        public void DryClockStep_StallSecondsZero_NeverFires_ButTheClockStillRuns()
+        {
+            float d = LootRules.DryClockStep(100f, 0.5f, true, 0f, out bool fires);
+            Assert.AreEqual(100.5f, d, 1e-4f);
+            Assert.IsFalse(fires);
+        }
+
+        [TestCase(true, 0f, true)]
+        [TestCase(true, LootRules.Epsilon, true)]
+        [TestCase(true, LootRules.Epsilon * 1.5f, false)]
+        [TestCase(true, 5f, false)]
+        [TestCase(false, 0f, false)]
+        public void SpeculativeHolds_ClearsOnceTheBirdCarriesMoreThanEpsilon(bool speculative, float cargo, bool holds) =>
+            Assert.AreEqual(holds, LootRules.SpeculativeHolds(speculative, cargo));
+
+        [TestCase(true, false, 1, true)]
+        [TestCase(true, false, 0, false)]
+        [TestCase(true, true, 3, false)]
+        [TestCase(false, false, 3, false)]
+        public void SpeculativeYields_OnlyToARealCandidate_NotInsideTheOwnBase(bool speculative, bool inside, int real, bool yields) =>
+            Assert.AreEqual(yields, LootRules.SpeculativeYields(speculative, inside, real));
+
+        [Test]
+        public void Keep_AgreesWithStealReady_AtTheEpsilonEdge()
+        {
+            // A light bird (cargo 1 of keep 3), nobody closer: Steal at exactly epsilon is ready, so the mark stays; just above it is on cooldown, so the mark ends Light.
+            Assert.AreEqual(LootEnd.None, LootRules.Keep(false, false, 1f, 3f, LootRules.StealReady(LootRules.Epsilon), false));
+            Assert.AreEqual(LootEnd.Light, LootRules.Keep(false, false, 1f, 3f, LootRules.StealReady(LootRules.Epsilon * 1.5f), false));
+        }
+
         // ---- the networked layout (ARCH-NET-13, ARCH-NET-14) -------------------------------------------------------
 
         [Test]
@@ -431,6 +483,23 @@ namespace CluckWars.Tests
             StringAssert.DoesNotContain("Container.Inject(this)", src);
             foreach (var call in new[] { "LootPickRules.Filter(", "LootPickRules.Weight(", "LootPickRules.Pick(", "LootRules.Advance(", "LootRules.MayDraw(", "LootRules.Keep(", "LootRules.Eligible(", "LootPickRules.HomeFactor(", "LootPickRules.SwitchTarget(" })
                 StringAssert.Contains(call, src, "the mark runs the shared pure rules, not a copy of them");
+        }
+
+        // BL-237: the dry clock, the speculative clear and the speculative yield are LootRules functions, called by the game AND the simulator.
+        [Test]
+        public void StalledDrawRules_AreCalledFromLootRules_ByGameAndSim_AndNotInlined()
+        {
+            foreach (var path in new[] { LootPath, Scripts + "Balance/MatchSim.cs" })
+            {
+                string src = RuntimeSourceGuardTests.Code(path);
+                foreach (var call in new[] { "LootRules.StealReady(", "LootRules.DryClockStep(", "LootRules.SpeculativeHolds(", "LootRules.SpeculativeYields(" })
+                    StringAssert.Contains(call, src, $"{path}: runs the shared rule, not a copy of it");
+                StringAssert.DoesNotContain("_dryFor +=", src);
+                StringAssert.DoesNotContain("LootDryFor +=", src);
+                StringAssert.DoesNotContain("stealLeft <= 0f", src);
+                StringAssert.DoesNotContain("stealLeft <= 1e-4f", src);
+                StringAssert.DoesNotContain("StallSeconds > 0f", src, "the stall test lives in LootRules.DryClockStep");
+            }
         }
 
         [Test]

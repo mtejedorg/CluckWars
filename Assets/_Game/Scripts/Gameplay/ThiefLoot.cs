@@ -170,7 +170,7 @@ namespace CluckWars.Gameplay
 
             if (State == LootState.Waiting)
             {
-                if (DrawAllowed(facts, gm, stealLeft)) TryDraw(facts, gm, stealLeft <= 1e-4f);
+                if (DrawAllowed(facts, gm, stealLeft)) TryDraw(facts, gm, LootRules.StealReady(stealLeft));
                 else _dryFor = 0f;   // the clock counts only while a draw is allowed
                 return;
             }
@@ -191,14 +191,17 @@ namespace CluckWars.Gameplay
             // than he is (plus the slack) could carry it instead; then it moves there directly, with no redraw gap.
             float wall = WallRadius(gm);
             float targetCargo = RivalCargo(target);
-            bool stealReady = stealLeft <= 0f;
-            if (_speculative && targetCargo > 1e-4f) _speculative = false;   // he carries something now: the ordinary rules take over
-            if (_speculative && !InsideOwnBase(target, wall))
+            bool stealReady = LootRules.StealReady(stealLeft);
+            _speculative = LootRules.SpeculativeHolds(_speculative, targetCargo);   // he carries something now: the ordinary rules take over
+            bool insideHome = InsideOwnBase(target, wall);
+            int realCandidates = 0;
+            if (_speculative && !insideHome)
             {
                 // A random mark on an empty bird waits for food, but gives way as soon as a rival worth marking carries it (the redraw then picks him).
                 GatherCandidates(facts, wall, target, facts.MinCargo);
-                if (_candidates.Count > 0) { EndMark(LootEnd.Empty); return; }
+                realCandidates = _candidates.Count;
             }
+            if (LootRules.SpeculativeYields(_speculative, insideHome, realCandidates)) { EndMark(LootEnd.Empty); return; }
             int closer = LootRules.IsLight(targetCargo, facts.KeepCargo) && stealReady ? FindCloser(facts, gm, target, wall) : -1;
             LootEnd end = LootRules.Keep(false, InsideOwnBase(target, wall), targetCargo, facts.KeepCargo, stealReady, closer >= 0, _speculative);
             if (end == LootEnd.Light && closer >= 0)
@@ -391,8 +394,8 @@ namespace CluckWars.Gameplay
             if (_candidates.Count == 0)
             {
                 // Stalled (Maestro, 2026-11-27): nobody carries anything and nobody has for StallSeconds, so the mark goes to a random rival, empty beak included.
-                _dryFor += Runner.DeltaTime;
-                if (!(stealReady && facts.StallSeconds > 0f && _dryFor >= facts.StallSeconds)) return;
+                _dryFor = LootRules.DryClockStep(_dryFor, Runner.DeltaTime, stealReady, facts.StallSeconds, out bool stalledDrawFires);
+                if (!stalledDrawFires) return;
                 GatherCandidates(facts, wall, null, 0f, false);
                 if (_candidates.Count == 0) return;
                 _weights.Clear();

@@ -1254,29 +1254,32 @@ namespace CluckWars.Balance
                         float room = CapacityOf(s) - ch.Cargo;
                         bool allowed = LootRules.MayDraw(stealLeft, loot.LeadSeconds, _time, loot.OpeningSeconds, _time - ch.LootUnpaidEndAt, loot.RedrawGapSeconds, room, false);
                         if (!allowed) ch.LootDryFor = 0f;   // the stalled draw's clock counts only while a draw is allowed, as the game's
-                        bool drew = allowed && DrawLoot(s, loot, stealLeft <= 1e-4f);
+                        bool drew = allowed && DrawLoot(s, loot, LootRules.StealReady(stealLeft));
                         if (!drew) _result.Counters[s].LootSearchingSeconds += _tick;   // the draw is due and no mark came up: the HUD's searching hex
                     }
                     else if (LootLive(ch))
                     {
-                        bool ready = _time + Eps >= ch.AbReady[ch.LootSlot];
+                        bool ready = LootRules.StealReady(Math.Max(0f, ch.AbReady[ch.LootSlot] - _time));
                         float age = _time - ch.LootSince;
                         for (int m = 0; m < Seats; m++)
                             if (m != s && _c[m].Present && _c[m].MarkTarget == ch.LootTarget) { _result.Counters[s].LootHuntOverlapSeconds += _tick; break; }
                         int marked = ch.LootTarget;
                         // Rule v2, 4a to 4d (LootRules.Keep), the same call the game makes. A removed bird is cleared where he is removed (EndLoot there).
                         float cargo = _c[marked].Cargo;
-                        if (ch.LootSpeculative && cargo > 1e-4f) ch.LootSpeculative = false;   // he carries something now: the ordinary rules take over
-                        if (ch.LootSpeculative && !InsideOwnBase(marked))
+                        ch.LootSpeculative = LootRules.SpeculativeHolds(ch.LootSpeculative, cargo);   // he carries something now: the ordinary rules take over
+                        bool insideHome = InsideOwnBase(marked);
+                        int realCandidates = 0;
+                        if (ch.LootSpeculative && !insideHome)
                         {
                             // As the game: a random mark on an empty bird gives way once a rival worth marking carries food.
                             GatherLoot(s, loot, marked, loot.MinCargo);
-                            if (_lootCandidates.Count > 0)
-                            {
-                                _result.Counters[s].LootEndedEmpty++;
-                                EndLoot(s, false);
-                                continue;
-                            }
+                            realCandidates = _lootCandidates.Count;
+                        }
+                        if (LootRules.SpeculativeYields(ch.LootSpeculative, insideHome, realCandidates))
+                        {
+                            _result.Counters[s].LootEndedEmpty++;
+                            EndLoot(s, false);
+                            continue;
                         }
                         int closer = LootRules.IsLight(cargo, loot.KeepCargo) && ready ? FindCloserLoot(s, marked, loot) : -1;
                         LootEnd end = LootRules.Keep(false, InsideOwnBase(marked), cargo, loot.KeepCargo, ready, closer >= 0, ch.LootSpeculative);
@@ -1370,8 +1373,8 @@ namespace CluckWars.Balance
                 if (_lootCandidates.Count == 0)
                 {
                     // Stalled (Maestro, 2026-11-27), as the game's TryDraw: nobody carries anything and nobody has for StallSeconds: a random rival, empty beak included.
-                    _c[s].LootDryFor += _tick;
-                    if (!(stealReady && loot.StallSeconds > 0f && _c[s].LootDryFor >= loot.StallSeconds)) return false;
+                    _c[s].LootDryFor = LootRules.DryClockStep(_c[s].LootDryFor, _tick, stealReady, loot.StallSeconds, out bool stalledDrawFires);
+                    if (!stalledDrawFires) return false;
                     GatherLoot(s, loot, -1, 0f, false);
                     if (_lootCandidates.Count == 0) return false;
                     _lootWeights.Clear();
