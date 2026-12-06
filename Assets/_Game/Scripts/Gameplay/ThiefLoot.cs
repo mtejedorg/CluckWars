@@ -22,9 +22,11 @@ namespace CluckWars.Gameplay
     /// <c>Overdue</c> once the mark is old with Steal ready (it stays); a mark old with Steal on cooldown moves, unpaid. Rule v2 (2026-11-26): only a rival
     /// who carries food and is not hidden, shelled or inside his own base is a candidate (<see cref="LootRules.Eligible"/>), a bird near his own base weighs
     /// less (<see cref="LootPickRules.HomeFactor"/>), and a live mark ends unpaid when its bird is gone, goes home, empties his beak or is light and a
-    /// closer bird exists (<see cref="LootRules.Keep"/>). The last marked rival, paid or not, is never picked next (unless the only rival in the match). All
-    /// local state is rebuilt from the replicated fields except the last-marked memory and the time of the last unpaid end, which are authority-local like
-    /// the Death Mark's.
+    /// closer bird exists (<see cref="LootRules.Keep"/>). The last marked rival, paid or not, is never picked next (unless the only rival in the match). The
+    /// replicated fields (<see cref="MarkedTarget"/>, <see cref="State"/>, <see cref="AgeTimer"/>) carry the live mark across an authority handoff; the
+    /// authority-local fields are lost with it and restart at their defaults on the new authority: the last-marked memory (<c>_hasLast/_last</c>, so the
+    /// previous rival may be picked again), the time of the last unpaid end (<c>_unpaidEndAt</c>, the redraw gap restarts), the stalled draw's clock
+    /// (<c>_dryFor</c>) and the speculative flag (<c>_speculative</c>: a speculative mark on a bird that carries nothing then ends as Empty on the new authority).
     /// </remarks>
     [RequireComponent(typeof(ChickenController))]
     [RequireComponent(typeof(NetworkObject))]
