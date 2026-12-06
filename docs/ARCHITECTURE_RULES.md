@@ -253,26 +253,26 @@ Runtime code is five assemblies stacked bottom to top, and the compiler enforces
 - Status: CURRENT
 
 ### ARCH-LAY-15 — Name every colour and juice timing that carries gameplay meaning
-- Rule: A colour that carries gameplay meaning (carry level, health, a status, a removed chicken) is a named constant in `FeedbackTuning` (or a `FeedbackPaletteSO` entry it exposes), and every consumer uses it. The same goes for a juice timing. A texture pixel, a serialized prefab default, or an alpha rebuild of a colour it already has stays where it is. Do not add a serialized field to a shipped palette asset without re-authoring it, because the new field reads as black.
+- Rule: A colour that carries gameplay meaning (carry level, health, a status, a removed chicken) has one named home that every consumer uses. The home depends on who tunes it (ruling D02, 2026-11-14): a colour a designer tunes live lives on the palette asset (`FeedbackPaletteSO`, exposed through `FeedbackTuning`); a colour derived in code (a ramp, a computed tint) stays a named constant in `FeedbackTuning`. The same goes for a juice timing. A texture pixel, a serialized prefab default, or an alpha rebuild of a colour it already has stays where it is. Do not add a serialized field to a shipped palette asset without re-authoring it, because the new field reads as black.
 - Why: a single source of truth prevents silent disagreement between, for example, a bar and its number.
 - Enforced by: TEST `WorldBarRampTests.TheCargoNumber_TakesTheBarsOwnRamp_AndNeitherHoldsALiteral`, `PlayerPaletteTests.NoOtherFile_DefinesItsOwnCopyOfThePlayerColours` (specific colours only); NONE in general
 - Audit check: `git grep -n "new Color(" -- Assets/_Game/Scripts/Visuals Assets/_Game/Scripts/UI ':!*FeedbackTuning.cs' ':!*FeedbackPaletteSO.cs'`, then classify each hit against the exemptions above.
 - Proposed guard: a counted allow-list scan of `new Color(` literals outside `FeedbackTuning`, `FeedbackPaletteSO` and `PlayerColors`, in the style of `SceneObjectAccessTests.AllowedFinds`.
 - Source: docs/CONVENTIONS.md:261-262; M/feedback-icons-decisions-2026-11-07.md:15 (D3: colours in a config ScriptableObject)
-- Status: PARTIAL (which colours belong in the palette SO and which in code constants is open question Q1)
+- Status: PARTIAL (the split is settled by ruling D02, 2026-11-14; only player colours and two aliases are guarded)
 
 ## 3.2 Dependency injection, services and scene objects (ARCH-DI)
 
 A dependency arrives one way (a `Construct()` parameter) and a scene object is found one way (a registry or a static accessor). Source guards in `SelfInjectTests` and `SceneObjectAccessTests` hold most of this. The gaps: service boundaries in Presentation, the `HasInstance` ban outside one file, and static fields that are never reset.
 
 ### ARCH-DI-01 — Put every service behind its interface
-- Rule: "Never call Fusion, UGS, or Unity Input directly from gameplay code." Use `INetworkService`, `IUGSService`, `IAudioService`, `IInputProvider`, `ILogService`. Swapping an implementation is one `To<>()` binding in `ProjectInstaller`.
+- Rule: Use `INetworkService`, `IUGSService`, `IAudioService`, `IInputProvider`, `ILogService`. Swapping an implementation is one `To<>()` binding in `ProjectInstaller`. Ruling D05 (2026-11-14): session and lobby lifecycle (start, host, join, shutdown, session list) goes only through `INetworkService`; `NetworkBehaviour`, `[Rpc]`, `GetInput` and `Runner.Spawn` are ordinary gameplay code. UGS is touched only by `IUGSService`, device input only by the input providers. The purpose is that parts of the code stay agnostic of each other (events, no part reaching into another), not that Fusion is hidden.
 - Why: replaceability (TDD guiding priority 2): the backend, the network stack and audio can be swapped without touching game logic.
 - Enforced by: COMPILER (only App references `Unity.Services.*`; Core and Gameplay do not reference `Unity.InputSystem`; pinned by `AssemblyLayoutTests.EveryAsmdef_KeepsExactlyItsReferences`); NONE for device reads in Presentation outside `Scripts/Input`, legacy `UnityEngine.Input`, and audio played around `IAudioService`
 - Audit check: `git grep -nE "Keyboard\.current|Mouse\.current|Touchscreen\.current|Gamepad\.current|UnityEngine\.Input\.|Input\.Get" -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Input' ':!Assets/_Game/Scripts/Editor'` and `git grep -nE "PlayOneShot|PlayClipAtPoint" -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Audio' ':!Assets/_Game/Scripts/Editor'` should both print nothing (or only listed dev tools).
 - Proposed guard: a `RuntimeFiles()` scan with a counted allow-list that bans device reads outside `Scripts/Input` and `PlayOneShot`/`PlayClipAtPoint` outside `Scripts/Audio`.
 - Source: docs/CONVENTIONS.md:11, CLAUDE.md "Key constraints", docs/TDD.md:14, docs/TDD.md:61
-- Status: PARTIAL (what "never call Fusion directly from gameplay" means, given that every gameplay object is a Fusion NetworkBehaviour, is open question Q3)
+- Status: PARTIAL (the Fusion reading is settled by ruling D05, 2026-11-14; the lifecycle half has no guard)
 
 ### ARCH-DI-02 — Bind services in the two installers only
 - Rule: There are two contexts. `ProjectInstaller` is project scope (app-wide services, registries, log) and survives scene loads. `GameInstaller` is scene scope (Game.unity: `INetworkService`, `IArenaReadiness`).
@@ -1043,7 +1043,7 @@ This table lists every rule whose Enforced-by line includes CONVENTION or NONE, 
 | 35 | ARCH-DATA-07 | Exact-boundary verdicts in the other four pure rule files | One "exactly at the limit is accepted" test per rule file | S |
 | 36 | ARCH-DI-03 | The `Ensure` argument is a field `Construct` sets, and the call comes first | Source test pairing each `Ensure(this, X != null)` with an assignment to `X` in `Construct` | M || 37 | ARCH-DI-04 | What the two allow-listed renderer files may do | Narrow the allow-list from whole files to the one `Log` helper body | S |
 | 38 | ARCH-DI-06 | Container registration in a future scene installer | Apply the existing test to every `MonoInstaller` other than `ProjectInstaller` | S |
-| 39 | ARCH-DI-09 | "Never a static" for services (`FeedbackPalette.Current`, `AbilityTargeting.Mode` exist) | Settle open question Q5 first | — |
+| 39 | ARCH-DI-09 | "Never a static" for services (`FeedbackPalette.Current`, `AbilityTargeting.Mode` exist) | Ruling D07 (2026-11-14) settled it: ARCH-DI-09 | — |
 | 40 | ARCH-DI-10 | A new registry not added to `SceneObjectAccessTests` | Reflection: every static `IReadOnlyList<T>` named `Active*` is in the tested list | S |
 | 41 | ARCH-DI-16 | The fallback-and-warn pattern on every installer slot | Reflection over `ProjectInstaller`'s serialized SO fields: each is assigned on `ProjectContext.prefab` | S |
 | 42 | ARCH-NET-18 | One-shot press getters read by diagnostics | Source scan of Diagnostics and AbilityLab for `GetAbility[1-4]Pressed` | S |

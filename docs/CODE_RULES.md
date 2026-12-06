@@ -420,12 +420,12 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Status: CURRENT (implicit rule, written down here)
 
 ### CODE-UI-08 — Give colours and timings of gameplay meaning one named home
-- Rule: A colour that carries gameplay meaning (carry level, health, a status, a removed chicken) and a juice timing is a named constant in `FeedbackTuning`, used by every consumer; player colours have one definition (`Gameplay/PlayerColors.cs`, `PlayerPalette` forwards). A Gameplay file cannot name `FeedbackTuning`: its colour stays local with a comment. Owner D3 (2026-11-07): per-state ability accent colours live in a config ScriptableObject so they are easy to change.
+- Rule: A colour that carries gameplay meaning (carry level, health, a status, a removed chicken) and a juice timing has one named home used by every consumer: a colour a designer tunes live lives on the palette asset (`FeedbackPaletteSO`), a colour derived in code (a ramp, a computed tint) is a named constant in `FeedbackTuning` (ruling D02, 2026-11-14); player colours have one definition (`Gameplay/PlayerColors.cs`, `PlayerPalette` forwards). A Gameplay file cannot name `FeedbackTuning`: its colour stays local with a comment. Owner D3 (2026-11-07): per-state ability accent colours live in a config ScriptableObject so they are easy to change.
 - Why: copies drift; a serialized field added to a shipped palette asset reads black until re-authored (CODE-ASSET-13).
 - Enforced by: TEST `PlayerPaletteTests.NoOtherFile_DefinesItsOwnCopyOfThePlayerColours`, `GameplayPresentationBoundaryTests.TheTwoSimulationConstants_LiveInGameplay_AndFeedbackTuningIsTheSameValue`, `FeedbackPaletteTests.AccentKey_KeepsItsSerializedNumbers_AndLivesWithTheAbilities`; since 2026-11-17 the Hunt marker and bracket colour per state has one home in `HuntRules`, pinned by `HuntRulesTests.BracketColour_ArmingSeatLiveLegalYellowLiveBlockedRed` and `MarkMarkerGeometryTests.Uss_FarChipIsTheRedPill_SameRedAsTheHexChip`; since BL-227 the Warrior kits' three colours (`WarriorFreshColor`, `WarriorDebtColor`, `WarriorLockColor`) are pinned in the shipped palette asset and kept apart from the loot, yolk, stun, hunt and player colours by `WarriorFeedbackTests.ThePaletteColours_AreInTheShippedAsset_AndReadApartFromTheOtherMarks`, and `TakePopColourTests` (the `TAKE +n` pop is drawn in `WarriorDebtColor`), `WarriorFeedbackTests.TheFeedback_IsLocalPresentation_NoNetworkStateNoRpc_NoLiteralColours` bars literal colours in `WarriorFeedback`; rest CONVENTION
 - Audit check: `git grep -n -E "new Color(32)?\(" HEAD -- Assets/_Game/Scripts/Visuals Assets/_Game/Scripts/UI Assets/_Game/Scripts/Input` outside `FeedbackTuning.cs` and palette files; each hit is a texture pixel, a prefab default or an alpha rebuild, or a finding.
 - Source: docs/CONVENTIONS.md:259-263, M:feedback-icons-decisions-2026-11-07.md:15; icons thread 2026-11-07 (owner)
-- Status: PARTIAL (only player colours and two aliases are guarded; code-constant vs palette-SO split is open question Q3; same rule as ARCH-LAY-15)
+- Status: PARTIAL (only player colours and two aliases are guarded; the split is settled by ruling D02, 2026-11-14; same rule as ARCH-LAY-15)
 
 ### CODE-UI-09 — Draw the local player's status stack above everyone else's
 - Rule: The local player's badges and stack are always drawn on top of other chickens' (E9c).
@@ -724,11 +724,11 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Status: CURRENT
 
 ### CODE-TEST-09 — Build every platform from one clean commit
-- Rule: Build every platform of a session from one commit (`merge.ps1` flags an SHA mismatch); never build a player from a dirty tree; CLI builds need the cloud project id (CW-200).
+- Rule: Build every platform of a session from one commit (`merge.ps1` flags an SHA mismatch); never build a player from a dirty tree; run `git status` before any build or batch run and never a broad `git checkout --` or `git stash`, because other sessions share the tree (ruling D13, 2026-11-14); CLI builds need the cloud project id (CW-200).
 - Why: a dirty tree bakes another session's work in; mixed SHAs make cross-peer results meaningless.
 - Enforced by: CONFIG (`merge.ps1` SHA-mismatch flag); rest CONVENTION
 - Audit check: `git status --porcelain` is empty (apart from the known `ProjectSettings/` churn) before the build command runs.
-- Source: docs/TEST_STRATEGY.md:52, M:test-session-2026-10-20-learnings.md:15
+- Source: docs/TEST_STRATEGY.md:52, M:test-session-2026-10-20-learnings.md:15; M:parallel-sessions-share-the-tree.md; ratified as a rule by Maestro on 2026-11-14 (ruling D13)
 - Status: PARTIAL
 
 ### CODE-TEST-10 — After adding an RPC with authority checks, run `shared4` and count rejections
