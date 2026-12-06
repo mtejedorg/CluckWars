@@ -138,7 +138,7 @@ etc.) aren't relevant to this Unity/C# project and aren't routed to.
 - **`LogLevel` alias** in files that import both `CluckWars.Logging` and `Fusion`: `using LogLevel = CluckWars.Logging.LogLevel;`
 - **`ChickenClass : byte`** — backing type is byte for Fusion serialisation. Don't change.
 - **URP materials only** — no Built-in RP shaders.
-- **Animation + VFX are local** — `ChangeDetector` + `Render()`, never RPC'd.
+- **Animation + VFX are local** — never RPC'd. A one-shot moment is a networked byte event id bumped by the state authority and observed locally, never reset (ARCH-EVT-02); continuous replicated state is read with a `ChangeDetector` in `Render()` or polled (ARCH-EVT-06).
 - **UXML/USS only** for menu UI — no procedural UGUI.
 - **SOs use `SO` suffix**, live in `Assets/_Game/Data/`.
 - **New abilities**: extend `AbilityBaseSO`, register in `AbilityRegistrySO`, author `AbilityCategory` + `BotRole`.
