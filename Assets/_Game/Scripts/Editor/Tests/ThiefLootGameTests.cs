@@ -311,6 +311,32 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void TheShippedThiefAsset_LootMarkFacts_MatchItsFields_AndTheShippedV2Numbers()
+        {
+            var thief = AssetDatabase.LoadAssetAtPath<ThiefPassiveSO>("Assets/_Game/Data/Abilities/Passives/Thief.asset");
+            Assert.IsNotNull(thief, "Thief.asset must load as a ThiefPassiveSO");
+            var f = thief.LootMark;
+            // Literals are pinned on purpose (BL-239): a tripwire on the shipped v2 numbers; a deliberate retune updates this test.
+            var expected = new (string name, float fact, float field, float shipped)[]
+            {
+                ("MinCargo", f.MinCargo, thief.LootMinCargo, 6f),
+                ("FallbackMinCargo", f.FallbackMinCargo, thief.LootFallbackMinCargo, 1f),
+                ("StallSeconds", f.StallSeconds, thief.LootStallSeconds, 5f),
+                ("HomeRadius", f.HomeRadius, thief.LootHomeRadius, 8f),
+                ("HomeMinWeight", f.HomeMinWeight, thief.LootHomeMinWeight, 0.05f),
+                ("KeepCargo", f.KeepCargo, thief.LootKeepCargo, 3f),
+                ("SwitchSlackMeters", f.SwitchSlackMeters, thief.LootSwitchSlackMeters, 3f),
+                ("OpeningSeconds", f.OpeningSeconds, thief.LootOpeningSeconds, 5f),
+                ("RedrawGapSeconds", f.RedrawGapSeconds, thief.LootRedrawGapSeconds, 1.5f),
+            };
+            foreach (var e in expected)
+            {
+                Assert.AreEqual(e.field, e.fact, 1e-6f, $"{e.name}: LootMark must carry the authored field");
+                Assert.AreEqual(e.shipped, e.fact, 1e-4f, $"{e.name}: shipped v2 number changed (update this test on a deliberate retune)");
+            }
+        }
+
+        [Test]
         public void NoLootValue_LivesOnTheStealAbility()
         {
             string snatch = RuntimeSourceGuardTests.Code(SnatchPath);
