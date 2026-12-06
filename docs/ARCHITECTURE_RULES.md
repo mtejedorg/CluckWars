@@ -38,7 +38,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 
 The index uses the first (primary) mechanism of each entry. An entry whose Status is PARTIAL also carries a CONVENTION or NONE part, and that part appears in section 7.
 
-**Path shorthand:** `Scripts/` = `Assets/_Game/Scripts/`; `Tests/` = `Assets/_Game/Scripts/Editor/Tests/`; `M/<file>` = the project's auto-memory folder `C:\Users\MARCO\.claude\projects\C--Users-MARCO-Documents-GitHub-CluckWars\memory\<file>`, which is outside the repo; `.claude/CLAUDE.md` is git-ignored and was read from disk. A bare `:N` after a test name is a line in that test's file.
+**Path shorthand:** `Scripts/` = `Assets/_Game/Scripts/`; `Tests/` = `Assets/_Game/Scripts/Editor/Tests/`; `M/<file>` = the project's auto-memory folder `C:\Users\MARCO\.claude\projects\C--Users-MARCO-Documents-GitHub-CluckWars\memory\<file>`, which is outside the repo; `CLAUDE.md` is the root project config (it absorbed the git-ignored `.claude/CLAUDE.md` on 2026-11-18); cites of the old `.claude/CLAUDE.md:N` were re-pointed to section names. A bare `:N` after a test name is a line in that test's file.
 
 **Not covered here.** Progression-system rules, such as polling round end and never using a ChangeDetector for it (M/progression-system-plan.md:15), live on the progression branch. No progression code exists at `b7c2616e`.
 
@@ -150,14 +150,14 @@ Runtime code is five assemblies stacked bottom to top, and the compiler enforces
 - Rule: Runtime code is `CluckWars.Core` < `Gameplay` < `Presentation` < `Diagnostics` < `App`, and each references only the ones to its left. "Never add an upward reference to make something compile." Move the type down, or put an interface in the lower layer and bind the implementation in an installer (ARCH-EVT-13).
 - Why: a lower layer that names an upper type no longer compiles, which keeps the simulation free of presentation.
 - Enforced by: COMPILER (asmdef references); TEST `AssemblyLayoutTests.EveryAsmdef_KeepsExactlyItsReferences` (Tests/AssemblyLayoutTests.cs:195), `AssemblyLayoutTests.TheCompiledAssemblies_ReferenceOnlyTheLayersBelow` (:239), `GameplayPresentationBoundaryTests.NoGameplayFile_ImportsVisualsOrUi` (Tests/GameplayPresentationBoundaryTests.cs:102)
-- Source: docs/CONVENTIONS.md:478-480, docs/CONVENTIONS.md:494, .claude/CLAUDE.md:77, docs/STATE.md:132; owner decision D5b 2026-11-12 (M/arch-audit-decisions-2026-11-12.md:18)
+- Source: docs/CONVENTIONS.md:478-480, docs/CONVENTIONS.md:494, CLAUDE.md "Key constraints", docs/STATE.md:132; owner decision D5b 2026-11-12 (M/arch-audit-decisions-2026-11-12.md:18)
 - Status: CURRENT
 
 ### ARCH-LAY-02 — Give a new top-level Scripts folder an .asmref and a FolderAssembly row
 - Rule: A new top-level folder under `Scripts/` compiles into `Assembly-CSharp` until it gets a `<Assembly>.asmref` (`{ "reference": "CluckWars.<Layer>" }`). Add the file, then add the folder to `AssemblyLayoutTests.FolderAssembly`. A subfolder of an existing folder needs nothing.
 - Why: without the asmref, the folder falls outside the five assemblies and their reference rules.
 - Enforced by: TEST `AssemblyLayoutTests.EveryScript_CompilesIntoTheAssemblyOfItsFolder` (Tests/AssemblyLayoutTests.cs:132), `AssemblyLayoutTests.EveryFolder_HasExactlyTheAssemblyFileItShould` (:167)
-- Source: docs/CONVENTIONS.md:496, .claude/CLAUDE.md:77
+- Source: docs/CONVENTIONS.md:496, CLAUDE.md "Key constraints"
 - Status: CURRENT
 
 ### ARCH-LAY-03 — Put no Editor folder inside a runtime folder
@@ -186,7 +186,7 @@ Runtime code is five assemblies stacked bottom to top, and the compiler enforces
 - Why: a NetworkBehaviour in an unlisted assembly compiles, passes most tests, and throws "has not been weaved" at spawn.
 - Enforced by: TEST `WeavingGuardTests.EveryAssemblyWithNetworkCode_IsStampedAndListed` (Tests/WeavingGuardTests.cs:117), `WeavingGuardTests.EveryNetworkBehaviour_IsWeaved` (:93), `AssemblyLayoutTests.TheWeaveList_NamesAllFiveAssemblies_AndTheNetworkTypesLiveWhereTheGuardLooks` (Tests/AssemblyLayoutTests.cs:255); ASSEMBLY CONFIG; CONVENTION for the same-commit and `Library/Bee` steps
 - Audit check: for each commit that adds or renames an `.asmdef`, run `git show --stat <sha>` and confirm it also touches `NetworkProjectConfig.fusion`. After a config-only weave edit, confirm `Library/Bee` was deleted before a green `WeavingGuardTests` is trusted.
-- Source: docs/CONVENTIONS.md:495, .claude/CLAUDE.md:77, docs/STATE.md:109
+- Source: docs/CONVENTIONS.md:495, CLAUDE.md "Key constraints", docs/STATE.md:109
 - Status: PARTIAL (weaving is checked by reflection only on assemblies named `Assembly-CSharp` or `CluckWars.*`, Tests/WeavingGuardTests.cs:36-40; the process steps are review only)
 
 ### ARCH-LAY-07 — Treat internal as "this assembly" and expose no internals to tests
@@ -271,7 +271,7 @@ A dependency arrives one way (a `Construct()` parameter) and a scene object is f
 - Enforced by: COMPILER (only App references `Unity.Services.*`; Core and Gameplay do not reference `Unity.InputSystem`; pinned by `AssemblyLayoutTests.EveryAsmdef_KeepsExactlyItsReferences`); NONE for device reads in Presentation outside `Scripts/Input`, legacy `UnityEngine.Input`, and audio played around `IAudioService`
 - Audit check: `git grep -nE "Keyboard\.current|Mouse\.current|Touchscreen\.current|Gamepad\.current|UnityEngine\.Input\.|Input\.Get" -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Input' ':!Assets/_Game/Scripts/Editor'` and `git grep -nE "PlayOneShot|PlayClipAtPoint" -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Audio' ':!Assets/_Game/Scripts/Editor'` should both print nothing (or only listed dev tools).
 - Proposed guard: a `RuntimeFiles()` scan with a counted allow-list that bans device reads outside `Scripts/Input` and `PlayOneShot`/`PlayClipAtPoint` outside `Scripts/Audio`.
-- Source: docs/CONVENTIONS.md:11, .claude/CLAUDE.md:65, docs/TDD.md:14, docs/TDD.md:61
+- Source: docs/CONVENTIONS.md:11, CLAUDE.md "Key constraints", docs/TDD.md:14, docs/TDD.md:61
 - Status: PARTIAL (what "never call Fusion directly from gameplay" means, given that every gameplay object is a Fusion NetworkBehaviour, is open question Q3)
 
 ### ARCH-DI-02 — Bind services in the two installers only
@@ -289,7 +289,7 @@ A dependency arrives one way (a `Construct()` parameter) and a scene object is f
 - Enforced by: TEST `SelfInjectTests.NoRuntimeFile_InjectsItselfOrLocatesAService_OutsideTheHelper` (Tests/SelfInjectTests.cs:222; exempts `Scripts/Installers/`, `SelfInject.cs` and the two renderer features); CONVENTION for the argument and the call position
 - Audit check: `git grep -n "SelfInject.Ensure(this" -- Assets/_Game/Scripts`. For each hit, the second argument must test a field that `Construct` assigns, and the call must precede the first use of a dependency in that method.
 - Source: docs/CONVENTIONS.md:32-50, docs/STATE.md:152
-- Status: PARTIAL (`.claude/CLAUDE.md:66` still prescribes the banned form; see Appendix A)
+- Status: PARTIAL (root `CLAUDE.md` "Key constraints" now prescribes the allowed form; Appendix A row marked FIXED)
 
 ### ARCH-DI-04 — Let only the two renderer features borrow the project logger
 - Rule: `CWHazeFeature` and `MarkScreenFeature` are renderer-feature assets with no injection point. They "borrow the project logger for one error line". Each has a private static `Log.Error` that returns while `ProjectContext.HasInstance` is false (so a renderer never creates the ProjectContext in Edit mode), resolves `ILogService` through `ProjectContext.Instance.Container.TryResolve<ILogService>()`, and reports once per session. No other runtime file may do this.
@@ -412,7 +412,7 @@ Photon Fusion 2 in Shared Mode: each peer is state authority over its own chicke
 - Enforced by: NONE (true at `b7c2616e`: 10 overrides, 9 open with the gate, and `AbilityController` records an authority change and then returns when not authoritative, Scripts/Gameplay/AbilityController.cs:332-341)
 - Audit check: `git grep -n -A4 "override void FixedUpdateNetwork" -- Assets/_Game/Scripts`. Every body's first statement is the gate, or the `AbilityController` form.
 - Proposed guard: a source test over every `FixedUpdateNetwork` override found in `RuntimeFiles()`: the first statement is `if (!HasStateAuthority) return;`, or the file is on an allow-list with a reason (`AbilityController`).
-- Source: docs/CONVENTIONS.md:15, docs/CONVENTIONS.md:97-99, .claude/CLAUDE.md:67
+- Source: docs/CONVENTIONS.md:15, docs/CONVENTIONS.md:97-99, CLAUDE.md "Key constraints"
 - Status: CURRENT
 
 ### ARCH-NET-02 — Write foreign state only through an RPC to its state authority
@@ -421,7 +421,7 @@ Photon Fusion 2 in Shared Mode: each peer is state authority over its own chicke
 - Enforced by: TEST for specific state only: `FoodTransferRulesTests.CargoIsCredited_OnlyFromASettlement_OrAFlushThatCouldNotBeSent` (Tests/FoodTransferRulesTests.cs:537; allow-list of seven `Cargo +=` sites: three settlements, `AddToHold`, `RPC_CreditExecuteLoot`, `CreditExecuteBounty`, `RPC_SettleMarkedSteal`), `ComebackRulesTests.NoOtherFile_AssignsTheFlag` (Tests/ComebackRulesTests.cs); NONE in general
 - Audit check: list `[Networked]` properties whose setter is not private (`git grep -nE "\[Networked\].*\{ *get; *set; *\}" -- Assets/_Game/Scripts`), then grep each property name for assignments outside its declaring file.
 - Proposed guard: a reflection test that every `[Networked]` property setter in `CluckWars.*` is private (counted allow-list), so a foreign write does not compile.
-- Source: docs/CONVENTIONS.md:15, docs/CONVENTIONS.md:101-108, .claude/CLAUDE.md:67; audit rule set B.1 (section 5)
+- Source: docs/CONVENTIONS.md:15, docs/CONVENTIONS.md:101-108, CLAUDE.md "Key constraints"; audit rule set B.1 (section 5)
 - Status: CURRENT (at `b7c2616e`, 69 one-line `[Networked]` properties have a public `set`, so the compiler cannot help)
 
 ### ARCH-NET-03 — Give every RPC an RpcInfo and check the sender before any write
@@ -496,7 +496,7 @@ Photon Fusion 2 in Shared Mode: each peer is state authority over its own chicke
 - Why: the callback runs before `Spawned()` on any peer; despawning mid-`Spawn` is not safe.
 - Enforced by: CONVENTION
 - Audit check: `git grep -n "onBeforeSpawned" -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Editor'`. Read each lambda: no `Despawn`, and no early `return` before the object's `LifetimeTimer` or its required fields are set.
-- Source: docs/CONVENTIONS.md:195-211, docs/CONVENTIONS.md:338-340, .claude/CLAUDE.md:76
+- Source: docs/CONVENTIONS.md:195-211, docs/CONVENTIONS.md:338-340, CLAUDE.md "Key constraints"
 - Status: CURRENT
 
 ### ARCH-NET-13 — Give networked and serialized enums a sane zero, byte backing and an ordinal pin
@@ -505,7 +505,7 @@ Photon Fusion 2 in Shared Mode: each peer is state authority over its own chicke
 - Enforced by: TEST `ContractsAndEnumsTests.NetworkedEnums_ZeroMember_IsTheCorrectUninitialisedState` (Tests/ContractsAndEnumsTests.cs:109), `ContractsAndEnumsTests.NetworkedEnums_AreByteBacked` (:33), `ContractsAndEnumsTests.ChickenClass_KeepsItsAuthoredNumbering` (:82), `EffectWindowTests.ZoneEffect_IsPinned` (Tests/EffectWindowTests.cs:96), `EffectWindowTests.ControlKind_AndControlState_ArePinned` (:103), `AbilityTraitTests.AbilityJob_ValuesArePinned` (Tests/AbilityTraitTests.cs:119), `ChickenClassTableTests.ChickenClassFlags_ValuesArePinned` (Tests/ChickenClassTableTests.cs:98), `ThiefLootGameTests.LootState_HasASaneZero_ByteBacking_AndAPinnedOrdinal`; NONE for unpinned ones (`MatchEventKind` beyond `None == 0`, `ComebackGrant`, `CastArchetype`) and for any new enum
 - Audit check: for each enum type used as a `[Networked]` property, an `[Rpc]` parameter or a serialized SO field, `git grep -n "<EnumName>" -- Assets/_Game/Scripts/Editor/Tests` should show an ordinal pin (`Pin(` or per-value asserts).
 - Proposed guard: a reflection test that collects the enum types of every `[Networked]` property and `[Rpc]` parameter in `CluckWars.*` and requires each to appear in one central pinned-enum table, naming any newcomer.
-- Source: docs/CONVENTIONS.md:189-193, docs/CONVENTIONS.md:245, docs/CONVENTIONS.md:257, docs/CONVENTIONS.md:375-377, .claude/CLAUDE.md:70, Scripts/Abilities/AbilityJob.cs:8-10, docs/STATE.md:87
+- Source: docs/CONVENTIONS.md:189-193, docs/CONVENTIONS.md:245, docs/CONVENTIONS.md:257, docs/CONVENTIONS.md:375-377, CLAUDE.md "Key constraints", Scripts/Abilities/AbilityJob.cs:8-10, docs/STATE.md:87
 - Status: PARTIAL
 
 ### ARCH-NET-14 — Never change networked layout to tidy code
@@ -586,7 +586,7 @@ Presentation (visuals, animation, audio, HUD) learns about gameplay by reading r
 - Enforced by: TEST `GameplayPresentationBoundaryTests.Gameplay_CallsNoOneShotPresentation` (Tests/GameplayPresentationBoundaryTests.cs:87), `CastPresentationTests.Gameplay_NoLongerPlaysTheCastAnimationOrSound_SourceGuard`; NONE for presentation inside an RPC body in a Presentation-assembly behaviour
 - Audit check: `git grep -n -A25 "\[Rpc(" -- Assets/_Game/Scripts | grep -nE "Animator|SetTrigger|PlaySFX|ApplyShake|ParticleSystem|FloatingText"` must print nothing.
 - Proposed guard: run the pattern list of `Gameplay_CallsNoOneShotPresentation` over every `[Rpc]` method body found by reflection in every `CluckWars.*` assembly, extracted with `AssassinExecuteCreditTests.MethodBody`.
-- Source: docs/CONVENTIONS.md:17-18, docs/TDD.md:281, docs/TDD.md:389, .claude/CLAUDE.md:72
+- Source: docs/CONVENTIONS.md:17-18, docs/TDD.md:281, docs/TDD.md:389, CLAUDE.md "Key constraints"
 - Status: PARTIAL
 
 ### ARCH-EVT-02 — Announce a one-shot moment by bumping a networked byte event id, and never reset it
@@ -705,7 +705,7 @@ Code outside the ability folder asks an ability what it does, never which class 
 - Rule: A new ability extends `AbilityBaseSO`, is registered in `AbilityRegistrySO`, and authors `AbilityCategory` + `BotRole`. Adding one costs its class plus the registry asset, "0 other code files".
 - Why: up to 20 consumers used to be keyed on the concrete type (docs/STATE.md:91).
 - Enforced by: TEST `AbilitySystemTests.Registry_ContainsEveryAbilityAsset_AndNothingElse` (Tests/AbilitySystemTests.cs:44), `AbilitySystemTests.Registry_HasNoNullOrDuplicateEntries` (:63), `AbilitySystemTests.EveryAbility_ResolvesToAConcreteBotRole` (:186), `AbilitySystemTests.AbilityIconStyle_CoversEveryConcreteAbilityType` (:316)
-- Source: .claude/CLAUDE.md:75, docs/STATE.md:91
+- Source: CLAUDE.md "Key constraints", docs/STATE.md:91
 - Status: CURRENT
 
 ### ARCH-DATA-02 — Ask an ability what it does, never which class it is
@@ -830,7 +830,7 @@ One log path, a fixed line format, and one rule for which failures are loud: a w
 - Rule: "All log output goes through `ILogService`. No ad-hoc `Debug.Log`." This bans `Debug.Log*` and `Debug.Assert*` in runtime code outside `Scripts/Logging`. Pass a `Source` tag on every call. `ProjectInstaller` builds the log service first and reports its own missing slots through it.
 - Why: one path that obeys `_logMinLevel`, carries the standard prefix, and can be merged across devices (DI-6).
 - Enforced by: TEST `RuntimeSourceGuardTests.NoRuntimeFile_CallsDebugLog_OutsideTheLoggingService` (Tests/RuntimeSourceGuardTests.cs:56), `RuntimeSourceGuardTests.TheDebugLogGuard_MatchesWhatItIsMeantToCatch` (:65)
-- Source: docs/CONVENTIONS.md:14, .claude/CLAUDE.md:68, docs/STATE.md:151
+- Source: docs/CONVENTIONS.md:14, CLAUDE.md "Key constraints", docs/STATE.md:151
 - Status: CURRENT
 
 ### ARCH-ERR-02 — Keep the log line format, and lead an error with its Source line
@@ -1072,13 +1072,13 @@ This table lists every rule whose Enforced-by line includes CONVENTION or NONE, 
 
 ## 8. Appendix A — Stale sources
 
-Every line here was checked against `b7c2616e`. Until a line is fixed, this document wins over it. "Who should fix": **agent** = any agent may edit the doc; **Maestro** = `.claude/CLAUDE.md` is git-ignored, and agents are told not to edit it; **memory** = the main session's memory upkeep.
+Every line here was checked against `b7c2616e`. Until a line is fixed, this document wins over it. "Who should fix": **agent** = any agent may edit the doc; **Maestro** = the root `CLAUDE.md` is the owner's config, and agents are told not to edit it (CODE-PROC-20); **memory** = the main session's memory upkeep.
 
 | Source path:line | What it says | What is true at `b7c2616e` | Who should fix |
 |---|---|---|---|
-| .claude/CLAUDE.md:66 | Self-inject with `if (_log == null) ProjectContext.Instance.Container.Inject(this);` | The only allowed form is `SelfInject.Ensure(this, _log != null)`. The old form fails `SelfInjectTests.NoRuntimeFile_InjectsItselfOrLocatesAService_OutsideTheHelper` (ARCH-DI-03) | Maestro |
-| .claude/CLAUDE.md:72 | "Animation + VFX are local — `ChangeDetector` + `Render()`" | One-shot moments use a networked event-id byte read by `ChickenLocalEvents`; ChangeDetector is only for continuous state on the declaring behaviour (ARCH-EVT-02, ARCH-EVT-06) | Maestro |
-| .claude/CLAUDE.md:111 | cravify skill "for any task touching 3+ scripts/prefabs" | The owner's global rule: do not use cravify / Antigravity unless asked for by name | Maestro |
+| CLAUDE.md "Key constraints" (merged into root CLAUDE.md 2026-11-18) | Self-inject with `if (_log == null) ProjectContext.Instance.Container.Inject(this);` | FIXED: root `CLAUDE.md` "Key constraints" now prescribes `SelfInject.Ensure(this, _log != null)` (ARCH-DI-03) | done |
+| CLAUDE.md "Key constraints" (was CLAUDE.md "Key constraints") | "Animation + VFX are local — `ChangeDetector` + `Render()`" | One-shot moments use a networked event-id byte read by `ChickenLocalEvents`; ChangeDetector is only for continuous state on the declaring behaviour (ARCH-EVT-02, ARCH-EVT-06) | Maestro |
+| .claude/CLAUDE.md:111 (merged into root CLAUDE.md 2026-11-18) | cravify skill "for any task touching 3+ scripts/prefabs" | FIXED: root `CLAUDE.md` "Tools in scope" allows cravify only when Maestro asks by name | done |
 | docs/TESTING.md:260-263 | Do not add a runtime `.asmdef`, because it can break Fusion's IL weaver | Five asmdef-based assemblies are current; the weave-list rule replaced the ban (ARCH-LAY-01, ARCH-LAY-06) | agent |
 | docs/TESTING.md:106-154 | Documents Unity's own MCP (`com.unity.ai.assistant`, relay) as the project's bridge | That server is banned (needs a Pro licence); the bridge is the open-source IvanMurzak Unity-MCP (`ai-game-developer`). Root `CLAUDE.md:57` names it correctly | agent |
 | docs/CONVENTIONS.md:28 | `GameInstaller` binds `MatchConfigSO` | `MatchConfigSO` is bound in `ProjectInstaller` (Scripts/Installers/ProjectInstaller.cs:220), and `GameInstaller` says so (Scripts/Installers/GameInstaller.cs:25-27) | agent |

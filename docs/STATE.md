@@ -484,9 +484,9 @@ No game code changed. Audit of the Claude config files and of MemPalace / graphi
 - **Root `CLAUDE.md`:** new section "Knowledge routing and housekeeping" (files for current truth, MemPalace for why, `graphify-out/graph.json` for C# structure, the wing and what counts as a structural change for the housekeeping skill); "Latest tag" now names the v0.1 builds.
 - **`.claude/` (git-ignored, BL-171 still open):** new `agents/librarian.md` (lookups, and the only agent that edits the rules docs, ruling D13); `SelfInject.Ensure` replaces the old self-injection line in `CLAUDE.md`, `senior-dev.md`, `qa-reviewer.md`; cravify only when Maestro names it; Pixel 10 Pro in `tester.md`; dead permissions removed from `settings.local.json`.
 - **graphify:** `graph.json` was already current (built 2026-11-14, all 618 scripts). `graph.html` regenerated as the community-level view (815 communities); the node-level page cannot be built above 5,000 nodes. Ghost nodes from deleted files remain (BL-174).
-- **Agent workflow (same day):** the lifecycle is written in `.claude/CLAUDE.md` (look up with `librarian`, plan, build, review, docs upkeep by `librarian`, close). `senior-dev` ends its report with a "Docs upkeep" line; `qa-reviewer` reviews against the rules docs. Every agent now has an explicit model (`opus`: `code-architect`, `qa-reviewer`, `mechanics-designer`; `sonnet`: the rest), so none inherits the session's. Seven spec-only agents have Edit and Write disabled (`qa-reviewer`, `tester`, `mechanics-designer`, `narrative-designer`, `audio-designer`, `level-designer`, `ux-designer`). The routing table lives only in `.claude/CLAUDE.md`. `mechanics-designer` and `ui-designer` were rewritten to point at the assets and rule IDs instead of carrying lists that had gone stale (13-ability pool, `MaxHP`, Canvas Scaler, deleted classes).
+- **Agent workflow (same day):** the lifecycle is written in `.claude/CLAUDE.md` (look up with `librarian`, plan, build, review, docs upkeep by `librarian`, close). `senior-dev` ends its report with a "Docs upkeep" line; `qa-reviewer` reviews against the rules docs. Every agent now has an explicit model (`opus`: `code-architect`, `qa-reviewer`, `mechanics-designer`; `sonnet`: the rest), so none inherits the session's. Seven spec-only agents have Edit and Write disabled (`qa-reviewer`, `tester`, `mechanics-designer`, `narrative-designer`, `audio-designer`, `level-designer`, `ux-designer`). The routing table lives only in `CLAUDE.md` "Agent routing" (then `.claude/CLAUDE.md`, merged 2026-11-18). `mechanics-designer` and `ui-designer` were rewritten to point at the assets and rule IDs instead of carrying lists that had gone stale (13-ability pool, `MaxHP`, Canvas Scaler, deleted classes).
 - **Graph limits, measured:** `graph.json` holds 13 incoming references to `ChickenCargo` where a search finds 67 files, so it is for clusters, paths and call overviews; "every user of X" is a Grep. `docs/CODE_RULES.md` CODE-PROC-02/04/05/07 and its stale-line appendix were updated by `librarian` (its first run).
-- **Open:** MemPalace has no drawer for why the match is 40 food / 45 s. `docs/FILE_STRUCTURE.md` is behind the uncommitted `Balance/`, `App/`, `Services/` scripts of another session. `docs/ARCHITECTURE_RULES.md:1046` still lists the `.claude/CLAUDE.md` self-injection line as stale.
+- **Open:** MemPalace has no drawer for why the match is 40 food / 45 s. `docs/FILE_STRUCTURE.md` is behind the uncommitted `Balance/`, `App/`, `Services/` scripts of another session. `docs/ARCHITECTURE_RULES.md` Appendix A listed the `.claude/CLAUDE.md` self-injection line as stale (since fixed in the root `CLAUDE.md`).
 - **Fable policy (same day):** Maestro unlocked Fable ("use it only when necessary or when it means a big upgrade"). It is a per-call escalation, never a default and never pinned in an agent file: CODE-PROC-03 was rewritten by `librarian`, the full text is the "Model policy" paragraph of `~/.claude/CLAUDE.md`, and `.claude/CLAUDE.md`, `code-architect.md`, the `panel` and `architecture-audit` skills and `docs/ARCHITECTURE_RULES.md` no longer give the old "credit pool exhausted" reason. Agent models are unchanged (opus or sonnet in every frontmatter).
 - **`/workflow-audit` skill** (global, `~/.claude/skills/workflow-audit/`): repeats this audit; built to run on sonnet, with every decision in `references/policy.json` and the scripts (`scripts/audit.py` is the entry point). A monthly routine runs it read-only on the 1st.
 - **Haiku for routine work** (owner, 2026-11-17): git handling, renames and known check runs go to `developer-haiku` when they are more than two or three commands; the caller keeps the decisions (CODE-PROC-04, global "Model policy"). The owner also confirmed the three Fable cases.
@@ -645,7 +645,7 @@ The runtime code is now five assemblies, `CluckWars.Core` < `Gameplay` < `Presen
 
 - **Left as is:** `ChickenLocalEventsTests` (presentation folders only: `App`, `Installers` and `Diagnostics` read none of the one-shot counters today), `GameplayPresentationBoundaryTests` (the compiler now stops Gameplay naming a Presentation type; the source guard still covers the call patterns), `RuntimeSourceGuardTests` (scans every folder, `App` included).
 - **Stale file:** `Builds/Windows/CluckWars_Data/Managed/Assembly-CSharp.dll` (2026-11-11) is left over from the previous build. The player does not load it (`ScriptingAssemblies.json` lists the five `CluckWars.*` only), but delete `Builds/Windows` before a release build.
-- **`.claude/CLAUDE.md` line not added** (the agent may not edit it): proposed text is in the phase B hand-back.
+- **`CLAUDE.md` line not added** (the agent may not edit it; then `.claude/CLAUDE.md`): proposed text is in the phase B hand-back.
 - **Owed (live, not verified):** (1) open the Editor once: expect `m_EditorClassIdentifier: Assembly-CSharp::...` to be rewritten in up to 147 places in assets when they are next saved (cosmetic; commit separately), no missing-script warning, no "has not been weaved" in the Console; (2) `tools/run-clients.ps1`, 2 clients + bots, one full round: chickens, piles, bases and the GameManager spawn, no `[SelfInject]` error and no "has not been weaved" / "no IChickenModelPresenter is bound" in either log (Zenject injection across assemblies in a player, spawn-time Fusion registration); hit feedback plays (`HitFeedback` is the only woven Presentation type); (3) a `CLUCKWARS_DEV_TOOLS` build (`Cluck Wars / Build / Test Session`): F1 debug HUD and `-cw_autosolo` still work (the define reaches the five assemblies through `extraScriptingDefines`); (4) Android / IL2CPP build and launch on the phone: managed stripping against the new assemblies was not exercised (the Windows build here is Mono).
 
 ## 🛠 2026-11-13 - Architecture audit fix batch 4, phase A (layering: last cross-layer references removed, files moved; `simplify-abilities`)
@@ -1079,7 +1079,7 @@ Maestro's answers of 10 Nov (spec §12): e9c + note "always draw the player abov
 
 - Installed `unity@unity-agent-plugin` 0.1.8-beta (user scope; skills only, no MCP). `com.unity.pipeline` 0.9.1-exp.1 is in the manifest; Editor 6000.3.14f1 connects on port 7800 alongside the `ai-game-developer` MCP with no conflict. **Decision (Maestro): use both** - MCP for live-Editor work, plugin skills for UI Toolkit / URP, CLI/Pipeline for build / Project Auditor / batch / CI.
 - Verified through `unity command`: game-view screenshot, `script eval`, console, play mode, asset/GameObject/component reads, EditMode run. In the live Editor 1-2 tests failed (`Phase8ChunkD1Tests.FullMound_AtTheMatchCamera_Mobile_centre_...`, a render test; hue 200 vs gold 45). **Confirmed not caused by the package:** in batch mode (`unity test`) with the package the test passes alone and the full EditMode suite is 2476/2476. It is Editor-state dependent when run inside a live Editor session.
-- Staying on Unity 6000.3. When-to-use rules: `.claude/CLAUDE.md` -> Tools in scope.
+- Staying on Unity 6000.3. When-to-use rules: `CLAUDE.md` "Tools in scope".
 
 ---
 
@@ -2989,7 +2989,7 @@ docs or gameplay assets change.** Recorded in `CLAUDE.md` (quick-start step 6) a
 
 Maestro: *"create a section to describe the usage of AI in the development, organization,
 rules and technologies used."* Sourced from `.claude/agents/` (15 specialists), the routing
-table in `.claude/CLAUDE.md`, `.mcp.json`, `docs/CONVENTIONS.md` and
+table in `CLAUDE.md` (then `.claude/CLAUDE.md`), `.mcp.json`, `docs/CONVENTIONS.md` and
 `docs/ANTIGRAVITY_CLI_GUIDE.md` — not written from memory.
 
 Four blocks: **organization** (the 5-step triage → execute → review → record loop, and the
@@ -5975,7 +5975,7 @@ metadata (incl. the Assassin COMBO passive that gates the 3rd ability slot), and
 > the game assembly — full access, zero weaver risk. Revisit the asmdef split deliberately,
 > not before a test session.
 
-**Doc fixes:** `.claude/CLAUDE.md` pointed at `Assets/Scenes/` for the main scenes; they
+**Doc fixes:** `.claude/CLAUDE.md` (merged into root `CLAUDE.md` 2026-11-18) pointed at `Assets/Scenes/` for the main scenes; they
 actually live in `Assets/_Game/Scenes/`. Corrected.
 
 **Known cosmetic inconsistency (not fixed — design call):** the Warrior passive is named

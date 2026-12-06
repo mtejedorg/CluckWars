@@ -28,7 +28,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 
 **IDs.** `CODE-STYLE` naming, placement, language-level conventions, line endings; `CODE-TEXT` player-facing text, localization, numbers from data; `CODE-UI` UI Toolkit, UXML/USS, screenshots; `CODE-AUD` audio; `CODE-ASSET` assets, scenes, prefabs, GUIDs, URP, rigs; `CODE-TEST` testing and verification; `CODE-BUILD` builds, tooling, Unity MCP/CLI, suites, environment; `CODE-PROC` agents, models, branching, commits, docs, backlog; `CODE-DESIGN` balance and design constraints that bind code; `CODE-FOOT` footguns. IDs are permanent: never renumber; retire an ID instead of reusing it. Gaps are `G-nn` (section 7), open questions `Qn` (section 10).
 
-**Source notation.** Repo paths are relative to the repo root at `b7c2616e`. `.claude/CLAUDE.md` is the git-ignored project agent config, read from disk. `~/.claude/CLAUDE.md` is the owner's global config. `M:<file>.md` is a file in the project memory folder (`~/.claude/projects/C--Users-MARCO-Documents-GitHub-CluckWars/memory/`). Owner rulings stated in a Claude session are labelled by thread (UI thread, balance thread, audit thread, ...) and date; quotes are the owner's words. A rule whose only provenance is the 2026-11-12/13 architecture audit (a lesson learned that no repo file states) cites "the 2026-11-12/13 architecture audit; ratified as a rule by Maestro on 2026-11-14 (ruling D13)".
+**Source notation.** Repo paths are relative to the repo root at `b7c2616e`. `CLAUDE.md` (repo root) is the tracked project config; it absorbed the git-ignored `.claude/CLAUDE.md` on 2026-11-18, and old `.claude/CLAUDE.md:N` cites were re-pointed to section names. `~/.claude/CLAUDE.md` is the owner's global config. `M:<file>.md` is a file in the project memory folder (`~/.claude/projects/C--Users-MARCO-Documents-GitHub-CluckWars/memory/`). Owner rulings stated in a Claude session are labelled by thread (UI thread, balance thread, audit thread, ...) and date; quotes are the owner's words. A rule whose only provenance is the 2026-11-12/13 architecture audit (a lesson learned that no repo file states) cites "the 2026-11-12/13 architecture audit; ratified as a rule by Maestro on 2026-11-14 (ruling D13)".
 
 ### Contents
 
@@ -156,7 +156,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 | CODE-PROC-17 | Fix every audit finding, before and after the alpha | REVIEW | CURRENT |
 | CODE-PROC-18 | Park small findings in the backlog | REVIEW | CURRENT |
 | CODE-PROC-19 | Keep secrets and junk out of git | TEST | PARTIAL |
-| CODE-PROC-20 | Do not edit `.claude/CLAUDE.md` from an agent; propose the line instead | CONFIG | CURRENT |
+| CODE-PROC-20 | Do not edit the root `CLAUDE.md` from an agent; propose the line instead | CONFIG | CURRENT |
 | CODE-PROC-21 | On an unattended run, keep going without asking | REVIEW | CURRENT |
 | CODE-DESIGN-01 | Check a balance change against the Balance Oracle; it guides, it does not gate | TEST | PARTIAL |
 | CODE-DESIGN-02 | RETIRED: the SCT tolerance gate (±0.5 s) is gone with the old oracle; the drift guard replaces it | NONE | RETIRED |
@@ -194,7 +194,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 - Why: one place to find tuned data; not stated beyond that.
 - Enforced by: TEST `ProjectConfigTests.EveryProjectScriptableObjectType_UsesTheSoSuffix` and `ProjectConfigTests.EveryProjectScriptableObjectAsset_LivesInTheDataFolder` (Assets/_Game/Scripts/Editor/Tests/ProjectConfigTests.cs); rest CONVENTION
 - Audit check: the suffix test only sees SO types that already have an asset under Data. List every SO type: `git grep -n -E "class \w+ *: *(ScriptableObject|\w+SO)\b" HEAD -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Editor'` and flag class names not ending in `SO`.
-- Source: docs/CONVENTIONS.md:12, .claude/CLAUDE.md:74
+- Source: docs/CONVENTIONS.md:12, CLAUDE.md "Key constraints"
 - Status: PARTIAL (a SO type with no asset in Data, or created only with `CreateInstance`, is never suffix-checked; gap G-08)
 
 ### CODE-STYLE-02 — Keep `Assets/_Game/Resources/` for what must load by name
@@ -216,7 +216,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 - Rule: Add `using LogLevel = CluckWars.Logging.LogLevel;` at the top of any file that uses both namespaces and names `LogLevel` unqualified.
 - Why: `Fusion.LogLevel` collides (CS0104), hit in `8fca391`.
 - Enforced by: COMPILER (CS0104 ambiguous reference)
-- Source: docs/CONVENTIONS.md:353-361, .claude/CLAUDE.md:69
+- Source: docs/CONVENTIONS.md:353-361, CLAUDE.md "Key constraints"
 - Status: CURRENT
 
 ### CODE-STYLE-05 — Alias NUnit's `Assert` in any test file that imports `Fusion`
@@ -230,7 +230,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 - Rule: `enum ChickenClass : byte` is the backing type for Fusion serialisation: "Don't change." `(ChickenClass)(-1)` throws CS0221: use a separate `bool _valid` flag instead of a sentinel.
 - Why: wire size; hit in `85a96b3`.
 - Enforced by: TEST `ContractsAndEnumsTests.NetworkedEnums_AreByteBacked` (Assets/_Game/Scripts/Editor/Tests/ContractsAndEnumsTests.cs); COMPILER (CS0221 for the sentinel)
-- Source: docs/CONVENTIONS.md:375-379, .claude/CLAUDE.md:70
+- Source: docs/CONVENTIONS.md:375-379, CLAUDE.md "Key constraints"
 - Status: CURRENT (ordinal pins of networked enums: ARCH-NET-13)
 
 ### CODE-STYLE-07 — Use `var` or `static readonly` for platform enums and kill switches, not `const`
@@ -370,7 +370,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: both approaches were tried and failed (settled 2026-06-11, "do not re-litigate"); UXML/USS is text and verifiable by screenshot.
 - Enforced by: CONVENTION (review only); the literal-text tests of CODE-TEXT-03/04 touch only wording
 - Audit check: `git grep -n -E "typeof\(Canvas\)|AddComponent<(Canvas|RectTransform|LayoutGroup|HorizontalLayoutGroup|VerticalLayoutGroup)>" HEAD -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Editor'`; at b7c2616e the only hit is the residual `MatchHud` canvas (Assets/_Game/Scripts/UI/MatchHud.cs:164-165), see open question Q1.
-- Source: docs/CONVENTIONS.md:514-522, .claude/CLAUDE.md:73, M:ui-toolkit-decision.md:10-14, M:ui-rebuild-2026-07.md:15
+- Source: docs/CONVENTIONS.md:514-522, CLAUDE.md "Key constraints", M:ui-toolkit-decision.md:10-14, M:ui-rebuild-2026-07.md:15
 - Status: CURRENT for menus; in-game HUD scope is Q1 (the CONVENTIONS HUD bullet is stale, Appendix A)
 
 ### CODE-UI-02 — Do not call UI work done without a screenshot
@@ -468,7 +468,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Enforced by: NONE for the service boundary (at b7c2616e `PlayOneShot` appears only in `Assets/_Game/Scripts/Audio/UnityAudioService.cs:116`, by convention); the `AudioClip`-in-payload half is ARCH-EVT-04
 - Audit check: `git grep -n -E "PlayOneShot|PlayClipAtPoint|AudioSource\.Play\(" HEAD -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Audio' ':!Assets/_Game/Scripts/Editor'` returns nothing.
 - Proposed guard: G-09b, a `RuntimeSourceGuardTests.RuntimeFiles()` scan banning `PlayOneShot|PlayClipAtPoint|\.Play\(\)` on an `AudioSource` outside `Scripts/Audio/`, with a regex self-test.
-- Source: docs/CONVENTIONS.md:11, docs/CONVENTIONS.md:128, docs/CONVENTIONS.md:165, .claude/CLAUDE.md:65
+- Source: docs/CONVENTIONS.md:11, docs/CONVENTIONS.md:128, docs/CONVENTIONS.md:165, CLAUDE.md "Key constraints"
 - Status: CURRENT (unenforced)
 
 ### CODE-AUD-02 — Report a missing clip once; stay silent only where silence is designed
@@ -525,7 +525,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: the primitive default uses the Built-in Standard shader, which URP renders magenta.
 - Enforced by: TEST `ProjectConfigTests.EveryGameMaterial_UsesAUrpShader` (every `.mat` under `Assets/_Game`); rest CONVENTION
 - Audit check: `git grep -n "CreatePrimitive" HEAD -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Editor'`; each hit assigns a project material before the object renders.
-- Source: docs/CONVENTIONS.md:16, docs/CONVENTIONS.md:420, .claude/CLAUDE.md:71
+- Source: docs/CONVENTIONS.md:16, docs/CONVENTIONS.md:420, CLAUDE.md "Key constraints"
 - Status: PARTIAL (runtime-built materials and primitives are review-only)
 
 ### CODE-ASSET-02 — Look twice at render-pipeline and ProjectSettings diffs; run the suite after them
@@ -818,7 +818,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: owner, modelgen thread 2026-08-07: Unity's MCP needs a Pro licence he does not have; it returns "Connection revoked".
 - Enforced by: CONVENTION (review only)
 - Audit check: `git grep -n -i "unity-mcp\|com.unity.ai.assistant" HEAD -- docs CLAUDE.md Packages/manifest.json` lists only stale docs (Appendix A).
-- Source: .claude/CLAUDE.md:83-108, M:unity-plugin-vs-mcp-decision.md:11-15; modelgen thread 2026-08-07 and 2026-08-09 (owner)
+- Source: CLAUDE.md "Tools in scope", M:unity-plugin-vs-mcp-decision.md:11-15; modelgen thread 2026-08-07 and 2026-08-09 (owner)
 - Status: CURRENT (docs/TESTING.md:106-154 still documents Unity's MCP; Appendix A)
 
 ### CODE-BUILD-02 — Run the full suite through `TestRunnerApi` or in batch mode; judge render tests by a batch run
@@ -826,7 +826,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: the bridge call is synchronous with a fixed timeout; an empty filter can wedge the runner; render tests depend on live Editor state.
 - Enforced by: CONVENTION (review only)
 - Audit check: the run report names the runner used and quotes the result file.
-- Source: .claude/CLAUDE.md:106-108, M:bridge-tests-run-times-out-use-testrunnerapi.md:11-15, M:unity-hang-is-usually-a-wedged-test-runner.md:31-34
+- Source: CLAUDE.md "Knowledge routing and housekeeping" (test command), M:bridge-tests-run-times-out-use-testrunnerapi.md:11-15, M:unity-hang-is-usually-a-wedged-test-runner.md:31-34
 - Status: CURRENT
 
 ### CODE-BUILD-03 — Use one Unity process per project at a time
@@ -975,7 +975,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: one owner of structure and review.
 - Enforced by: CONVENTION (review only)
 - Audit check: a multi-file commit's report names the specialist that wrote it and the reviewer that signed it off.
-- Source: .claude/CLAUDE.md:14-26 (routing and lifecycle), .claude/CLAUDE.md:49 (routing table), .claude/agents/librarian.md, .claude/agents/code-architect.md:57-61 (docs upkeep), .claude/agents/senior-dev.md:29 ("Docs upkeep" line), ~/.claude/CLAUDE.md (Agent routing)
+- Source: CLAUDE.md "Agent routing" (lifecycle and routing table), .claude/agents/librarian.md, .claude/agents/code-architect.md:57-61 (docs upkeep), .claude/agents/senior-dev.md:29 ("Docs upkeep" line), ~/.claude/CLAUDE.md (Agent routing)
 - Status: CURRENT
 
 ### CODE-PROC-03 — Fable is a per-call escalation, never a default and never pinned
@@ -983,7 +983,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: Fable costs more and is only worth it as a big upgrade. Owner, 2026-11-17: "use it only when necessary or when it means a big upgrade". Supersedes the "never unless the owner names it" form (feedback thread 2026-08-01), which existed only because the credit pool was empty and a fable call died instantly; the owner upgraded the subscription on 2026-11-17.
 - Enforced by: CONVENTION (review only)
 - Audit check: `grep -n "^model:" .claude/agents/*.md` shows only opus/sonnet/haiku (none pins fable); every Fable brief starts with "Fable because: ..." and names case 1, 2 or 3; no Fable brief is an implementation, lookup, docs, art, slow or scheduled one.
-- Source: ~/.claude/CLAUDE.md:15-40 ("Model policy" paragraph, the one home), .claude/CLAUDE.md:31-38 (summary), .claude/agents/code-architect.md:24-28; owner 2026-11-17 (supersedes feedback thread 2026-08-01)
+- Source: ~/.claude/CLAUDE.md:15-40 ("Model policy" paragraph, the one home), CLAUDE.md "Agent routing" (Models paragraph, summary), .claude/agents/code-architect.md:24-28; owner 2026-11-17 (supersedes feedback thread 2026-08-01)
 - Status: CURRENT (rewritten 2026-11-17; the owner reviewed and confirmed the three cases on 2026-11-17 ("Yes!"); `grep -n "^model:" .claude/agents/*.md` shows no fable pin)
 
 ### CODE-PROC-04 — Plan with opus, implement with sonnet, run routine work on haiku
@@ -991,7 +991,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: owner, progression thread 2026-09-15: "opus is for plans and sonnet for coding"; opus coding agents hit the usage limit three times. Owner, 2026-11-17: "Also use haiku for routinary tasks such as git handling, etc." (a spawn costs more than one or two commands, so those stay inline).
 - Enforced by: CONVENTION (review only)
 - Audit check: an implementation brief passes `model: "sonnet"` or an agent whose frontmatter says sonnet; a git or other routine batch of more than two or three commands is run by `developer-haiku` (or `model: "haiku"`), its brief lists files by path and forbids `git add -A`, stash, reset and broad checkout, and no haiku agent pushed without the owner's words.
-- Source: M:agent-model-routing.md:10-13; progression thread 2026-09-15, arena thread 2026-07-29 (owner); owner 2026-11-17 (haiku tier); ~/.claude/CLAUDE.md:21-32 (`haiku` tier line and "Routine work runs on haiku", the one home), .claude/CLAUDE.md:42-46 (summary), ~/.claude/agents/developer-haiku.md
+- Source: M:agent-model-routing.md:10-13; progression thread 2026-09-15, arena thread 2026-07-29 (owner); owner 2026-11-17 (haiku tier); ~/.claude/CLAUDE.md:21-32 (`haiku` tier line and "Routine work runs on haiku", the one home), CLAUDE.md "Agent routing" ("Routine work runs on haiku", summary), ~/.claude/agents/developer-haiku.md
 - Status: CURRENT (extended 2026-11-17 with the haiku tier; `.claude/agents/*.md` frontmatter pins only opus/sonnet, `developer-haiku` is a global agent; `.claude/agents/senior-dev.md:3` now pins `model: sonnet`; the audit check holds on disk; the memory M:agent-model-routing.md still offers cravify as a coding path, superseded by CODE-PROC-05; Fable sits above these tiers as a per-call escalation, CODE-PROC-03)
 
 ### CODE-PROC-05 — Do not use cravify or Antigravity unless the owner asks for it by name
@@ -1000,14 +1000,14 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Enforced by: CONVENTION (review only)
 - Audit check: no `agy` process or `cravify` skill call in an agent's transcript without a named request.
 - Source: ~/.claude/CLAUDE.md (cravify)
-- Status: CURRENT (fixed 2026-11-17: `.claude/CLAUDE.md:123` now allows cravify only when Maestro asks by name and `.claude/agents/senior-dev.md:22` repeats the ban; only the memory M:agent-model-routing.md still lists it as a coding path, Appendix A)
+- Status: CURRENT (fixed 2026-11-17: root `CLAUDE.md` "Tools in scope" now allows cravify only when Maestro asks by name and `.claude/agents/senior-dev.md:22` repeats the ban; only the memory M:agent-model-routing.md still lists it as a coding path, Appendix A)
 
 ### CODE-PROC-06 — Run slow batches from the main session, one foreground specialist at a time
 - Rule: A batch with slow items (artist icons, lab captures, five-minute suite runs) is run by the main session: one foreground agent at a time, verify each hand-back (git status, the capture or sheet, the suite), commit per item. Keep `code-architect` for code-only batches and design/triage. When an orchestrator dies, check `git status` first and never redo work already in the tree; resume a stalled agent with `SendMessage` rather than starting over.
 - Why: a background code-architect died twice on API timeouts on 2026-11-10, taking its child with it.
 - Enforced by: CONVENTION (review only)
 - Audit check: after an agent failure, the next action in the transcript is `git status` / `git log`.
-- Source: .claude/CLAUDE.md:26-33, CLAUDE.md:48, M:architect-agent-stalls-waiting.md:11-17
+- Source: CLAUDE.md "Agent routing" ("Slow batches run from the main session"), M:architect-agent-stalls-waiting.md:11-17
 - Status: CURRENT
 
 ### CODE-PROC-07 — Build every agent brief with the prompt-master skill
@@ -1016,14 +1016,14 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Enforced by: CONVENTION (review only)
 - Audit check: each `Agent` call in a transcript is preceded by a `prompt-master` invocation.
 - Source: M:feedback-use-prompt-master-for-agent-prompts.md:8-15; icons thread 2026-11-07 (owner)
-- Status: CURRENT (stated in `.claude/CLAUDE.md:28` since 2026-11-17)
+- Status: CURRENT (stated in root `CLAUDE.md` "Quick start for agents" and "Agent routing" since 2026-11-17)
 
 ### CODE-PROC-08 — Give an implementation agent a complete, verifiable brief
 - Rule: An implementation brief states: context (branch, HEAD, dirty files that are not the agent's, validation method, the current baseline from docs/STATE.md, binding rules); numbered items with exact sites (re-grep them, line numbers drift); constraints (no gameplay number, networked layout, enum, prefab or scene change unless stated); process (one commit per green item, no push, no amend); stop conditions; a report format with real counts and an "unverified" list.
 - Why: stale line numbers and missing stop conditions caused rework; a commit per green item loses at most one item to a timeout.
 - Enforced by: CONVENTION (review only)
 - Audit check: read the written brief of each implementation agent and confirm it names the context (branch, HEAD, foreign dirty files, validation method, baseline), numbered items with exact verified sites, the constraints, the process (commit per green item, no push, no amend), the stop conditions and the report format.
-- Source: .claude/CLAUDE.md:26-33 (commit per item); the rest: the 2026-11-12/13 architecture audit; ratified as a rule by Maestro on 2026-11-14 (ruling D13)
+- Source: CLAUDE.md "Agent routing" (commit per item); the rest: the 2026-11-12/13 architecture audit; ratified as a rule by Maestro on 2026-11-14 (ruling D13)
 - Status: CURRENT
 
 ### CODE-PROC-09 — Review risky batches independently, pinned to a commit range
@@ -1031,7 +1031,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: the reviewed audit batches 1 and 2 had real defects the author missed; batches 3-6 were not reviewed.
 - Enforced by: CONVENTION (review only)
 - Audit check: each risky batch in docs/STATE.md names its review and the commit range reviewed.
-- Source: .claude/CLAUDE.md:14-18
+- Source: CLAUDE.md "Agent routing" (lifecycle)
 - Status: CURRENT
 
 ### CODE-PROC-10 — Verify a reviewer's finding against intent before accepting it
@@ -1115,9 +1115,9 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Source: docs/CONVENTIONS.md:539, .gitignore:130; first-test thread 2026-07-21 (owner)
 - Status: PARTIAL
 
-### CODE-PROC-20 — Do not edit `.claude/CLAUDE.md` from an agent; propose the line instead
-- Rule: An agent may not edit `.claude/CLAUDE.md`; it proposes the needed line in its hand-back.
-- Why: the file is the owner's local config (git-ignored, `.gitignore:130`), so its edits leave no history.
+### CODE-PROC-20 — Do not edit the root `CLAUDE.md` from an agent; propose the line instead
+- Rule: An agent may not edit the root `CLAUDE.md` (formerly `.claude/CLAUDE.md`, merged into it 2026-11-18); it proposes the needed line in its hand-back.
+- Why: the file is the owner's project config and entry point for every agent; a change to it is the owner's decision. (Before 2026-11-18 it was git-ignored, `.gitignore:130`, so its edits left no history; the root file is tracked.)
 - Enforced by: CONFIG (the permission system refuses the edit)
 - Source: docs/STATE.md:118
 - Status: CURRENT
@@ -1490,7 +1490,7 @@ Highest regression risk first. Each gap was re-checked at b7c2616e (the evidence
 
 ## 8. Appendix A: stale sources for the rules in this document
 
-Each line was confirmed at b7c2616e (repo files with `git show HEAD:`, `.claude/CLAUDE.md` and memory from disk). Until a line is fixed, this document wins. "Who" is the agent that owns the file's concern under the routing table; the owner decides for CLAUDE files and memory.
+Each line was confirmed at b7c2616e (repo files with `git show HEAD:`, root `CLAUDE.md` (then `.claude/CLAUDE.md`) and memory from disk). Until a line is fixed, this document wins. "Who" is the agent that owns the file's concern under the routing table; the owner decides for CLAUDE files and memory.
 
 | Source path:line | What it says | What is true now | Who should fix |
 |---|---|---|---|
@@ -1511,7 +1511,7 @@ Each line was confirmed at b7c2616e (repo files with `git show HEAD:`, `.claude/
 | docs/CONVENTIONS.md:538 | `Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>` | The model has changed; the attribution line in use differs (Q2) | owner (Q2), then librarian |
 | CLAUDE.md:65 | Latest tag `v0.3.0-alpha` | `v0.4.0-alpha` is the latest tag (`git tag --sort=-creatordate`) | FIXED 2026-11-17 (CLAUDE.md:68 names `v0.1+26458919` / `v0.1+26458925`) |
 | M:branching-model-v0-4-release.md:26 | The model is "Recorded in `CLAUDE.md` (Branches)" | Root CLAUDE.md has no Branches section and no "branch" string; the rule lives only in memory (CODE-PROC-14) | owner (Q4) |
-| .claude/CLAUDE.md:111 | "cravify skill: hybrid Claude+Antigravity for any task touching 3+ scripts/prefabs" | Forbidden unless the owner names it (~/.claude/CLAUDE.md, CODE-PROC-05) | FIXED 2026-11-17 (.claude/CLAUDE.md:123 now allows cravify only when Maestro names it) |
+| .claude/CLAUDE.md:111 (merged into root CLAUDE.md 2026-11-18) | "cravify skill: hybrid Claude+Antigravity for any task touching 3+ scripts/prefabs" | Forbidden unless the owner names it (~/.claude/CLAUDE.md, CODE-PROC-05) | FIXED 2026-11-17 (root `CLAUDE.md` "Tools in scope" now allows cravify only when Maestro names it) |
 | M:agent-model-routing.md:10, M:agent-model-routing.md:13 | `cravify` is a coding path | Same as above | owner (memory) |
 | M:ui-toolkit-decision.md:14 | In-game HUD stays UGUI | Superseded by M:ui-rebuild-2026-07.md:15 (Q1) | owner (memory) |
 | M:ui-rebuild-2026-07.md:40 | `code-architect` is pinned to Fable | It runs on opus; Fable is a per-call escalation, never pinned (CODE-PROC-03, ban lifted 2026-11-17) | owner (memory) |
@@ -1555,4 +1555,4 @@ Each line was confirmed at b7c2616e (repo files with `git show HEAD:`, `.claude/
 - **Q7 Passive descriptions.** Keep the hand-typed passive `Description` prose (not shown to players today) or render it from the perk templates (G-03)?
 - **Q8 Roster numbers in wording.** Template "4-PLAYER" and "3 CPU" from `MatchConfig` and the solo roster, or allow-list them (G-06)?
 - **Q9 Automation.** Should the guards run automatically (pre-push hook or CI, G-10)? Today nothing blocks a red commit.
-- **Q10 Tracked home for agent rules.** `.claude/CLAUDE.md` is git-ignored (`.gitignore:130`), so the routing, model and slow-batch rules have no history. Move the standing process rules into a tracked file (this document holds them now as CODE-PROC-*)?
+- **Q10 Tracked home for agent rules.** The project config was `.claude/CLAUDE.md`, git-ignored (`.gitignore:130`), so the routing, model and slow-batch rules had no history; it was merged into the tracked root `CLAUDE.md` on 2026-11-18 (this question is largely answered). Move the standing process rules into a tracked file (this document holds them now as CODE-PROC-*)?
