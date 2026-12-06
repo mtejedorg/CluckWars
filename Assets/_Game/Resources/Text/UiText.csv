@@ -1,7 +1,7 @@
 key,en
 main.title,CLUCK WARS
-main.subtitle,4-PLAYER FARMYARD FREE-FOR-ALL
-main.soloHint,Solo: you vs 3 CPU chickens.
+main.subtitle,{players}-PLAYER FARMYARD FREE-FOR-ALL
+main.soloHint,Solo: you vs {cpu} CPU chickens.
 main.build,v{version}
 dev.buildStamp,{version}+{build}
 btn.playSolo,PLAY SOLO
@@ -152,9 +152,9 @@ lobby.value.arena,Sunny Farm
 lobby.value.mode,Free-for-all
 lobby.value.goal,{n} food
 lobby.count,{n}/{max}
-lobby.status.solo,Solo · 3 CPU
+lobby.status.solo,Solo · {cpu} CPU
 lobby.status.waiting,Waiting…
-lobby.hint.solo,Hit START MATCH — 3 CPU rivals are waiting.
+lobby.hint.solo,Hit START MATCH — {cpu} CPU rivals are waiting.
 lobby.status.enterCode,Need a code
 lobby.waitingFor,WAITING FOR P{n}
 lobby.waitingForPlayer,WAITING FOR A PLAYER

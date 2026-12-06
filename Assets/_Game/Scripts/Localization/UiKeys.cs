@@ -18,8 +18,8 @@ namespace CluckWars.Localization
     {
         // ---- Main menu ----
         public const string MainTitle = "main.title";
-        public const string MainSubtitle = "main.subtitle";
-        public const string MainSoloHint = "main.soloHint";
+        [UiArgs("players")] public const string MainSubtitle = "main.subtitle";
+        [UiArgs("cpu")] public const string MainSoloHint = "main.soloHint";
         [UiArgs("version")] public const string MainBuild = "main.build";
         /// <summary>Dev-tools builds only: the full version at the bottom of every screen (<c>DevBuildStamp</c>).</summary>
         [UiArgs("version", "build")] public const string DevBuildStamp = "dev.buildStamp";
@@ -190,9 +190,9 @@ namespace CluckWars.Localization
         public const string LobbyValueMode = "lobby.value.mode";
         [UiArgs("n")] public const string LobbyValueGoal = "lobby.value.goal";
         [UiArgs("n", "max")] public const string LobbyCount = "lobby.count";
-        public const string LobbyStatusSolo = "lobby.status.solo";
+        [UiArgs("cpu")] public const string LobbyStatusSolo = "lobby.status.solo";
         public const string LobbyStatusWaiting = "lobby.status.waiting";
-        public const string LobbyHintSolo = "lobby.hint.solo";
+        [UiArgs("cpu")] public const string LobbyHintSolo = "lobby.hint.solo";
         public const string LobbyStatusEnterCode = "lobby.status.enterCode";
         [UiArgs("n")] public const string LobbyWaitingFor = "lobby.waitingFor";
         /// <summary>An open seat whose corner is not known yet (a guest before joining).</summary>
