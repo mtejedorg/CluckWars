@@ -227,7 +227,8 @@ The current baseline is in `docs/STATE.md`, not here.
 `NetworkRunner` is out of scope by construction, including:
 
 - movement, knockback, root/slow application, and the whole control-state stack;
-- control-effect RPCs (stun, root, slow, knockback), kill credit and the Assassin execute;
+- control-effect RPCs (stun, root, slow, knockback), kill credit and the Assassin execute (the timed Slow RPC's
+  decision is covered through an EditMode seam, see "The control-RPC seam" below; its Fusion dispatch is not);
 - cargo collection, the deposit rate, the request / report round trip of a peck, steal or deposit,
   and the two-chickens-deposit-at-once race;
 - match flow ticks — state machine, timer, win check, restart, comeback events;
@@ -244,6 +245,30 @@ Game code is in five runtime assemblies (`docs/FILE_STRUCTURE.md` section 2; ARC
 compile into the built-in `Assembly-CSharp-Editor`, which sees all five. A new runtime assembly that references
 Fusion must be in `AssembliesToWeave` in the same commit, or its NetworkBehaviours stop being woven
 (compiles fine, fails at runtime): ARCH-LAY-06.
+
+### The control-RPC seam (BL-161)
+
+`ChickenController.RPC_ApplyAbilitySlow` is tested through its real decision path, not through source guards.
+The RPC's Runner-free logic is pure static code that the RPC itself calls: `ControlClaimRules.BuildClaim`
+(the claim `JudgeControl` builds), `ControlClaimRules.Evaluate`, and `ControlLanding.LandAbilitySlow`
+(immunities, the victim's passive, the merge). `Assets/_Game/Scripts/Editor/Tests/ControlRpcHarness.cs` plays
+"the victim's state authority receiving the RPC": it feeds those same functions plain facts (who sent it, the
+distance, the shipped ceiling, the victim's immunities and passive, the slow already running, a base wall as a
+bool) and returns the verdict and the resulting slow. `SlowImmunityRpcTests` uses it on the shipped Slow
+ability, passives and registry.
+
+**No live NetworkRunner, on purpose.** The project has no PlayMode test assembly; Shared Mode needs the Photon
+cloud relay (network and AppId, not available in `unity test` batch runs); `GameMode.Single` runs offline but is
+one peer, so every RPC is a local invoke whose sender check is trivially true. It cannot deliver a remote or
+forged sender, and spawning the real chicken prefab pulls in the whole Zenject and scene graph.
+
+**Covered:** honest remote and solo slows land; forged and unattributable senders, out-of-reach casters and
+base-wall crossings are refused or no-ops; the Shield walk and the egg refuse slows (the walk refuses slows only);
+Slippery, Bulwark and Relentless on the victim; a Relentless caster's longer slow passes the ceiling of the
+shipped pool plus the shelved Relentless (Relentless left the roster on 2026-11-25, so the registry alone refuses it).
+**Still not covered:** Fusion's RPC dispatch and weaving, how `RpcInfo` is built, `Runner.TryFindBehaviour`,
+`PlayerBase.WallBetween` geometry, and the `[Networked]` timer reads behind `IsSlowImmune`. One guard test in
+`SlowImmunityRpcTests` pins the production RPC to the stages the harness runs. Stun and root are not on the seam yet.
 
 ### Log levels — turning up the signal
 
