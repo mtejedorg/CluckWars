@@ -11,6 +11,13 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-06 - Backlog batch 2 (branch `claude/project-thread-nq4zzi`)
+
+- **Done:** BL-168 roster numbers from `MatchConfig.MaxPlayers` plus a whole-file digit guard on `UiText.csv` (`5d16b5f9`); BL-167 passive descriptions from the perk line (`2c834c29`); BL-172 rule rulings finished (`dc85f58d`); BL-179 `ARCHITECTURE.md`/`TESTING.md` aligned (`251512ce`); BL-242 dirty-tree note below (`bcb33323`); BL-237 loot stall/speculative rules shared by game and sim in `LootRules` (`aa278b45`); BL-246 loot test gaps (`3e67fffd`); BL-238 P1 gets the P0 reach check (`5001c814`); rules docs upkeep (`4dacfc2d`).
+- **Verified:** batch EditMode (`unity test`, no Editor open) 4691/4691 after the last code commit. Not looked at: the main menu and lobby texts (BL-168 waits for a visual check); nothing was played.
+- **Behaviour changes:** the game's loot `Keep` reads Steal as ready within 1e-4 s (as the draw and sim already did); P1 simulator results with a Thief can move (no reference test did).
+- **Skipped:** BL-241 (only the partial-build tag question is left, a decision), BL-161 (needs a live `NetworkRunner`). New decision item BL-260 (speculative mark and the fallback floor).
+
 ## 2026-12-04 - Map variants run in the simulator, with a "within 3 m" measure
 
 - **Verified on the PC:** the branch compiles unchanged, `LeaderCrownTests` 18/18, `Match*` EditMode 401/401, the map variants comparison runs (about 9 minutes). The full EditMode suite was not run.
