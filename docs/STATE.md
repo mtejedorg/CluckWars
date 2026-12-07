@@ -11,6 +11,14 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-07 - Monetization model decided (docs only, `feature/progression`)
+
+- Maestro's decisions: children and families first, never pay-to-win; everything that affects play is earned by playing and money only buys it sooner (League of Legends model); the ramp gives the four classes and one kit per class, the one the player chooses; the other kit of each class and every future kit or class costs Grain or Feathers (every Feathers price has a Grain price); paid cosmetics (skins, maps, styles); no ads at all.
+- Written into GDD §1 (audience), §8 and §9, and as a dated amendment at the top of the progression spec (its "gate gameplay content" decision, a new "Ads" decision, the wallets table).
+- **Not built:** the ramp still gives all eight kits (D7a), `RampController` and the ramp assets are unchanged, there is no kit price, the test "no Feather-priced item references an ability" still stands and the store does not exist. The pitch material is in the project files (`pitch/`).
+
+---
+
 ## 2026-12-02 - Bot catch check counts the marked bird's slow (BL-287, develop BL-252, `develop`)
 
 - Maestro's decision: estimate from the replicated state, no new `[Networked]` field or RPC. `BotController` uses the mark's exact `SlowMultiplier` when its peer has authority over it, else `BotLootRules.EstimatedSlowFactor` over `ControlFlags`: snared = the shipped Slow's factor (0.55) after the bird's passive, slowed only = the pile slow (0.80). The simulator's P0 reads `SeatView.Slowdown` (pile, timed, aura).

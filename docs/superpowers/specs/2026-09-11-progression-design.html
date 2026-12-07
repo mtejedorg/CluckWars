@@ -309,6 +309,10 @@ canvas{width:100%;height:auto;display:block}
 
 <!-- ============ OVERVIEW ============ -->
 <div class="view on" id="v-overview">
+  <div class="rule-box warn">
+    <div class="rl">Amended 2026-12-07 (Maestro): monetization model</div>
+    <p><strong>Audience:</strong> children and families first, never pay-to-win. <strong>Content:</strong> everything that affects play can be earned by playing; money only buys it sooner, as in League of Legends. The ramp opens the four classes and <strong>one kit of each class, the one the player chooses</strong>; the other kit of each class, and every future kit or class, has a price in Grain <em>and</em> in Feathers (never Feathers only). <strong>Feathers</strong> also buy cosmetics: skins, maps, styles and the like. <strong>No ads</strong>, rewarded ones included. Grain and Feathers still never convert. Where a line below says progression is not a monetization lever or that Grain buys only recolours, this note wins. Not built yet: the ramp, the paid-item tests and the store still follow the older text.</p>
+  </div>
   <div class="vhead">
     <div class="eb">Overview</div>
     <h2>Everything the player keeps when the match ends.</h2>
@@ -591,7 +595,7 @@ canvas{width:100%;height:auto;display:block}
       <thead><tr><th>&nbsp;</th><th>Grain</th><th>Feathers</th></tr></thead>
       <tbody>
         <tr><td><strong>Source</strong></td><td>Rounds only</td><td>Purchase, plus 25 per Flock Rank level</td></tr>
-        <tr><td><strong>Buys</strong></td><td>Anything that can be recoloured</td><td>Anything modelled, rigged or animated</td></tr>
+        <tr><td><strong>Buys</strong></td><td>Every kit and class not given by the ramp (amended 2026-12-07), recolours, banners</td><td>The same kits and classes, sooner; cosmetics: skins, maps, styles (amended 2026-12-07)</td></tr>
         <tr><td><strong>Converts</strong></td><td>Never</td><td>Never</td></tr>
         <tr><td><strong>Stored as</strong></td><td>One integer</td><td><strong>Two ledgers</strong> — granted and purchased</td></tr>
       </tbody>
@@ -1139,8 +1143,10 @@ var DECS=[
   r:"Self-contained and complete now, with clean seams for a store later. The funding round is pitched on this working, not on it earning."},
  {q:"How does progression get its data?",a:"The game announces; progression listens",
   r:"Six generic verbs through one injected interface. Chosen over reading gameplay state because it survives a franchise reskin, makes objectives predicates rather than plumbing, and is testable with no scene and no networking."},
- {q:"Does progression gate gameplay content?",a:"Yes — but as an onboarding ramp",
-  r:"Not an economy wall and not a monetization lever. This dissolves the contradiction in gating balanced content: a tutorial sells nothing."},
+ {q:"Does progression gate gameplay content?",a:"Yes — a ramp, then Grain or Feathers (amended 2026-12-07)",
+  r:"Maestro, 2026-12-07: the ramp opens the four classes and one kit per class, the player's choice. The other kit of each class and every future kit or class costs Grain or Feathers; every Feathers price has a Grain price. Kits are Oracle-balanced variety, not power, so money buys sooner access, never an edge. Replaces the September answer (an onboarding ramp only, not a monetization lever)."},
+ {q:"Ads?",a:"None (2026-12-07)",
+  r:"Maestro, 2026-12-07: no ads at all, rewarded ones included. The game is for children and families."},
  {q:"What does a new account start with?",a:"One class, its full kit, the same for everyone",
   r:"A fixed first class gives every player identical vocabulary, so the second class is the first real expression of preference. It also makes the gap breadth rather than power."},
  {q:"Per-class mastery — a track or a display?",a:"Display only",
