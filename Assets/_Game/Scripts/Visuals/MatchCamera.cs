@@ -443,7 +443,7 @@ namespace CluckWars.Visuals
             var gm = GameManager.Instance;
             bool hasScreen = gm != null && gm.Object != null && gm.Object.IsValid && gm.ScreenPlayer != Fusion.PlayerRef.None;
             if (_localChicken == null || _localChicken.Object == null || !_localChicken.Object.IsValid) _localChicken = FindLocalChicken();
-            bool pad = CouchPad.ShowsPadOnly(Application.isMobilePlatform, hasScreen, _screenOverview, _localChicken != null,
+            bool pad = CouchPad.ShowsPadOnly(TvDevice.IsPhone, hasScreen, _screenOverview, _localChicken != null,
                 PlayerPreferences.PadOnlyInTvGames);
             if (pad != CouchPad.PadOnlyActive) _log?.Info(Source, $"Controller-only view {(pad ? "on" : "off")} (TV game: {hasScreen}).");
             CouchPad.PadOnlyActive = pad;

@@ -228,5 +228,46 @@ namespace CluckWars.Tests
             Assert.AreEqual("OPEN TO ALL", UiText.Get(UiKeys.LobbyOpenToAll));
             Assert.AreEqual("FIND A GAME", UiText.Get(UiKeys.LobbyFindGame));
         }
+
+        // ---- A4: Android TV ---------------------------------------------------------------------------------------
+
+        [Test]
+        public void AnAndroidTv_IsNotAPhone()
+        {
+            Assert.IsTrue(TvDevice.IsTelevisionMode(TvDevice.UiModeTypeTelevision));
+            Assert.IsFalse(TvDevice.IsTelevisionMode(1), "UI_MODE_TYPE_NORMAL is a phone or tablet");
+            Assert.IsTrue(TvDevice.IsPhoneFor(isMobilePlatform: true, isTelevision: false));
+            Assert.IsFalse(TvDevice.IsPhoneFor(isMobilePlatform: true, isTelevision: true), "Android TV is a mobile platform but no phone");
+            Assert.IsFalse(TvDevice.IsPhoneFor(isMobilePlatform: false, isTelevision: false), "a PC keeps its own view");
+            try
+            {
+                TvDevice.DebugForce = true;
+                Assert.IsTrue(TvDevice.IsTelevision);
+                Assert.IsFalse(TvDevice.IsPhone);
+            }
+            finally { TvDevice.DebugForce = null; }
+        }
+
+        [Test]
+        public void ThePadView_AndTheFocusRing_AskForAPhone_NotAMobilePlatform()
+        {
+            StringAssert.Contains("CouchPad.ShowsPadOnly(TvDevice.IsPhone,", Read("Assets/_Game/Scripts/Visuals/MatchCamera.cs"));
+            StringAssert.Contains("CouchPad.ShowsSwitch(TvDevice.IsPhone,", Read("Assets/_Game/Scripts/Input/TouchControlsController.cs"));
+            StringAssert.Contains("SetPointerMode(root, CluckWars.Settings.TvDevice.IsPhone);", Read("Assets/_Game/Scripts/UI/NavFocusRing.cs"));
+            StringAssert.Contains("FocusTvScreenOnTv();", Read("Assets/_Game/Scripts/UI/MenuUiController.cs"));
+        }
+
+        [Test]
+        public void TheAndroidTvBuild_HasItsBanner_AndLeavesTheProjectAsItWas()
+        {
+            string meta = Read("Assets/_Game/Art/Platform/AndroidTvBanner_320x180.png.meta");
+            string guid = meta.Split('\n')[1].Replace("guid:", "").Trim();
+            StringAssert.Contains($"banner: {{fileID: 2800000, guid: {guid}, type: 3}}", Read("ProjectSettings/ProjectSettings.asset"));
+            string menu = Read("Assets/_Game/Scripts/Editor/CluckWarsBuildMenu.cs");
+            StringAssert.Contains("[MenuItem(\"Cluck Wars/Build/Android TV\"", menu);
+            StringAssert.Contains("PlayerSettings.Android.androidTVCompatibility = true;", menu);
+            StringAssert.Contains("PlayerSettings.Android.androidTVCompatibility = tvWas;", menu, "TV compatibility is on for that build only");
+            StringAssert.Contains("AndroidTVCompatibility: 0", Read("ProjectSettings/ProjectSettings.asset"), "the phone build stays a phone build");
+        }
     }
 }

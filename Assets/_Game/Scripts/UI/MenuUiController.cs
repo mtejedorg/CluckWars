@@ -373,7 +373,16 @@ namespace CluckWars.UI
         };
 
         // ---- Navigation -------------------------------------------------------
-        private void ShowMainMenu()    { SetPage(_mainMenu); RefreshDevRow(); RefreshPlayAgain(); }
+        private void ShowMainMenu()    { SetPage(_mainMenu); RefreshDevRow(); RefreshPlayAgain(); FocusTvScreenOnTv(); }
+
+        /// <summary>Couch mode A4: on an Android TV the remote's first OK picks TV SCREEN, the button a TV is for.
+        /// One frame later, so the page is shown before it takes focus.</summary>
+        private void FocusTvScreenOnTv()
+        {
+            if (!TvDevice.IsTelevision) return;
+            var btn = _mainMenu?.Q<Button>("TvScreenBtn");
+            btn?.schedule.Execute(() => btn.Focus()).ExecuteLater(0);
+        }
         private void ShowClassSelect() { SetPage(_classSelect); RefreshClassSelect(); }
         private void ShowLoadout()     { SetPage(_loadout); RefreshLoadout(); }
         private void ShowLobby()       { SetPage(_lobby); RefreshLobby(); RefreshLobbyBackButton(); }

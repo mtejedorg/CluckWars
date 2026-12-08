@@ -960,7 +960,7 @@ namespace CluckWars.Input
             bool hasScreen = gm != null && gm.Object != null && gm.Object.IsValid && gm.ScreenPlayer != Fusion.PlayerRef.None;
             var cam = MatchCamera.Instance;
             bool localIsScreen = cam != null && cam.ScreenOverview;
-            bool show = CouchPad.ShowsSwitch(Application.isMobilePlatform, hasScreen, localIsScreen, _localChicken != null);
+            bool show = CouchPad.ShowsSwitch(TvDevice.IsPhone, hasScreen, localIsScreen, _localChicken != null);
             UiElements.SetShown(_couchBar, show);
             if (!show) return;
             bool padOnly = CouchPad.PadOnlyActive;

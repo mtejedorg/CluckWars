@@ -26,7 +26,7 @@ namespace CluckWars.UI
             root.RegisterCallback<NavigationMoveEvent>(_ => SetPointerMode(root, false), TrickleDown.TrickleDown);
             root.RegisterCallback<NavigationSubmitEvent>(_ => SetPointerMode(root, false), TrickleDown.TrickleDown);
             root.RegisterCallback<KeyDownEvent>(_ => SetPointerMode(root, false), TrickleDown.TrickleDown);
-            SetPointerMode(root, Application.isMobilePlatform);
+            SetPointerMode(root, CluckWars.Settings.TvDevice.IsPhone);   // a TV is driven by its remote: ring on
         }
 
         /// <summary>Pure state flip, exposed so a test can drive it without a live panel.</summary>
