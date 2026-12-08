@@ -788,6 +788,24 @@ namespace CluckWars.UI
             return true;
         }
 
+        /// <summary>Couch mode: main menu TV SCREEN, then (to join an existing game) the lobby's JOIN A GAME switch.</summary>
+        public bool AutoTestChooseTvScreen(bool join)
+        {
+            if (!AutoTestAllowed("tv")) return false;
+            ChooseTvScreen();
+            if (join) ToggleTvSessionMode();
+            return IsTvScreen && _selection.Mode == (join ? SessionMode.Join : SessionMode.Host);
+        }
+
+        /// <summary>Couch mode: THE COOP's CPU FILL and FRIENDS ONLY / OPEN TO ALL switches, as the host sets them.</summary>
+        public void AutoTestHostOptions(bool cpuFill, bool openToAll)
+        {
+            if (!AutoTestAllowed("host-options")) return;
+            _selection.FillWithBots = cpuFill;
+            _selection.OpenToOnline = openToAll;
+            RefreshHostOptions(true);
+        }
+
         /// <summary>PICK YOUR BIRD: the class tile (which also seeds the perk's starters, the pre-filled loadout).</summary>
         public bool AutoTestPickClass(ChickenClass cls)
         {

@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using CluckWars.Diagnostics;
 using CluckWars.Localization;
 using CluckWars.Services;
 using CluckWars.Settings;
@@ -268,6 +270,32 @@ namespace CluckWars.Tests
             StringAssert.Contains("PlayerSettings.Android.androidTVCompatibility = true;", menu);
             StringAssert.Contains("PlayerSettings.Android.androidTVCompatibility = tvWas;", menu, "TV compatibility is on for that build only");
             StringAssert.Contains("AndroidTVCompatibility: 0", Read("ProjectSettings/ProjectSettings.asset"), "the phone build stays a phone build");
+        }
+
+        // ---- auto-test keys for a PC run ------------------------------------------------------------------------
+
+        [Test]
+        public void TheAutoTest_CanHostOrJoinAsTheTv_AndSetTheHostSwitches()
+        {
+            var host = AutoTestConfig.FromCommandLine(new[] { "game.exe", "-cw_autohost", "-cw_tv", "-cw_cpufill", "-cw_open", "-cw_autostart", "2" });
+            Assert.IsTrue(host.Tv && host.CpuFill && host.OpenToAll, string.Join("; ", host.Problems));
+            StringAssert.Contains("tv=1 cpufill=1 open=1", host.Describe());
+
+            var join = AutoTestConfig.FromMap(new Dictionary<string, string> { { "cw_autojoin", "ABC123" }, { "cw_tv", "1" }, { "cw_cpufill", "1" } });
+            Assert.IsTrue(join.Tv, "a TV can join a game by its code");
+            Assert.IsFalse(join.CpuFill, "only the host sets CPU FILL");
+
+            var alone = AutoTestConfig.FromMap(new Dictionary<string, string> { { "cw_tv", "1" } });
+            Assert.IsFalse(alone.Tv, "a TV SCREEN needs a game to host or join");
+            Assert.IsNotEmpty(alone.Problems);
+        }
+
+        [Test]
+        public void TheAutoStart_CountsBirds_NotTheTv()
+        {
+            string driver = Read("Assets/_Game/Scripts/Diagnostics/AutoTestDriver.cs");
+            StringAssert.Contains("p.IsRealPlayer && (gm == null || !gm.IsScreen(p))", driver);
+            StringAssert.Contains("menu.AutoTestChooseTvScreen(join: _cfg.AutoJoin != null)", driver);
         }
     }
 }

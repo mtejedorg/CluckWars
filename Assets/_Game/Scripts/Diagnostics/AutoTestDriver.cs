@@ -182,6 +182,18 @@ namespace CluckWars.Diagnostics
             }
             yield return new WaitForSecondsRealtime(1f);   // the first page's slide-in
 
+            if (_cfg.Tv)
+            {
+                // Couch mode: the TV SCREEN plays no bird, so there is no class, loadout or READY to press.
+                _log.Info(Source, $"AutoTest {role}: TV SCREEN button ({(_cfg.AutoHost ? "hosts" : "joins")}).");
+                if (!menu.AutoTestChooseTvScreen(join: _cfg.AutoJoin != null)) yield break;
+                yield return new WaitForSecondsRealtime(StepSeconds);
+                ApplyHostOptions(menu, role);
+                if (_cfg.AutoHost) yield return HostFlow(menu);
+                else yield return JoinFlow(menu, _cfg.AutoJoin);
+                yield break;
+            }
+
             var mode = _cfg.AutoHost ? SessionMode.Host : _cfg.AutoJoin != null ? SessionMode.Join : SessionMode.Solo;
             _log.Info(Source, $"AutoTest {role}: {mode} button, class {_cfg.Class}.");
             if (!menu.AutoTestChooseMode(mode)) yield break;
@@ -224,6 +236,7 @@ namespace CluckWars.Diagnostics
             }
             yield return new WaitForSecondsRealtime(1f);
 
+            ApplyHostOptions(menu, role);
             if (_cfg.AutoHost) yield return HostFlow(menu);
             else if (_cfg.AutoJoin != null) yield return JoinFlow(menu, _cfg.AutoJoin);
             else
@@ -232,6 +245,15 @@ namespace CluckWars.Diagnostics
                 _log.Info(Source, "AutoTest solo: START (loading the match scene vs 3 bots).");
                 menu.AutoTestPressStartOrJoin(null);
             }
+        }
+
+        /// <summary>Couch mode: <c>cw_cpufill</c> / <c>cw_open</c> set THE COOP's two host switches (the config keeps them
+        /// off unless this peer hosts).</summary>
+        private void ApplyHostOptions(MenuUiController menu, string role)
+        {
+            if (!_cfg.CpuFill && !_cfg.OpenToAll) return;
+            menu.AutoTestHostOptions(_cfg.CpuFill, _cfg.OpenToAll);
+            _log.Info(Source, $"AutoTest {role}: CPU FILL {(_cfg.CpuFill ? "on" : "off")}, {(_cfg.OpenToAll ? "OPEN TO ALL" : "FRIENDS ONLY")}.");
         }
 
         private IEnumerator HostFlow(MenuUiController menu)
@@ -684,7 +706,7 @@ namespace CluckWars.Diagnostics
 
             float now = Time.realtimeSinceStartup;
             if (_waitingSince < 0f) _waitingSince = now;
-            int humans = CountHumans(runner);
+            int humans = CountHumans(runner, gm);
             float waited = now - _waitingSince;
             string reason;
             if (looped)
@@ -704,10 +726,11 @@ namespace CluckWars.Diagnostics
 
         private int _humansAtRoundEnd;
 
-        private static int CountHumans(NetworkRunner runner)
+        /// <summary>The players who play a bird: the couch-mode TV SCREEN is a session member but not a player.</summary>
+        private static int CountHumans(NetworkRunner runner, GameManager gm)
         {
             int n = 0;
-            foreach (var p in runner.ActivePlayers) if (p.IsRealPlayer) n++;
+            foreach (var p in runner.ActivePlayers) if (p.IsRealPlayer && (gm == null || !gm.IsScreen(p))) n++;
             return n;
         }
 
@@ -731,7 +754,7 @@ namespace CluckWars.Diagnostics
                 if (overlays == null) { _loopHandled = false; return; }
                 _extraRounds++;
                 var loopRunner = gm.Runner;
-                _humansAtRoundEnd = loopRunner != null ? CountHumans(loopRunner) : 1;
+                _humansAtRoundEnd = loopRunner != null ? CountHumans(loopRunner, gm) : 1;
                 _log.Info(Source, $"AutoTest loop round={_extraRounds}/{_cfg.AutoLoop} match={_extraRounds + 1}: PLAY AGAIN pressed (humans={_humansAtRoundEnd}).");
                 overlays.AutoTestPressPlayAgain();
                 _playAgainPressedAt = Time.realtimeSinceStartup;
