@@ -938,7 +938,7 @@ its rules (journal, Grain formula, ramp, two Feathers ledgers, EU withdrawal) ar
 | Free Rotation | Rotating free kits each week | — |
 | Ads | **None**, rewarded ones included | — |
 
-Every item with a Feathers price also has a Grain price. A kit is class identity, not a power tier:
+Every item with a Feathers price also has a Grain price. The free kit of each class is chosen from its description, before playing it (Maestro, 2026-12-08, for now). Cosmetics and the season pass are the revenue engine; a few Grain-bought recolours arrive early. A kit is class identity, not a power tier:
 every kit is balanced against every other with the Oracle.
 
 ---
