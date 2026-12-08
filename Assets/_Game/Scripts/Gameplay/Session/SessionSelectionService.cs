@@ -52,6 +52,10 @@ namespace CluckWars.Services
 
         public bool TvScreen { get; set; }
 
+        public bool FillWithBots { get; set; }
+
+        public bool OpenToOnline { get; set; }
+
         public event Action<ChickenClass> OnSelectionChanged;
     }
 }

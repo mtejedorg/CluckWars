@@ -169,5 +169,64 @@ namespace CluckWars.Tests
             Assert.IsTrue(UiText.HasKey(UiKeys.HudCouchShowMyBird));
             Assert.IsTrue(UiText.HasKey(UiKeys.HudCouchPadOnly));
         }
+        // ---- step A3: CPU fill and open games -------------------------------------------------------------------------
+
+        [Test]
+        public void CpuFill_TakesTheFreeCorners_InTheSessionsOrder()
+        {
+            CollectionAssert.AreEqual(new[] { 3, 1 }, ScreenSeatRules.BotCorners(new[] { 2, 3, 0, 1 }, occupiedMask: 0b0101, maxBots: 3),
+                "corners 0 and 2 have players; the bots take 3 then 1, in the permutation's order");
+            CollectionAssert.AreEqual(new[] { 2, 3, 0 }, ScreenSeatRules.BotCorners(new[] { 2, 3, 0, 1 }, 0, 3), "never more than three");
+            CollectionAssert.IsEmpty(ScreenSeatRules.BotCorners(new[] { 0, 1, 2, 3 }, 0b1111, 3), "a full game gets no bots");
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, ScreenSeatRules.BotCorners(null, 0b0001, 3), "no permutation: plain order");
+        }
+
+        [Test]
+        public void CpuFill_RunsOnTheHostsStart_OnlyOnline_AndOnlyWhenAsked()
+        {
+            StringAssert.Contains("MatchSignals.RaiseHostStarting(_log);", Read("Assets/_Game/Scripts/Gameplay/GameManager.cs"));
+            string boot = Read("Assets/_Game/Scripts/Gameplay/MatchBootstrapper.cs");
+            StringAssert.Contains("MatchSignals.HostStarting += HandleHostStarting;", boot);
+            StringAssert.Contains("MatchSignals.HostStarting -= HandleHostStarting;", boot);
+            StringAssert.Contains("if (_selection == null || !_selection.FillWithBots) return;", boot);
+            StringAssert.Contains("runner.GameMode == GameMode.Single", boot, "solo keeps its own bots");
+            Assert.IsFalse(new SessionSelectionService().FillWithBots, "off by default");
+        }
+
+        [Test]
+        public void CodeGames_ArePrivate_OpenGamesAndFindAGame_AreVisible()
+        {
+            string net = Read("Assets/_Game/Scripts/App/FusionNetworkService.cs");
+            StringAssert.Contains("StartAsync(GameMode.Shared, sessionName, hosting: true, visible: false)", net, "a code game never takes strangers");
+            StringAssert.Contains("StartAsync(GameMode.Shared, sessionName, hosting: true, visible: openToOnline)", net);
+            StringAssert.Contains("StartAsync(GameMode.Shared, null, hosting: true, visible: true)", net, "FIND A GAME joins or opens an open game");
+            StringAssert.Contains("IsVisible = visible,", net);
+            Assert.IsFalse(new SessionSelectionService().OpenToOnline, "friends only by default");
+        }
+
+        [Test]
+        public void FindAGame_WaitsForTheRoomsName_BeforeTheLocalSpawn()
+        {
+            string boot = Read("Assets/_Game/Scripts/Gameplay/MatchBootstrapper.cs");
+            StringAssert.Contains("case SessionMode.Join when string.IsNullOrEmpty(sessionName):", boot);
+            int defer = boot.IndexOf("_deferLocalSpawn = true;", System.StringComparison.Ordinal);
+            int join = boot.IndexOf("await _networkService.JoinRandomAsync();", System.StringComparison.Ordinal);
+            int finish = boot.IndexOf("FinishRandomJoin(mode);", System.StringComparison.Ordinal);
+            Assert.IsTrue(defer >= 0 && defer < join && join < finish, "defer, join, then seed and spawn");
+            StringAssert.Contains("InitCornerPermutation(name, mode);", boot, "the real room name seeds the corners, like a code");
+        }
+
+        [Test]
+        public void TheCoop_OffersCpuFill_OpenToAll_AndFindAGame()
+        {
+            string uxml = Read("Assets/UI/Lobby.uxml");
+            foreach (var n in new[] { "HostOptions", "CpuFillBtn", "OpenOnlineBtn", "FindGameBtn" }) StringAssert.Contains($"name=\"{n}\"", uxml);
+            UiText.Reset();
+            Assert.AreEqual("CPU FILL: ON", UiText.Get(UiKeys.LobbyCpuFillOn));
+            Assert.AreEqual("CPU FILL: OFF", UiText.Get(UiKeys.LobbyCpuFillOff));
+            Assert.AreEqual("FRIENDS ONLY", UiText.Get(UiKeys.LobbyFriendsOnly));
+            Assert.AreEqual("OPEN TO ALL", UiText.Get(UiKeys.LobbyOpenToAll));
+            Assert.AreEqual("FIND A GAME", UiText.Get(UiKeys.LobbyFindGame));
+        }
     }
 }

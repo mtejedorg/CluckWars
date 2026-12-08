@@ -158,6 +158,11 @@ lobby.status.waiting,Waiting…
 lobby.status.tvScreen,TV screen · join by code
 lobby.tv.joinInstead,JOIN A GAME
 lobby.tv.hostInstead,NEW GAME
+lobby.cpuFill.on,CPU FILL: ON
+lobby.cpuFill.off,CPU FILL: OFF
+lobby.online.friendsOnly,FRIENDS ONLY
+lobby.online.openToAll,OPEN TO ALL
+lobby.findGame,FIND A GAME
 hud.couch.lookAtTv,LOOK AT THE TV!
 hud.couch.showMyBird,SHOW MY BIRD
 hud.couch.padOnly,CONTROLLER ONLY

@@ -74,6 +74,9 @@ namespace CluckWars.UI
             Bind<Button>(_lobby, "CopyBtn",  b => b.clicked += CopyJoinCode);
             Bind<Button>(_lobby, "ShareBtn", b => b.clicked += CopyJoinCode);
             Bind<Button>(_lobby, "TvSwitchBtn", b => b.clicked += ToggleTvSessionMode);
+            Bind<Button>(_lobby, "CpuFillBtn", b => b.clicked += () => { if (_selection == null) return; _audio.Tap(); _selection.FillWithBots = !_selection.FillWithBots; RefreshHostOptions(true); });
+            Bind<Button>(_lobby, "OpenOnlineBtn", b => b.clicked += () => { if (_selection == null) return; _audio.Tap(); _selection.OpenToOnline = !_selection.OpenToOnline; RefreshHostOptions(true); });
+            Bind<Button>(_lobby, "FindGameBtn", b => b.clicked += OnFindGame);
             _readyBanner = _lobby.Q<VisualElement>("ReadyBanner");
             _getReadyCard = _lobby.Q<VisualElement>("GetReadyCard");
             if (_getReadyCard == null)
@@ -262,6 +265,7 @@ namespace CluckWars.UI
             else _lobbyPermutation = null;
 
             RefreshTvSwitch(isHost);
+            RefreshHostOptions(isHost);
             bool allReady = RefreshLineup(isSolo, isHost);
             RevealReadyBanner(allReady);
             UpdateLobbyStatus(isSolo, isHost, isJoin);
@@ -294,6 +298,32 @@ namespace CluckWars.UI
                     if (status != null) { status.style.color = UiGfx.Hex32("ff786e"); status.text = UiText.Get(UiKeys.LobbyErrCreate); }
                 }
             }
+        }
+
+        /// <summary>Couch mode A3: a host's CPU FILL and FRIENDS ONLY / OPEN TO ALL switches; hidden unless hosting.</summary>
+        private void RefreshHostOptions(bool isHost)
+        {
+            var row = _lobby.Q<VisualElement>("HostOptions");
+            if (row == null) return;
+            UiElements.SetShown(row, isHost);
+            if (!isHost || _selection == null) return;
+            var cpu = _lobby.Q<Button>("CpuFillBtn");
+            var open = _lobby.Q<Button>("OpenOnlineBtn");
+            if (cpu != null) cpu.text = UiText.Get(_selection.FillWithBots ? UiKeys.LobbyCpuFillOn : UiKeys.LobbyCpuFillOff);
+            if (open != null) open.text = UiText.Get(_selection.OpenToOnline ? UiKeys.LobbyOpenToAll : UiKeys.LobbyFriendsOnly);
+        }
+
+        /// <summary>
+        /// Couch mode A3, FIND A GAME: no code, so no lobby call; the match scene joins a random open game of this version,
+        /// or opens a new open one (<c>MatchBootstrapper</c>, an empty session name).
+        /// </summary>
+        private void OnFindGame()
+        {
+            if (_isBusy || _selection == null || _selection.Mode != SessionMode.Join) return;
+            _audio.Tap();
+            _selection.SessionName = string.Empty;
+            _log?.Info(Source, "FIND A GAME: joining any open game.");
+            LoadMatchScene();
         }
 
         /// <summary>Couch mode: the TV SCREEN's switch between hosting a new game and joining one; hidden for players.</summary>

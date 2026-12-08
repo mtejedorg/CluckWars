@@ -29,6 +29,28 @@ namespace CluckWars.Gameplay
         public static int RoundResetSubscribers => RoundReset?.GetInvocationList().Length ?? 0;
 
         /// <summary>
+        /// Couch mode A3 (feature/couch-tv): the host's START was accepted on the <see cref="GameManager"/>'s state authority,
+        /// just before GET READY. Raised on that peer only; <c>MatchBootstrapper</c> fills the empty corners with CPU birds
+        /// then when the host asked for it (<c>ISessionSelectionService.FillWithBots</c>).
+        /// </summary>
+        public static event Action HostStarting;
+
+        /// <summary>Invokes every <see cref="HostStarting"/> subscriber; a throwing one is reported and does not stop the start.</summary>
+        public static void RaiseHostStarting(ILogService log)
+        {
+            var handlers = HostStarting;
+            if (handlers == null) return;
+            foreach (var d in handlers.GetInvocationList())
+            {
+                try { ((Action)d)(); }
+                catch (Exception e)
+                {
+                    log?.Error(Source, $"HostStarting subscriber {d.Method.DeclaringType?.Name}.{d.Method.Name} threw ({e.GetType().Name}: {e.Message}).", e);
+                }
+            }
+        }
+
+        /// <summary>
         /// Invokes every <see cref="RoundReset"/> subscriber once with <paramref name="resetTick"/>. A throwing subscriber is
         /// reported through <paramref name="log"/> and does not stop the others (nor the reset that raised it). Returns how
         /// many ran cleanly.
@@ -57,7 +79,7 @@ namespace CluckWars.Gameplay
 
         // Enter Play Mode without a domain reload keeps statics: drop subscribers of a previous play session.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => RoundReset = null;
+        private static void ResetStatics() { RoundReset = null; HostStarting = null; }
     }
 
     /// <summary>The B10 decisions over plain ticks (pure, tested).</summary>

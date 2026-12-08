@@ -254,6 +254,7 @@ namespace CluckWars.Gameplay
                 return;
             }
             _log?.Info(Source, "StartMatchNow accepted — host pressed Start.");
+            MatchSignals.RaiseHostStarting(_log);   // couch mode A3: CPU birds fill the empty corners now, when asked for
             BeginStarting("host pressed START");
         }
 

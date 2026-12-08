@@ -67,10 +67,16 @@ namespace CluckWars.Networking
         }
 
         public Task StartSoloAsync() => StartAsync(GameMode.Single, "Solo");
-        public Task StartHostAsync(string sessionName) => StartAsync(GameMode.Shared, sessionName, hosting: true);
+        // A code game is private: Photon still joins it by name, but FIND A GAME never lands in it.
+        public Task StartHostAsync(string sessionName) => StartAsync(GameMode.Shared, sessionName, hosting: true, visible: false);
+        public Task StartHostAsync(string sessionName, bool openToOnline) =>
+            StartAsync(GameMode.Shared, sessionName, hosting: true, visible: openToOnline);
         public Task JoinSessionAsync(string sessionName) => StartAsync(GameMode.Shared, sessionName);
+        // FIND A GAME: no name joins a random open room of this app version or creates one, which is then open (and sized
+        // like a host's, since this peer may be the one that creates it).
+        public Task JoinRandomAsync() => StartAsync(GameMode.Shared, null, hosting: true, visible: true);
 
-        private async Task StartAsync(GameMode mode, string sessionName, bool hosting = false)
+        private async Task StartAsync(GameMode mode, string sessionName, bool hosting = false, bool? visible = null)
         {
             if (_runner != null)
             {
@@ -126,6 +132,7 @@ namespace CluckWars.Networking
                 SessionName = sessionName,
                 SceneManager = sceneManager,
                 PlayerCount = maxPlayers,
+                IsVisible = visible,
                 Config = runnerConfig,
             });
 

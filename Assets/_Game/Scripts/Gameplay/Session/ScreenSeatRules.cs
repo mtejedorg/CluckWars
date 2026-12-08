@@ -20,5 +20,22 @@ namespace CluckWars.Services
         /// screen has left. A second TV is refused (one screen per session).</summary>
         public static bool AcceptsScreenClaim(bool hasScreen, bool screenStillHere) => !hasScreen || !screenStillHere;
 
+        /// <summary>
+        /// Couch mode A3: the corners CPU birds take when an online host's START fills the game: every corner of
+        /// <paramref name="permutation"/> (the session's shuffled order, so the fill does not always start at corner 0)
+        /// whose bit is clear in <paramref name="occupiedMask"/>, at most <paramref name="maxBots"/>.
+        /// </summary>
+        public static int[] BotCorners(int[] permutation, int occupiedMask, int maxBots)
+        {
+            var list = new System.Collections.Generic.List<int>(4);
+            int n = permutation != null && permutation.Length > 0 ? permutation.Length : 4;
+            for (int i = 0; i < n && list.Count < maxBots; i++)
+            {
+                int corner = permutation != null && permutation.Length > 0 ? permutation[i] : i;
+                if ((occupiedMask & (1 << corner)) == 0 && !list.Contains(corner)) list.Add(corner);
+            }
+            return list.ToArray();
+        }
+
     }
 }

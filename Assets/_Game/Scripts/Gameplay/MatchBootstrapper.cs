@@ -118,11 +118,20 @@ namespace CluckWars.Gameplay
                 _log?.Info(Source, $"Starting session: mode={mode}, session='{sessionName}', class={chosenClass}.");
                 InitCornerPermutation(sessionName, mode);
                 _networkService.OnPlayerJoined += HandlePlayerJoined;
+                MatchSignals.HostStarting += HandleHostStarting;
 
                 switch (mode)
                 {
                     case SessionMode.Host:
-                        await _networkService.StartHostAsync(sessionName);
+                        if (_selection != null && _selection.OpenToOnline) await _networkService.StartHostAsync(sessionName, openToOnline: true);
+                        else await _networkService.StartHostAsync(sessionName);
+                        break;
+                    case SessionMode.Join when string.IsNullOrEmpty(sessionName):
+                        // FIND A GAME: the room is not known until the runner is up, and the corners are seeded from its
+                        // name, so the local spawn waits for it (HandlePlayerJoined defers, FinishRandomJoin spawns).
+                        _deferLocalSpawn = true;
+                        await _networkService.JoinRandomAsync();
+                        FinishRandomJoin(mode);
                         break;
                     case SessionMode.Join:
                         await _networkService.JoinSessionAsync(sessionName);
@@ -200,15 +209,35 @@ namespace CluckWars.Gameplay
         }
 
         /// <summary>
-        /// Spawns AI bot chickens to fill the non-player corners in solo mode.
+        /// Couch mode A3: an online host's START (raised on the manager's state authority, this peer) fills every corner no
+        /// player took with a CPU bird when the host picked CPU FILL. Once per session: later rounds keep the same bots.
+        /// </summary>
+        private void HandleHostStarting()
+        {
+            var runner = _networkService != null ? _networkService.Runner : null;
+            if (runner == null || runner.GameMode == GameMode.Single || _botsSpawned) return;
+            if (_selection == null || !_selection.FillWithBots) return;
+            var corners = ScreenSeatRules.BotCorners(_cornerPermutation, OccupiedCornerMask(), 3);
+            if (corners.Length == 0) { _log?.Info(Source, "CPU FILL: every corner has a player; no bots this round."); return; }
+            _log?.Info(Source, $"CPU FILL: {corners.Length} bot(s) for the empty corner(s) [{string.Join(",", corners)}].");
+            TrySpawnBots(corners);
+        }
+
+        /// <summary>How many bots a spawn makes: one per given corner online (CPU FILL), else the solo count; never more than 3.</summary>
+        private int BotCount(int[] onCorners) => onCorners != null ? Mathf.Min(onCorners.Length, 3) : Mathf.Min(_soloBotsToSpawn, 3);
+
+        /// <summary>
+        /// Spawns AI bot chickens to fill the non-player corners: in solo mode, or online on the corners CPU FILL gives
+        /// (<paramref name="onCorners"/>).
         /// Bots use <see cref="PlayerRef.None"/> as input authority so Fusion never
         /// feeds them player input; <see cref="BotController"/> drives them instead.
         /// </summary>
-        private void TrySpawnBots()
+        private void TrySpawnBots(int[] onCorners = null)
         {
             if (_botsSpawned) return;
             _botsSpawned = true;
-            if (_soloBotsToSpawn <= 0) return;
+            if (onCorners == null && _soloBotsToSpawn <= 0) return;
+            if (onCorners != null && onCorners.Length == 0) return;
 
             var runner = _networkService.Runner;
             if (runner == null) return;
@@ -221,18 +250,19 @@ namespace CluckWars.Gameplay
             // Fixed mode: the lineup THE COOP showed (same seed, same rule), never the scene presets.
             bool fixedKits = ActiveLoadoutMode == LoadoutMode.Fixed;
             var lineup = fixedKits
-                ? FixedKit.RollBotLineup(_selection != null ? _selection.SoloCornerSeed : 0, Mathf.Min(_soloBotsToSpawn, 3),
+                ? FixedKit.RollBotLineup(_selection != null ? _selection.SoloCornerSeed : 0, BotCount(onCorners),
                     _abilityRegistry != null ? _abilityRegistry.Passives : null, _selection?.DevBotSubclasses)
                 : null;
 
             var mapGen   = MapGenerator.Instance;
             var spawnPts = mapGen != null ? mapGen.SpawnPoints : null;
 
-            int count = Mathf.Min(_soloBotsToSpawn, 3);
+            int count = BotCount(onCorners);
             for (int i = 0; i < count; i++)
             {
                 // Bots take permutation slots 1, 2, 3; slot 0 belongs to the solo player.
-                int     cornerIdx = ShuffledCorner((i + 1) % 4);
+                // Online CPU FILL: the corners no player took (HandleHostStarting).
+                int     cornerIdx = onCorners != null ? onCorners[i] : ShuffledCorner((i + 1) % 4);
                 var     rolled    = lineup != null ? lineup[i] : null;
                 if (fixedKits && rolled == null)
                     _log?.Error(Source, $"No specialization rolled for bot {i} (empty AbilityRegistrySO.Passives?): it spawns as " +
@@ -535,6 +565,7 @@ namespace CluckWars.Gameplay
         {
             if (_networkService != null)
                 _networkService.OnPlayerJoined -= HandlePlayerJoined;
+            MatchSignals.HostStarting -= HandleHostStarting;
         }
 
         /// <summary>
@@ -589,6 +620,37 @@ namespace CluckWars.Gameplay
             public string DisplayLabel => string.IsNullOrEmpty(Name) ? "(unnamed)" : Name;
         }
 
+        // FIND A GAME (couch mode A3): the local spawn waits until the random room's name seeds the corners.
+        private bool _deferLocalSpawn;
+        private NetworkRunner _deferredRunner;
+        private PlayerRef _deferredPlayer = PlayerRef.None;
+
+        /// <summary>
+        /// FIND A GAME landed in a room (joined or created): its real name seeds the corners like a code would, becomes the
+        /// selection's session name (the waiting room shows it as the code, so friends can still join by it), and the local
+        /// chicken that waited for it spawns now.
+        /// </summary>
+        private void FinishRandomJoin(SessionMode mode)
+        {
+            _deferLocalSpawn = false;
+            var runner = _networkService.Runner;
+            string name = runner != null && runner.SessionInfo != null ? runner.SessionInfo.Name : null;
+            if (string.IsNullOrEmpty(name))
+            {
+                _log?.Error(Source, "FIND A GAME: the runner has no session name after start; the corners use an empty seed.");
+                name = string.Empty;
+            }
+            else _log?.Info(Source, $"FIND A GAME landed in '{name}'.");
+            if (_selection != null) _selection.SessionName = name;
+            InitCornerPermutation(name, mode);
+            if (_deferredPlayer != PlayerRef.None && _deferredRunner != null)
+            {
+                var r = _deferredRunner; var p = _deferredPlayer;
+                _deferredRunner = null; _deferredPlayer = PlayerRef.None;
+                HandlePlayerJoined(r, p);
+            }
+        }
+
         private void HandlePlayerJoined(NetworkRunner runner, PlayerRef player)
         {
             // Only the local player spawns their own chicken; remote chickens
@@ -598,6 +660,12 @@ namespace CluckWars.Gameplay
             // Fusion fired additional OnPlayerJoined events.)
             _log?.Debug(Source, $"OnPlayerJoined player={player} local={runner.LocalPlayer} mode={runner.GameMode}.");
             if (player != runner.LocalPlayer) return;
+            if (_deferLocalSpawn)
+            {
+                _deferredRunner = runner; _deferredPlayer = player;
+                _log?.Debug(Source, $"FIND A GAME: {player} spawns once the room's name seeds the corners.");
+                return;
+            }
             if (_selection != null && runner.GameMode != GameMode.Single && ScreenSeatRules.IsScreen(_selection.Mode, _selection.TvScreen))
             {
                 // Couch mode: this peer is the TV SCREEN. It joins the session (it hosts it) but plays no chicken.
