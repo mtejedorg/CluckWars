@@ -56,9 +56,9 @@ namespace CluckWars.Gameplay
         /// Protocol: one int added to this object's networked layout (B10, 2026-10-22).</summary>
         [Networked] public int ResetTickRaw { get; private set; }
         /// <summary>Couch mode (TV SCREEN): the player that is the shared screen, a real session member that never gets a
-        /// chicken (<see cref="ScreenSeatRules"/>); None when the session has no screen. Set once by the authority in
-        /// <see cref="Spawned"/> from its own selection: the screen always hosts, so it is the master that spawns this manager.
-        /// Protocol: one PlayerRef added to this object's networked layout (version 4, feature/couch-tv).</summary>
+        /// chicken (<see cref="ScreenSeatRules"/>); None when the session has no screen. A screen that hosts sets it in
+        /// <see cref="Spawned"/>; a screen that joins claims it with <see cref="RPC_ClaimScreen"/>. One screen per session.
+        /// Protocol: one PlayerRef and one RPC added to this object's networked layout (version 4, feature/couch-tv).</summary>
         [Networked] public PlayerRef ScreenPlayer { get; set; }
 
         /// <summary>True when <paramref name="player"/> is the session's shared screen (<see cref="ScreenPlayer"/>).</summary>
@@ -204,11 +204,10 @@ namespace CluckWars.Gameplay
                     ResetWorldForNewRound();
                 }
 
-                if (Runner != null && Runner.GameMode != GameMode.Single && _session != null
-                    && ScreenSeatRules.IsScreen(_session.Mode, _session.TvScreen))
+                if (LocalIsScreen())
                 {
                     ScreenPlayer = Runner.LocalPlayer;
-                    _log?.Info(Source, $"TV SCREEN: {Runner.LocalPlayer} is the shared screen (no chicken, no base, not waited for).");
+                    _log?.Info(Source, $"TV SCREEN: {Runner.LocalPlayer} hosts as the shared screen (no chicken, no base, not waited for).");
                 }
 
                 if (Runner != null && Runner.GameMode == GameMode.Single)
@@ -221,6 +220,8 @@ namespace CluckWars.Gameplay
                     _log?.Info(Source, "Lobby armed — waiting for host to Start.");
                 }
             }
+            // A TV SCREEN that joined (not the authority of this manager) tells the authority it is the screen.
+            if (!HasStateAuthority && LocalIsScreen()) RPC_ClaimScreen();
             _log?.Info(Source, $"Spawned. State={State}, target={FoodTargetToWin}, duration={MatchDurationSeconds}s.");
         }
 
@@ -409,6 +410,31 @@ namespace CluckWars.Gameplay
                     "and the arena is not warmed up, so cold-start shader placeholders and pop-in may show.");
             }
             return true;
+        }
+
+        /// <summary>True when this peer picked TV SCREEN for this online session (<see cref="ScreenSeatRules.IsScreen"/>).</summary>
+        private bool LocalIsScreen() =>
+            Runner != null && Runner.GameMode != GameMode.Single && _session != null && ScreenSeatRules.IsScreen(_session.Mode, _session.TvScreen);
+
+        /// <summary>Joining TV SCREEN -> state authority: "I am this session's shared screen". Taken when the session has no
+        /// screen or its screen left (<see cref="ScreenSeatRules.AcceptsScreenClaim"/>); a second TV is refused and logged
+        /// (it still watches, but GET READY then waits for its chicken until the cap).</summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        public void RPC_ClaimScreen(RpcInfo info = default)
+        {
+            if (!HasStateAuthority || !info.Source.IsRealPlayer) return;
+            bool hasScreen = ScreenPlayer != PlayerRef.None;
+            bool stillHere = false;
+            if (hasScreen)
+                foreach (var p in Runner.ActivePlayers)
+                    if (p == ScreenPlayer) { stillHere = true; break; }
+            if (!ScreenSeatRules.AcceptsScreenClaim(hasScreen, stillHere))
+            {
+                _log?.Warn(Source, $"TV SCREEN claim from {info.Source} refused: {ScreenPlayer} is already this session's screen.");
+                return;
+            }
+            ScreenPlayer = info.Source;
+            _log?.Info(Source, $"TV SCREEN: {info.Source} joined as the shared screen (no chicken, no base, not waited for).");
         }
 
         /// <summary>Peer -> state authority: "my own world is up and rendering smoothly" for GET READY

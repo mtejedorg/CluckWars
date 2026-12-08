@@ -83,9 +83,9 @@ namespace CluckWars.Services
         System.Collections.Generic.IReadOnlyList<ChickenSubclass> DevBotSubclasses { get; set; }
 
         /// <summary>
-        /// Couch mode (TV SCREEN): this peer hosts the session as the shared screen. It spawns no chicken, frames the whole
-        /// arena and keeps one session seat for itself, so the players join from their phones. Only counts with
-        /// <see cref="SessionMode.Host"/> (<see cref="ScreenSeatRules.IsScreen"/>). The default body keeps test fakes compiling.
+        /// Couch mode (TV SCREEN): this peer is the shared screen of an online session, which it hosts or joins with the
+        /// code. It spawns no chicken and frames the whole arena; every online session keeps a seat for it. Ignored in
+        /// <see cref="SessionMode.Solo"/> (<see cref="ScreenSeatRules.IsScreen"/>). The default body keeps test fakes compiling.
         /// </summary>
         bool TvScreen { get => false; set { } }
 

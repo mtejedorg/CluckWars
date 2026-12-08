@@ -73,6 +73,7 @@ namespace CluckWars.UI
             Bind<Button>(_lobby, "StartBtn", b => { b.clicked += OnStartMatch; OwnCue(b); });
             Bind<Button>(_lobby, "CopyBtn",  b => b.clicked += CopyJoinCode);
             Bind<Button>(_lobby, "ShareBtn", b => b.clicked += CopyJoinCode);
+            Bind<Button>(_lobby, "TvSwitchBtn", b => b.clicked += ToggleTvSessionMode);
             _readyBanner = _lobby.Q<VisualElement>("ReadyBanner");
             _getReadyCard = _lobby.Q<VisualElement>("GetReadyCard");
             if (_getReadyCard == null)
@@ -260,6 +261,7 @@ namespace CluckWars.UI
             }
             else _lobbyPermutation = null;
 
+            RefreshTvSwitch(isHost);
             bool allReady = RefreshLineup(isSolo, isHost);
             RevealReadyBanner(allReady);
             UpdateLobbyStatus(isSolo, isHost, isJoin);
@@ -272,8 +274,8 @@ namespace CluckWars.UI
                 SetCodeTiles(UiText.Get(UiKeys.LobbyCodePlaceholder));
                 try
                 {
-                    // Couch mode: the TV SCREEN takes a lobby seat of its own, so the four players still fit.
-                    var info = await _ugs.CreateLobbyAsync("CluckWars Match", ScreenSeatRules.SessionSeats(4, IsTvScreen));
+                    // Couch mode: every online lobby keeps a seat a TV SCREEN can take, so the four players still fit.
+                    var info = await _ugs.CreateLobbyAsync("CluckWars Match", ScreenSeatRules.SessionSeats(4, online: true));
                     _joinCode = info.JoinCode;
                     _selection.SessionName = info.JoinCode;
                     SetCodeTiles(info.JoinCode);
@@ -292,6 +294,26 @@ namespace CluckWars.UI
                     if (status != null) { status.style.color = UiGfx.Hex32("ff786e"); status.text = UiText.Get(UiKeys.LobbyErrCreate); }
                 }
             }
+        }
+
+        /// <summary>Couch mode: the TV SCREEN's switch between hosting a new game and joining one; hidden for players.</summary>
+        private void RefreshTvSwitch(bool isHost)
+        {
+            var b = _lobby.Q<Button>("TvSwitchBtn");
+            if (b == null) return;
+            UiElements.SetShown(b, IsTvScreen);
+            b.text = UiText.Get(isHost ? UiKeys.LobbyTvJoinInstead : UiKeys.LobbyTvHostInstead);
+        }
+
+        /// <summary>Couch mode: the TV SCREEN hosts a new game, or joins an existing one with its code (any online game
+        /// keeps a seat for a screen).</summary>
+        private void ToggleTvSessionMode()
+        {
+            if (!IsTvScreen) return;
+            _audio.Tap();
+            _selection.Mode = _selection.Mode == SessionMode.Host ? SessionMode.Join : SessionMode.Host;
+            _log?.Info(Source, $"TV SCREEN switched to {_selection.Mode}.");
+            RefreshLobby();
         }
 
         /// <summary>Fills the four seats; returns true when every seat is taken and ready.</summary>

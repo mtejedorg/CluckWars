@@ -7,8 +7,9 @@ using NUnit.Framework;
 namespace CluckWars.Tests
 {
     /// <summary>
-    /// Couch mode, step A1 (feature/couch-tv): a device hosts as the shared TV SCREEN. It is a real session member that
-    /// plays no chicken, keeps one session seat for itself and frames the whole arena. The rules are pure
+    /// Couch mode, step A1 (feature/couch-tv): a device is the shared TV SCREEN of an online session, which it hosts or
+    /// joins with the code (any online session keeps a seat for one). It is a real session member that plays no chicken
+    /// and frames the whole arena. The rules are pure
     /// (<see cref="ScreenSeatRules"/>); the wiring is checked against the source, the repository's pattern for
     /// MonoBehaviour and NetworkBehaviour code that EditMode cannot run.
     /// </summary>
@@ -20,19 +21,27 @@ namespace CluckWars.Tests
         // ---- rules ----------------------------------------------------------------------------------------------
 
         [Test]
-        public void OnlyAHostCanBeTheScreen()
+        public void TheScreen_HostsOrJoins_ButNeverPlaysSolo()
         {
             Assert.IsTrue(ScreenSeatRules.IsScreen(SessionMode.Host, tvScreen: true));
+            Assert.IsTrue(ScreenSeatRules.IsScreen(SessionMode.Join, tvScreen: true), "a TV can join any online game");
             Assert.IsFalse(ScreenSeatRules.IsScreen(SessionMode.Host, tvScreen: false), "a normal host plays");
-            Assert.IsFalse(ScreenSeatRules.IsScreen(SessionMode.Join, tvScreen: true), "a stale flag never turns a joiner into a screen");
-            Assert.IsFalse(ScreenSeatRules.IsScreen(SessionMode.Solo, tvScreen: true), "nor a solo player");
+            Assert.IsFalse(ScreenSeatRules.IsScreen(SessionMode.Solo, tvScreen: true), "a stale flag never turns a solo player into a screen");
         }
 
         [Test]
-        public void TheScreen_TakesOneSeatOfItsOwn()
+        public void EveryOnlineSession_KeepsOneSeatForAScreen()
         {
-            Assert.AreEqual(5, ScreenSeatRules.SessionSeats(4, screen: true), "four players plus the screen");
-            Assert.AreEqual(4, ScreenSeatRules.SessionSeats(4, screen: false));
+            Assert.AreEqual(5, ScreenSeatRules.SessionSeats(4, online: true), "four players plus a screen");
+            Assert.AreEqual(4, ScreenSeatRules.SessionSeats(4, online: false), "solo has no seats to share");
+        }
+
+        [Test]
+        public void OneScreenPerSession_UnlessTheScreenLeft()
+        {
+            Assert.IsTrue(ScreenSeatRules.AcceptsScreenClaim(hasScreen: false, screenStillHere: false));
+            Assert.IsFalse(ScreenSeatRules.AcceptsScreenClaim(hasScreen: true, screenStillHere: true), "a second TV is refused");
+            Assert.IsTrue(ScreenSeatRules.AcceptsScreenClaim(hasScreen: true, screenStillHere: false), "a TV can replace one that left");
         }
 
         [Test]
@@ -52,19 +61,33 @@ namespace CluckWars.Tests
             string gm = Read("Assets/_Game/Scripts/Gameplay/GameManager.cs");
             StringAssert.Contains("[Networked] public PlayerRef ScreenPlayer", gm);
             StringAssert.Contains("ScreenPlayer = Runner.LocalPlayer", gm, "the hosting screen names itself");
+            StringAssert.Contains("if (!HasStateAuthority && LocalIsScreen()) RPC_ClaimScreen();", gm, "a joining screen claims the seat");
+            StringAssert.Contains("ScreenSeatRules.AcceptsScreenClaim(hasScreen, stillHere)", gm);
             StringAssert.Contains("player.IsRealPlayer && !IsScreen(player)", gm, "GET READY never waits for the screen's chicken");
             StringAssert.Contains("!player.IsRealPlayer || IsScreen(player)", gm, "the screen claims no base");
         }
 
         [Test]
-        public void TheScreenHost_OpensOneMoreSessionAndLobbySeat()
+        public void EveryHost_OpensOneMoreSessionAndLobbySeat()
         {
             string net = Read("Assets/_Game/Scripts/App/FusionNetworkService.cs");
             StringAssert.Contains("StartAsync(GameMode.Shared, sessionName, hosting: true)", net, "only the host sizes the session");
-            StringAssert.Contains("ScreenSeatRules.SessionSeats(maxPlayers, screen)", net);
+            StringAssert.Contains("ScreenSeatRules.SessionSeats(maxPlayers, online: mode != GameMode.Single)", net);
 
             string coop = Read("Assets/_Game/Scripts/UI/MenuUiController.Coop.cs");
-            StringAssert.Contains("ScreenSeatRules.SessionSeats(4, IsTvScreen)", coop);
+            StringAssert.Contains("ScreenSeatRules.SessionSeats(4, online: true)", coop);
+        }
+
+        [Test]
+        public void TheScreensLobby_SwitchesBetweenHostingAndJoining()
+        {
+            StringAssert.Contains("name=\"TvSwitchBtn\"", Read("Assets/UI/Lobby.uxml"));
+            string coop = Read("Assets/_Game/Scripts/UI/MenuUiController.Coop.cs");
+            StringAssert.Contains("\"TvSwitchBtn\", b => b.clicked += ToggleTvSessionMode", coop);
+            StringAssert.Contains("UiElements.SetShown(b, IsTvScreen)", coop, "players never see the switch");
+            UiText.Reset();
+            Assert.AreEqual("JOIN A GAME", UiText.Get(UiKeys.LobbyTvJoinInstead));
+            Assert.AreEqual("NEW GAME", UiText.Get(UiKeys.LobbyTvHostInstead));
         }
 
         [Test]

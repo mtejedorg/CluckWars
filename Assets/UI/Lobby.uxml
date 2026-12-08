@@ -66,6 +66,10 @@
                     </ui:VisualElement>
                 </ui:VisualElement>
 
+                <!-- Couch mode (feature/couch-tv), TV SCREEN only: switch between hosting a new game and joining one
+                     with its code. Hidden for players (MenuUiController.RefreshTvSwitch). -->
+                <ui:Button name="TvSwitchBtn" text="@lobby.tv.joinInstead" class="cw-mini-btn" style="display: none;" />
+
             </ui:VisualElement>
 
             <!-- Centre of the PAGE, under the open gate (round-2 finding 10: the side columns are equal, see

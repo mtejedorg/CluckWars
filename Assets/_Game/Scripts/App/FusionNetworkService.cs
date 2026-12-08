@@ -66,13 +66,6 @@ namespace CluckWars.Networking
             _log = log;
         }
 
-        private ISessionSelectionService _session;
-
-        /// <summary>Optional: only the TV SCREEN flag is read, for the session's seat count. A separate method so the paths
-        /// that call <see cref="Construct"/> by hand keep their signature.</summary>
-        [Inject]
-        public void InjectSession([InjectOptional] ISessionSelectionService session = null) => _session = session;
-
         public Task StartSoloAsync() => StartAsync(GameMode.Single, "Solo");
         public Task StartHostAsync(string sessionName) => StartAsync(GameMode.Shared, sessionName, hosting: true);
         public Task JoinSessionAsync(string sessionName) => StartAsync(GameMode.Shared, sessionName);
@@ -116,10 +109,9 @@ namespace CluckWars.Networking
             }
 
             int maxPlayers = _matchConfig != null ? Mathf.Clamp(_matchConfig.MaxPlayers, 1, 16) : 4;
-            // Couch mode: the TV SCREEN hosts and takes a session seat of its own, so the players still get all of theirs.
-            bool screen = hosting && _session != null && ScreenSeatRules.IsScreen(_session.Mode, _session.TvScreen);
-            maxPlayers = ScreenSeatRules.SessionSeats(maxPlayers, screen);
-            if (screen) _log?.Info(Source, $"TV SCREEN host: session capacity {maxPlayers} (one seat for the screen).");
+            // Couch mode: every online session this peer creates keeps one seat that a TV SCREEN can take (hosting or
+            // joining), so the players still get all of theirs. A joiner's count is not used by Photon.
+            if (hosting) maxPlayers = ScreenSeatRules.SessionSeats(maxPlayers, online: mode != GameMode.Single);
 
             // BL-218: Photon only matches clients with the same app version, so builds whose networked layouts differ (NetworkProtocol.Version) never share a
             // room. Everything else is the project's PhotonAppSettings asset, copied.

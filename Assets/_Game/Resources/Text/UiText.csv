@@ -156,6 +156,8 @@ lobby.count,{n}/{max}
 lobby.status.solo,Solo · 3 CPU
 lobby.status.waiting,Waiting…
 lobby.status.tvScreen,TV screen · join by code
+lobby.tv.joinInstead,JOIN A GAME
+lobby.tv.hostInstead,NEW GAME
 lobby.hint.solo,Hit START MATCH — 3 CPU rivals are waiting.
 lobby.status.enterCode,Need a code
 lobby.waitingFor,WAITING FOR P{n}

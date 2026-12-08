@@ -196,6 +196,10 @@ namespace CluckWars.Localization
         public const string LobbyStatusWaiting = "lobby.status.waiting";
         /// <summary>THE COOP status pill when this device is the couch-mode TV screen.</summary>
         public const string LobbyStatusTvScreen = "lobby.status.tvScreen";
+        /// <summary>THE COOP, TV SCREEN only: switch from hosting to joining a game with its code.</summary>
+        public const string LobbyTvJoinInstead = "lobby.tv.joinInstead";
+        /// <summary>THE COOP, TV SCREEN only: switch from joining back to hosting a new game.</summary>
+        public const string LobbyTvHostInstead = "lobby.tv.hostInstead";
         public const string LobbyHintSolo = "lobby.hint.solo";
         public const string LobbyStatusEnterCode = "lobby.status.enterCode";
         [UiArgs("n")] public const string LobbyWaitingFor = "lobby.waitingFor";
