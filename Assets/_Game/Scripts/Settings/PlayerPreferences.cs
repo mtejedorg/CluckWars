@@ -568,6 +568,39 @@ namespace CluckWars.Settings
         /// flag here would leak across play sessions in the Editor and, worse, would make a
         /// test that calls this to force a re-read silently assert against a stale cache.
         /// </remarks>
+        /// <summary><c>PlayerPrefs</c> key for <see cref="PadOnlyInTvGames"/>.</summary>
+        public const string PadOnlyInTvGamesKey = "CluckWars.PadOnlyInTvGames";
+
+        private static bool _padOnly;
+        private static bool _padOnlyLoaded;
+
+        /// <summary>
+        /// Couch mode (feature/couch-tv): in a game with a TV SCREEN, this phone shows only the controller (stick, moves,
+        /// the player's colour) and hides the world, so everyone looks at the TV; off, it keeps its own close-up view.
+        /// Each player picks it with the switch on the controller (Maestro, 2026-12-08). <b>Defaults to true.</b>
+        /// </summary>
+        public static bool PadOnlyInTvGames
+        {
+            get
+            {
+                if (!_padOnlyLoaded)
+                {
+                    _padOnly = PlayerPrefs.GetInt(PadOnlyInTvGamesKey, 1) != 0;
+                    _padOnlyLoaded = true;
+                }
+                return _padOnly;
+            }
+            set
+            {
+                if (_padOnlyLoaded && _padOnly == value) return;
+
+                _padOnly = value;
+                _padOnlyLoaded = true;
+                PlayerPrefs.SetInt(PadOnlyInTvGamesKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void ResetCache()
         {
@@ -583,6 +616,7 @@ namespace CluckWars.Settings
             _musicVolumeLoaded        = false;
             _sfxVolumeLoaded          = false;
             _lastSetupLoaded          = false;
+            _padOnlyLoaded            = false;
         }
     }
 }

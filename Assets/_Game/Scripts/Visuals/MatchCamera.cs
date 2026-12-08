@@ -111,6 +111,10 @@ namespace CluckWars.Visuals
         private ArenaWarmupFraming _screenFraming;
         private bool _screenLogged;
 
+        // Couch mode, the phone side: the controller-only view draws no world, just the player's colour (CouchPad).
+        private int _savedCullingMask = ~0;
+        private bool _padCulling;
+
         // Follow state: the first time the local chicken is found the camera SNAPS onto it (no swing from the scene's defaults).
         private bool _hadLocalChicken;
         private bool _followSettled;
@@ -235,6 +239,8 @@ namespace CluckWars.Visuals
 
         private void LateUpdate()
         {
+            UpdateCouchPad();
+
             // Camera config can change in the inspector at runtime (orthoSize,
             // background) — cheap to push every frame.
             ApplyRenderTier();
@@ -428,6 +434,25 @@ namespace CluckWars.Visuals
         private static ChickenController FindLocalChicken() => ChickenController.Local;
 
         /// <summary>
+        /// Couch mode, the phone side: decides the controller-only view (<see cref="CouchPad.ShowsPadOnly"/>) once per frame
+        /// and culls the whole world while it shows, restoring the camera's own mask after. The touch HUD is a UI Toolkit
+        /// panel, drawn whatever the camera culls.
+        /// </summary>
+        private void UpdateCouchPad()
+        {
+            var gm = GameManager.Instance;
+            bool hasScreen = gm != null && gm.Object != null && gm.Object.IsValid && gm.ScreenPlayer != Fusion.PlayerRef.None;
+            if (_localChicken == null || _localChicken.Object == null || !_localChicken.Object.IsValid) _localChicken = FindLocalChicken();
+            bool pad = CouchPad.ShowsPadOnly(Application.isMobilePlatform, hasScreen, _screenOverview, _localChicken != null,
+                PlayerPreferences.PadOnlyInTvGames);
+            if (pad != CouchPad.PadOnlyActive) _log?.Info(Source, $"Controller-only view {(pad ? "on" : "off")} (TV game: {hasScreen}).");
+            CouchPad.PadOnlyActive = pad;
+            if (_camera == null) return;
+            if (pad && !_padCulling) { _savedCullingMask = _camera.cullingMask; _camera.cullingMask = 0; _padCulling = true; }
+            else if (!pad && _padCulling) { _camera.cullingMask = _savedCullingMask; _padCulling = false; }
+        }
+
+        /// <summary>
         /// Couch mode (TV SCREEN): the whole-arena framing (<see cref="ArenaWarmupFraming"/>, the warm-up's own rule) with a
         /// small margin instead of the surround band, at the current yaw and live aspect (a window resize reframes it).
         /// </summary>
@@ -454,6 +479,13 @@ namespace CluckWars.Visuals
             _camera.orthographicSize = _warmupActive ? _warmupOrthoSize : _screenOverview ? _screenFraming.OrthoSize : _framing.OrthoSize;
             _camera.nearClipPlane = _warmupActive || _screenOverview ? _nearClipPlane : _framing.NearClip;
             LogVisibleGround();
+            if (CouchPad.PadOnlyActive && _localChicken != null)
+            {
+                // Couch mode, controller-only view: no world, a flat backdrop in the player's colour.
+                _camera.clearFlags = CameraClearFlags.SolidColor;
+                _camera.backgroundColor = CouchPad.Backdrop(PlayerColors.ForCorner(_localChicken.HomeCornerIndex));
+                return;
+            }
             if (_useSolidColor)
             {
                 _camera.clearFlags = CameraClearFlags.SolidColor;

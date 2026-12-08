@@ -200,6 +200,12 @@ namespace CluckWars.Localization
         public const string LobbyTvJoinInstead = "lobby.tv.joinInstead";
         /// <summary>THE COOP, TV SCREEN only: switch from joining back to hosting a new game.</summary>
         public const string LobbyTvHostInstead = "lobby.tv.hostInstead";
+        /// <summary>Phone in a game with a TV SCREEN, controller-only view: where to look.</summary>
+        public const string HudCouchLookAtTv = "hud.couch.lookAtTv";
+        /// <summary>Phone in a TV game, controller-only view: the switch to the close-up view of its own bird.</summary>
+        public const string HudCouchShowMyBird = "hud.couch.showMyBird";
+        /// <summary>Phone in a TV game, close-up view: the switch back to the controller only.</summary>
+        public const string HudCouchPadOnly = "hud.couch.padOnly";
         public const string LobbyHintSolo = "lobby.hint.solo";
         public const string LobbyStatusEnterCode = "lobby.status.enterCode";
         [UiArgs("n")] public const string LobbyWaitingFor = "lobby.waitingFor";

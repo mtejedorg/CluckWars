@@ -308,7 +308,7 @@ namespace CluckWars.Networking
 
             // Level-triggered preferences, re-sent every tick so the state authority decides on them (A6, A8).
             if (CluckWars.Settings.PlayerPreferences.AutoPeckEnabled) buttons.Set((int)InputButton.AutoPeck, true);
-            if (CluckWars.Settings.PlayerPreferences.QuickMovesEnabled) buttons.Set((int)InputButton.QuickMoves, true);
+            if (CluckWars.Settings.CouchPad.QuickMovesInEffect) buttons.Set((int)InputButton.QuickMoves, true);   // the TV controller view forces it
 
             // Which device the soft-lock magnetism should treat this input as. No device sends an aim: the Aim byte stays 0
             // ("use facing") on every client, exactly what a touch client has always sent.

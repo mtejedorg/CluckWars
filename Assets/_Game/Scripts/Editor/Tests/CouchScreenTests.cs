@@ -1,6 +1,7 @@
 using System.IO;
 using CluckWars.Localization;
 using CluckWars.Services;
+using CluckWars.Settings;
 using CluckWars.UI;
 using NUnit.Framework;
 
@@ -114,6 +115,59 @@ namespace CluckWars.Tests
             // ChooseTvScreen clears _lobbyViaGearUp: there is no GEAR UP behind the screen's lobby.
             Assert.AreEqual(MenuBackStep.MainMenu, MenuUiController.MenuBackTarget(3, lobbyViaGearUp: false));
             StringAssert.Contains("_lobbyViaGearUp = false;   // its BACK goes home", Read("Assets/_Game/Scripts/UI/MenuUiController.cs"));
+        }
+        // ---- step A2: the phone as a controller ---------------------------------------------------------------------
+
+        [Test]
+        public void ThePadOnlyView_ShowsOnAPlayingPhone_InATvGame_WhenThePlayerWantsIt()
+        {
+            Assert.IsTrue(CouchPad.ShowsPadOnly(onPhone: true, sessionHasScreen: true, localIsScreen: false, hasLocalBird: true, padOnlyPreferred: true));
+            Assert.IsFalse(CouchPad.ShowsPadOnly(true, false, false, true, true), "no TV in the game: the phone keeps its view");
+            Assert.IsFalse(CouchPad.ShowsPadOnly(true, true, true, true, true), "the screen itself never");
+            Assert.IsFalse(CouchPad.ShowsPadOnly(true, true, false, false, true), "no bird yet: nothing to control");
+            Assert.IsFalse(CouchPad.ShowsPadOnly(true, true, false, true, false), "the player chose the close-up view");
+            Assert.IsFalse(CouchPad.ShowsPadOnly(false, true, false, true, true), "a PC player has no on-screen pad");
+            Assert.IsTrue(CouchPad.ShowsSwitch(true, true, false, true), "the switch shows in both views");
+            Assert.IsFalse(CouchPad.ShowsSwitch(true, false, false, true));
+        }
+
+        [Test]
+        public void ThePadOnlyView_DefaultsOn_AndForcesQuickMoves()
+        {
+            string key = PlayerPreferences.PadOnlyInTvGamesKey;
+            bool hadKey = UnityEngine.PlayerPrefs.HasKey(key);
+            int saved = UnityEngine.PlayerPrefs.GetInt(key, 1);
+            bool was = CouchPad.PadOnlyActive;
+            try
+            {
+                UnityEngine.PlayerPrefs.DeleteKey(key);
+                PlayerPreferences.ResetCache();
+                Assert.IsTrue(PlayerPreferences.PadOnlyInTvGames, "controller only by default (Maestro, 2026-12-08)");
+                CouchPad.PadOnlyActive = true;
+                Assert.IsTrue(CouchPad.QuickMovesInEffect, "no aim preview on the TV: moves fire on the tap");
+            }
+            finally
+            {
+                CouchPad.PadOnlyActive = was;
+                if (hadKey) UnityEngine.PlayerPrefs.SetInt(key, saved); else UnityEngine.PlayerPrefs.DeleteKey(key);
+                PlayerPreferences.ResetCache();
+            }
+            StringAssert.Contains("CouchPad.QuickMovesInEffect) buttons.Set((int)InputButton.QuickMoves, true)", Read("Assets/_Game/Scripts/App/FusionNetworkService.cs"));
+        }
+
+        [Test]
+        public void ThePhone_CullsTheWorld_AndOffersTheSwitch()
+        {
+            string cam = Read("Assets/_Game/Scripts/Visuals/MatchCamera.cs");
+            StringAssert.Contains("_camera.cullingMask = 0", cam);
+            StringAssert.Contains("CouchPad.Backdrop(PlayerColors.ForCorner(", cam, "the backdrop is the player's colour");
+            string uxml = Read("Assets/UI/TouchControls.uxml");
+            foreach (var n in new[] { "CouchPadBar", "CouchPadLook", "CouchPadSwitch" }) StringAssert.Contains($"name=\"{n}\"", uxml);
+            StringAssert.Contains("PlayerPreferences.PadOnlyInTvGames = !PlayerPreferences.PadOnlyInTvGames", Read("Assets/_Game/Scripts/Input/TouchControlsController.cs"));
+            UiText.Reset();
+            Assert.AreEqual("LOOK AT THE TV!", UiText.Get(UiKeys.HudCouchLookAtTv));
+            Assert.IsTrue(UiText.HasKey(UiKeys.HudCouchShowMyBird));
+            Assert.IsTrue(UiText.HasKey(UiKeys.HudCouchPadOnly));
         }
     }
 }
