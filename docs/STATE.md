@@ -11,6 +11,13 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-08 - Couch mode step A1: the TV SCREEN host with the whole-map camera (`feature/couch-tv`, not played, not compiled)
+
+- **Why:** Maestro wants Cluck Wars on Netflix / TV with phones as controllers. Plan and decisions: Claude Doc https://claude.ai/artifact/LTX1HgGZq9JBwvLparUy1n. Order: A1 TV screen with whole-map camera on PC; A2 controller mode in the app (phones are normal Fusion players over Photon, Maestro's choice); A3 lobby with local players, bots and online; A4 Android TV; then AirConsole.
+- **Built:** main menu `TV SCREEN` (`TvScreenBtn`) hosts as the shared screen: skips PICK YOUR BIRD and GEAR UP, opens THE COOP with the join code, seat 0 waits like the others. `ISessionSelectionService.TvScreen` (default body, so fakes compile) and `ScreenSeatRules` (only a host can be the screen; one extra session and UGS lobby seat). `MatchBootstrapper` spawns no chicken for the screen; `GameManager.ScreenPlayer` (new `[Networked] PlayerRef`, protocol **4**, fingerprint `6926bfaf`) keeps the screen out of GET READY's "every player has a chicken" and out of base claims. `MatchCamera` holds a whole-arena view (`ArenaWarmupFraming` with `_screenMargin` 1.5 m, `_screenHeight` 2.5 m, yaw 45) and reports `FollowSettled` so the readiness Camera gate passes. Text keys `btn.tvScreen`, `lobby.status.tvScreen`. Tests `CouchScreenTests` (rules plus source checks).
+- **NOT verified (no Unity in the cloud):** it has not compiled; no test has run; nothing played. To check locally: the menu button's place and look, the whole-map framing size (birds may read small on a 25.65 m half arena), the shadow distance at the larger camera distance, the waiting room and podium on a peer with no bird (the screen hears the losing sting; CHANGE BIRD is shown to it), the fence fade with no local bird.
+- **Docs upkeep owed to `librarian`:** FILE_STRUCTURE key files (`Gameplay/Session/ScreenSeatRules.cs`, `Editor/Tests/CouchScreenTests.cs`; the generated counts are already rewritten); ARCH-NET-21 history sentence (version 4 = `GameManager.ScreenPlayer`).
+
 ## 2026-12-02 - Bot catch check counts the marked bird's slow (BL-252, `develop`)
 
 - Maestro's decision: estimate from the replicated state, no new `[Networked]` field or RPC. `BotController` uses the mark's exact `SlowMultiplier` when its peer has authority over it, else `BotLootRules.EstimatedSlowFactor` over `ControlFlags`: snared = the shipped Slow's factor (0.55) after the bird's passive, slowed only = the pile slow (0.80). The simulator's P0 reads `SeatView.Slowdown` (pile, timed, aura).

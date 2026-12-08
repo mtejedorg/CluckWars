@@ -511,6 +511,7 @@ namespace CluckWars.UI
             Bind<Button>(_mainMenu, "SoloBtn", b => b.clicked += () => ChooseMode(SessionMode.Solo));
             Bind<Button>(_mainMenu, "HostBtn", b => b.clicked += () => ChooseMode(SessionMode.Host));
             Bind<Button>(_mainMenu, "JoinBtn", b => b.clicked += () => ChooseMode(SessionMode.Join));
+            Bind<Button>(_mainMenu, "TvScreenBtn", b => b.clicked += ChooseTvScreen);
             Bind<Button>(_mainMenu, "AbilityLabBtn", b => b.clicked += OpenAbilityLab);
             Bind<Button>(_mainMenu, "BalanceEditorBtn", b => b.clicked += OpenBalanceEditor);
             Bind<Button>(_mainMenu, "PlayAgainBtn", b => b.clicked += OnPlayAgainFromMenu);
@@ -593,6 +594,7 @@ namespace CluckWars.UI
 
             _focusedAbility = null;
             _selection.Mode = mode;
+            _selection.TvScreen = false;   // a saved setup is a player's, never the screen's
             _selection.SelectedClass = setup.Class;
             _selection.Passive = setup.Passive;
             _selection.Ability0 = setup.Slots[0];
@@ -616,6 +618,16 @@ namespace CluckWars.UI
         {
             if (_selection == null || !(_selection.OpenLobbyOnMenuLoad || _selection.OpenClassSelectOnMenuLoad)) return;
 
+            // Couch mode: the TV SCREEN plays no bird, so BACK TO LOBBY reopens its own lobby, never a saved player setup.
+            if (IsTvScreen)
+            {
+                _selection.OpenLobbyOnMenuLoad = false;
+                _selection.OpenClassSelectOnMenuLoad = false;
+                _log?.Info(Source, "Reopening THE COOP as the TV SCREEN.");
+                ChooseTvScreen();
+                return;
+            }
+
             bool valid = TryGetLastSetup(out var setup);
             var intent = MatchFlowRules.DecidePostMatchIntent(_selection.OpenLobbyOnMenuLoad, _selection.OpenClassSelectOnMenuLoad,
                 valid, valid ? setup.Mode : SessionMode.Solo);
@@ -628,8 +640,25 @@ namespace CluckWars.UI
 
         private void ChooseMode(SessionMode mode)
         {
-            if (_selection != null) _selection.Mode = mode;
+            if (_selection != null) { _selection.Mode = mode; _selection.TvScreen = false; }
             ShowClassSelect();
+        }
+
+        /// <summary>True when this menu is set up as the couch-mode TV SCREEN (<see cref="ScreenSeatRules.IsScreen"/>).</summary>
+        private bool IsTvScreen => _selection != null && ScreenSeatRules.IsScreen(_selection.Mode, _selection.TvScreen);
+
+        /// <summary>
+        /// Couch mode (feature/couch-tv): this device hosts as the shared TV SCREEN. It picks no bird, so it skips PICK YOUR
+        /// BIRD and GEAR UP and opens THE COOP straight away with the join code; the players join from their phones with it.
+        /// </summary>
+        private void ChooseTvScreen()
+        {
+            if (_selection == null) return;
+            _selection.Mode = SessionMode.Host;
+            _selection.TvScreen = true;
+            _lobbyViaGearUp = false;   // its BACK goes home: there is no GEAR UP behind it
+            _log?.Info(Source, "TV SCREEN chosen: hosting as the shared screen.");
+            ShowLobby();
         }
 
         // ======================================================================
@@ -719,6 +748,7 @@ namespace CluckWars.UI
                 case "coop":
                 case "coopjoin":
                     _selection.Mode = id == "coop" ? SessionMode.Solo : SessionMode.Join;
+                    _selection.TvScreen = false;
                     _lobbyViaGearUp = true;
                     ShowLobby();
                     return true;

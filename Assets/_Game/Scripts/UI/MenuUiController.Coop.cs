@@ -272,7 +272,8 @@ namespace CluckWars.UI
                 SetCodeTiles(UiText.Get(UiKeys.LobbyCodePlaceholder));
                 try
                 {
-                    var info = await _ugs.CreateLobbyAsync("CluckWars Match", 4);
+                    // Couch mode: the TV SCREEN takes a lobby seat of its own, so the four players still fit.
+                    var info = await _ugs.CreateLobbyAsync("CluckWars Match", ScreenSeatRules.SessionSeats(4, IsTvScreen));
                     _joinCode = info.JoinCode;
                     _selection.SessionName = info.JoinCode;
                     SetCodeTiles(info.JoinCode);
@@ -299,8 +300,12 @@ namespace CluckWars.UI
             var mine = new List<AbilityBaseSO>();
             for (int i = 0; i < ActiveSlotsForClass; i++) { var a = GetEquipped(i); if (a != null) mine.Add(a); }
             var mode = _selection != null ? _selection.Mode : SessionMode.Solo;
-            SetSeat(0, CornerAssignment.LobbySeatCorner(mode, 0, _lobbyPermutation), Cls, UiText.Get(UiKeys.LabelYou), isHost, false, ready: true, mine,
-                showState: WaitingRoomRules.ShowsStatePill(mode, seat: 0));
+            // Couch mode: the TV SCREEN plays no bird, so seat 0 waits for a phone like every other seat.
+            if (IsTvScreen)
+                SetSeat(0, CornerAssignment.LobbySeatCorner(mode, 0, _lobbyPermutation), ChickenClass.Warrior, null, false, false, ready: false, null);
+            else
+                SetSeat(0, CornerAssignment.LobbySeatCorner(mode, 0, _lobbyPermutation), Cls, UiText.Get(UiKeys.LabelYou), isHost, false, ready: true, mine,
+                    showState: WaitingRoomRules.ShowsStatePill(mode, seat: 0));
 
             // Fixed: the lineup the spawner will roll from the same seed (FixedKit.RollBotLineup), kits and all.
             var lineup = isSolo && LoadoutModeNow == LoadoutMode.Fixed
@@ -457,6 +462,7 @@ namespace CluckWars.UI
             var codeState = isJoin ? JoinCodeEntry.StateOf(_lobby.Q<TextField>("LobbyJoinField")?.value) : JoinCodeState.Empty;
             bool codeComplete = codeState == JoinCodeState.Complete;
             if (isSolo)      { c = UiText.Format(UiKeys.LobbyCount, ("n", seats), ("max", seats)); t = UiText.Get(UiKeys.LobbyStatusSolo);    dotColor = UiGfx.Hex32("4ae66a"); readyish = true;  }
+            else if (isHost && IsTvScreen) { c = UiText.Format(UiKeys.LobbyCount, ("n", 0), ("max", seats)); t = UiText.Get(UiKeys.LobbyStatusTvScreen); dotColor = UiGfx.Gold; readyish = false; }
             else if (isHost) { c = UiText.Format(UiKeys.LobbyCount, ("n", 1),     ("max", seats)); t = UiText.Get(UiKeys.LobbyStatusWaiting); dotColor = UiGfx.Gold;             readyish = false; }
             // Join: the seat count is unknown until the lobby answers, so the pill shows no count
             // at all (it used to print a bare "-") - just what the player has to do.

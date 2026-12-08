@@ -598,6 +598,12 @@ namespace CluckWars.Gameplay
             // Fusion fired additional OnPlayerJoined events.)
             _log?.Debug(Source, $"OnPlayerJoined player={player} local={runner.LocalPlayer} mode={runner.GameMode}.");
             if (player != runner.LocalPlayer) return;
+            if (_selection != null && runner.GameMode != GameMode.Single && ScreenSeatRules.IsScreen(_selection.Mode, _selection.TvScreen))
+            {
+                // Couch mode: this peer is the TV SCREEN. It joins the session (it hosts it) but plays no chicken.
+                _log?.Info(Source, $"TV SCREEN: {player} is the shared screen; no chicken spawned for it.");
+                return;
+            }
             if (!_spawnedPlayers.Add(player))
             {
                 _log?.Warn(Source, $"HandlePlayerJoined: already spawned {player} — ignoring duplicate.");

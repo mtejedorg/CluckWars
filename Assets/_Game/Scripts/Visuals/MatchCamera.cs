@@ -1,6 +1,7 @@
 using CluckWars.Gameplay;
 using CluckWars.Injection;
 using CluckWars.Logging;
+using CluckWars.Services;
 using CluckWars.Settings;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -66,6 +67,16 @@ namespace CluckWars.Visuals
         [Min(0.1f)]
         [SerializeField] private float _localChickenSearchInterval = 0.5f;
 
+        [Header("TV screen (couch mode)")]
+        [Tooltip("Couch mode (TV SCREEN): metres of ground kept visible around the arena edge in the whole-map view. Small, so " +
+                 "the birds stay as large as the screen allows; the warm-up overview uses the full surround band instead.")]
+        [Min(0f)]
+        [SerializeField] private float _screenMargin = 1.5f;
+
+        [Tooltip("Couch mode (TV SCREEN): the height (m) the whole-map view must keep in frame at the arena edge (fences, coops).")]
+        [Min(0f)]
+        [SerializeField] private float _screenHeight = 2.5f;
+
         [Header("Background")]
         [Tooltip("Solid background color when no skybox is in use.")]
         [SerializeField] private Color _backgroundColor = new Color(0.45f, 0.58f, 0.66f, 1f);
@@ -94,6 +105,11 @@ namespace CluckWars.Visuals
         private bool _warmupActive;
         private Vector3 _warmupFocus;
         private float _warmupOrthoSize, _warmupDistance;
+
+        // Couch mode (TV SCREEN): a whole-arena view held for the whole session, never following anyone.
+        private bool _screenOverview;
+        private ArenaWarmupFraming _screenFraming;
+        private bool _screenLogged;
 
         // Follow state: the first time the local chicken is found the camera SNAPS onto it (no swing from the scene's defaults).
         private bool _hadLocalChicken;
@@ -166,8 +182,16 @@ namespace CluckWars.Visuals
         /// </summary>
         public bool FollowSettled => _followSettled;
 
+        /// <summary>True when this peer is the couch-mode TV SCREEN and the camera holds the whole-map view.</summary>
+        public bool ScreenOverview => _screenOverview;
+
         [Inject]
         public void Construct(ILogService log) => _log = log;
+
+        /// <summary>Optional: the TV SCREEN flag turns on the whole-map view. A separate method so <see cref="Construct"/> keeps its signature.</summary>
+        [Inject]
+        public void InjectSession([InjectOptional] ISessionSelectionService session = null) =>
+            _screenOverview = session != null && ScreenSeatRules.IsScreen(session.Mode, session.TvScreen);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetInstance() => Instance = null;
@@ -224,6 +248,16 @@ namespace CluckWars.Visuals
                 return;
             }
 
+            // Couch mode (TV SCREEN): the whole arena, always; nothing to follow, so it is settled as soon as it is applied
+            // (the arena readiness Camera gate reads FollowSettled). Shake still applies: the screen is where everyone looks.
+            if (_screenOverview)
+            {
+                ApplyTransform(_screenFraming.Focus);
+                _followSettled = true;
+                ApplyShakeOffset();
+                return;
+            }
+
             // Resolve target — local chicken position if follow is on + the
             // chicken has spawned, otherwise the configured focus point.
             var target = _followLocalChicken
@@ -248,9 +282,14 @@ namespace CluckWars.Visuals
                 && (!haveYaw || Mathf.Abs(Mathf.DeltaAngle(_yaw, targetYaw)) < 0.2f)
                 && (_currentFocus - target).sqrMagnitude < 0.0025f;
 
-            // Screen shake — positional impulse that decays linearly to zero
-            // over the requested duration. Applied after ApplyTransform so it's
-            // additive to the follow position, not smoothed out by SmoothDamp.
+            ApplyShakeOffset();
+        }
+
+        // Screen shake — positional impulse that decays linearly to zero
+        // over the requested duration. Applied after ApplyTransform so it's
+        // additive to the follow position, not smoothed out by SmoothDamp.
+        private void ApplyShakeOffset()
+        {
             if (_shakeRemaining > 0f)
             {
                 float t   = _shakeDuration > 0f ? _shakeRemaining / _shakeDuration : 0f;
@@ -388,6 +427,20 @@ namespace CluckWars.Visuals
         // once latched the camera followed the decoy for its whole lifetime).
         private static ChickenController FindLocalChicken() => ChickenController.Local;
 
+        /// <summary>
+        /// Couch mode (TV SCREEN): the whole-arena framing (<see cref="ArenaWarmupFraming"/>, the warm-up's own rule) with a
+        /// small margin instead of the surround band, at the current yaw and live aspect (a window resize reframes it).
+        /// </summary>
+        private void ComputeScreenFraming()
+        {
+            float aspect = _camera != null && _camera.aspect > 0.01f ? _camera.aspect : 16f / 9f;
+            _screenFraming = ArenaWarmupFraming.Compute(MapGenerator.ArenaHalfSize, _screenMargin, _screenHeight, _yaw, _pitch, aspect, _distance);
+            if (_screenLogged) return;
+            _screenLogged = true;
+            _log?.Info(Source, System.FormattableString.Invariant(
+                $"TV SCREEN whole-map view: half={MapGenerator.ArenaHalfSize:F1} margin={_screenMargin:F1} ortho={_screenFraming.OrthoSize:F2} distance={_screenFraming.Distance:F1} yaw={_yaw:F0}."));
+        }
+
         private void ApplyCamera()
         {
             if (_camera == null) return;
@@ -397,8 +450,9 @@ namespace CluckWars.Visuals
             // portrait ortho / near clip / focus values into Game.unity.
             _framing = OrientationFraming.Compute(OrientationFraming.FramingAspect(Application.isPlaying, _camera.aspect),
                 _orthoSize, _nearClipPlane, _distance, _pitch);
-            _camera.orthographicSize = _warmupActive ? _warmupOrthoSize : _framing.OrthoSize;
-            _camera.nearClipPlane = _warmupActive ? _nearClipPlane : _framing.NearClip;
+            if (_screenOverview && !_warmupActive) ComputeScreenFraming();
+            _camera.orthographicSize = _warmupActive ? _warmupOrthoSize : _screenOverview ? _screenFraming.OrthoSize : _framing.OrthoSize;
+            _camera.nearClipPlane = _warmupActive || _screenOverview ? _nearClipPlane : _framing.NearClip;
             LogVisibleGround();
             if (_useSolidColor)
             {
@@ -433,7 +487,7 @@ namespace CluckWars.Visuals
         private void LogVisibleGround()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (!Application.isPlaying || _log == null || _warmupActive) return;
+            if (!Application.isPlaying || _log == null || _warmupActive || _screenOverview) return;
             float aspect = _camera.aspect;
             if (Mathf.Abs(aspect - _loggedFramingAspect) < 0.001f) return;
             _loggedFramingAspect = aspect;
@@ -449,9 +503,10 @@ namespace CluckWars.Visuals
             var dir = rot * Vector3.forward;
             // Portrait: the look-at point sits behind the chicken along the ground-forward, so the chicken is drawn at
             // the clear band's centre (OrientationFraming.FocusViewportY). Zero in landscape and during the warm-up.
-            if (!_warmupActive && _framing.FocusBackOffset != 0f)
+            if (!_warmupActive && !_screenOverview && _framing.FocusBackOffset != 0f)
                 focus -= Quaternion.Euler(0f, _yaw, 0f) * Vector3.forward * _framing.FocusBackOffset;
-            transform.SetPositionAndRotation(focus - dir * (_warmupActive ? _warmupDistance : _distance), rot);
+            float distance = _warmupActive ? _warmupDistance : _screenOverview ? _screenFraming.Distance : _distance;
+            transform.SetPositionAndRotation(focus - dir * distance, rot);
         }
     }
 }

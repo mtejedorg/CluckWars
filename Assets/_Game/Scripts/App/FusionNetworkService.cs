@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using CluckWars.Gameplay;
 using CluckWars.Input;
 using CluckWars.Logging;
+using CluckWars.Services;
 using Fusion;
 using Fusion.Sockets;
 using UnityEngine;
@@ -65,11 +66,18 @@ namespace CluckWars.Networking
             _log = log;
         }
 
+        private ISessionSelectionService _session;
+
+        /// <summary>Optional: only the TV SCREEN flag is read, for the session's seat count. A separate method so the paths
+        /// that call <see cref="Construct"/> by hand keep their signature.</summary>
+        [Inject]
+        public void InjectSession([InjectOptional] ISessionSelectionService session = null) => _session = session;
+
         public Task StartSoloAsync() => StartAsync(GameMode.Single, "Solo");
-        public Task StartHostAsync(string sessionName) => StartAsync(GameMode.Shared, sessionName);
+        public Task StartHostAsync(string sessionName) => StartAsync(GameMode.Shared, sessionName, hosting: true);
         public Task JoinSessionAsync(string sessionName) => StartAsync(GameMode.Shared, sessionName);
 
-        private async Task StartAsync(GameMode mode, string sessionName)
+        private async Task StartAsync(GameMode mode, string sessionName, bool hosting = false)
         {
             if (_runner != null)
             {
@@ -108,6 +116,10 @@ namespace CluckWars.Networking
             }
 
             int maxPlayers = _matchConfig != null ? Mathf.Clamp(_matchConfig.MaxPlayers, 1, 16) : 4;
+            // Couch mode: the TV SCREEN hosts and takes a session seat of its own, so the players still get all of theirs.
+            bool screen = hosting && _session != null && ScreenSeatRules.IsScreen(_session.Mode, _session.TvScreen);
+            maxPlayers = ScreenSeatRules.SessionSeats(maxPlayers, screen);
+            if (screen) _log?.Info(Source, $"TV SCREEN host: session capacity {maxPlayers} (one seat for the screen).");
 
             // BL-218: Photon only matches clients with the same app version, so builds whose networked layouts differ (NetworkProtocol.Version) never share a
             // room. Everything else is the project's PhotonAppSettings asset, copied.

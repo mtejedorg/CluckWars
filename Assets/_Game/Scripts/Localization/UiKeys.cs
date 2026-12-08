@@ -26,6 +26,8 @@ namespace CluckWars.Localization
         public const string BtnPlaySolo = "btn.playSolo";
         public const string BtnHost = "btn.host";
         public const string BtnJoin = "btn.join";
+        /// <summary>Main menu: couch mode, this device hosts as the shared TV screen (feature/couch-tv).</summary>
+        public const string BtnTvScreen = "btn.tvScreen";
         public const string BtnAbilityLab = "btn.abilityLab";
         public const string BtnPlayAgain = "btn.playAgain";
         [UiArgs("cls", "role")] public const string BtnPlayAgainSub = "btn.playAgain.sub";
@@ -192,6 +194,8 @@ namespace CluckWars.Localization
         [UiArgs("n", "max")] public const string LobbyCount = "lobby.count";
         public const string LobbyStatusSolo = "lobby.status.solo";
         public const string LobbyStatusWaiting = "lobby.status.waiting";
+        /// <summary>THE COOP status pill when this device is the couch-mode TV screen.</summary>
+        public const string LobbyStatusTvScreen = "lobby.status.tvScreen";
         public const string LobbyHintSolo = "lobby.hint.solo";
         public const string LobbyStatusEnterCode = "lobby.status.enterCode";
         [UiArgs("n")] public const string LobbyWaitingFor = "lobby.waitingFor";
