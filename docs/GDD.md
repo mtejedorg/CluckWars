@@ -933,7 +933,7 @@ its rules (journal, Grain formula, ramp, two Feathers ledgers, EU withdrawal) ar
 |---|---|---|
 | Classes | The four launch classes are given by the onboarding ramp; future classes cost Grain or Feathers | No — Oracle-balanced |
 | Kits (subclasses) | The ramp gives one kit per class, the one the player chooses; the other kit and every future kit cost Grain or Feathers | No — variety, not power |
-| Cosmetics: chicken skins, maps, styles | Feathers; some earned through rank and records | No — cosmetic |
+| Cosmetics: chicken skins, map moods (same map, other terrain, props and light), styles | Feathers; some earned through rank and records | No — cosmetic |
 | Seasonal Battle Pass | Paid, thematic, cosmetic (post-launch, not decided in detail) | No — cosmetic |
 | Free Rotation | Rotating free kits each week | — |
 | Ads | **None**, rewarded ones included | — |
@@ -946,7 +946,7 @@ every kit is balanced against every other with the Oracle.
 ## 9. Cosmetics & Skins
 
 Purely cosmetic, never affecting stats. Chicken skins (reskin any class), map skins
-(terrain/props/lighting mood) and styles. Acquired with Feathers, through the account rank or the
+(terrain/props/lighting mood; playable maps are never sold, Maestro 2026-12-08) and styles. Acquired with Feathers, through the account rank or the
 battle pass. Seasonal content is post-demo, contingent on success.
 
 ---

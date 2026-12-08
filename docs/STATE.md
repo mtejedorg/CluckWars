@@ -13,7 +13,7 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ## 2026-12-07 - Monetization model decided (docs only, `feature/progression`)
 
-- Maestro's decisions: children and families first, never pay-to-win; everything that affects play is earned by playing and money only buys it sooner (League of Legends model); the ramp gives the four classes and one kit per class, the one the player chooses; the other kit of each class and every future kit or class costs Grain or Feathers (every Feathers price has a Grain price); paid cosmetics (skins, maps, styles); no ads at all.
+- Maestro's decisions: children and families first, never pay-to-win; everything that affects play is earned by playing and money only buys it sooner (League of Legends model); the ramp gives the four classes and one kit per class, the one the player chooses; the other kit of each class and every future kit or class costs Grain or Feathers (every Feathers price has a Grain price); paid cosmetics (skins, map moods, styles; Maestro 2026-12-08: a map mood is the same map with other terrain, props and light, playable maps are never sold); no ads at all.
 - Written into GDD §1 (audience), §8 and §9, and as a dated amendment at the top of the progression spec (its "gate gameplay content" decision, a new "Ads" decision, the wallets table).
 - **Not built:** the ramp still gives all eight kits (D7a), `RampController` and the ramp assets are unchanged, there is no kit price, the test "no Feather-priced item references an ability" still stands and the store does not exist. The pitch material is in the project files (`pitch/`).
 
