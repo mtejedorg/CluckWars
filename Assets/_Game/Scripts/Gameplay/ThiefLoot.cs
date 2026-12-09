@@ -198,7 +198,7 @@ namespace CluckWars.Gameplay
             if (_speculative && !insideHome)
             {
                 // A random mark on an empty bird waits for food, but gives way as soon as a rival worth marking carries it (the redraw then picks him).
-                GatherCandidates(facts, wall, target, facts.MinCargo);
+                GatherCandidates(facts, wall, target, LootRules.SpeculativeYieldFloor(facts.MinCargo, facts.FallbackMinCargo));
                 realCandidates = _candidates.Count;
             }
             if (LootRules.SpeculativeYields(_speculative, insideHome, realCandidates)) { EndMark(LootEnd.Empty); return; }

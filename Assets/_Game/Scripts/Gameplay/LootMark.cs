@@ -215,6 +215,10 @@ namespace CluckWars.Gameplay
         public static bool SpeculativeHolds(bool speculative, float cargo) => speculative && !(cargo > Epsilon);
 
         /// <summary>A speculative mark (stalled draw, 2026-11-27) gives way, ending as Empty, once a real candidate (one that carries the minimum) exists and its bird is not inside his own base.</summary>
+        /// <summary>The cargo a rival needs to make a speculative mark give way (BL-260, Maestro 2026-12-09): the last-resort floor when one is set below the minimum, else the minimum, so the mark yields to anyone the draw itself would still take.</summary>
+        public static float SpeculativeYieldFloor(float minCargo, float fallbackMinCargo) =>
+            fallbackMinCargo > 0f && fallbackMinCargo < minCargo ? fallbackMinCargo : minCargo;
+
         public static bool SpeculativeYields(bool speculative, bool insideOwnBase, int realCandidates) => speculative && !insideOwnBase && realCandidates > 0;
 
         /// <summary>A Steal cast takes the mark: the marked bird is inside the cast, no base wall lies between and he is not steal-proof.</summary>

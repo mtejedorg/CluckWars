@@ -1272,7 +1272,7 @@ namespace CluckWars.Balance
                         if (ch.LootSpeculative && !insideHome)
                         {
                             // As the game: a random mark on an empty bird gives way once a rival worth marking carries food.
-                            GatherLoot(s, loot, marked, loot.MinCargo);
+                            GatherLoot(s, loot, marked, LootRules.SpeculativeYieldFloor(loot.MinCargo, loot.FallbackMinCargo));
                             realCandidates = _lootCandidates.Count;
                         }
                         if (LootRules.SpeculativeYields(ch.LootSpeculative, insideHome, realCandidates))

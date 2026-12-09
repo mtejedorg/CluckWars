@@ -275,6 +275,12 @@ namespace CluckWars.Tests
         public void SpeculativeHolds_ClearsOnceTheBirdCarriesMoreThanEpsilon(bool speculative, float cargo, bool holds) =>
             Assert.AreEqual(holds, LootRules.SpeculativeHolds(speculative, cargo));
 
+        [TestCase(5f, 1f, 1f)]    // a lower fallback floor wins
+        [TestCase(5f, 0f, 5f)]    // fallback off: the minimum
+        [TestCase(5f, 8f, 5f)]    // a fallback above the minimum never raises the bar
+        public void SpeculativeYieldFloor_IsTheLowerOfMinimumAndTheFallbackFloor(float min, float fallback, float expected) =>
+            Assert.AreEqual(expected, LootRules.SpeculativeYieldFloor(min, fallback));
+
         [TestCase(true, false, 1, true)]
         [TestCase(true, false, 0, false)]
         [TestCase(true, true, 3, false)]
@@ -356,7 +362,8 @@ namespace CluckWars.Tests
                          "LootKeepCargo", "LootSwitchSlackMeters", "LootOpeningSeconds", "LootRedrawGapSeconds",
                      })
             {
-                var line = System.Text.RegularExpressions.Regex.Match(text, $@"^  {field}: ([0-9.]+)?$", System.Text.RegularExpressions.RegexOptions.Multiline);
+                var line = System.Text.RegularExpressions.Regex.Match(text, $@"^  {field}: ([0-9.]+)
+?$", System.Text.RegularExpressions.RegexOptions.Multiline);
                 Assert.IsTrue(line.Success, $"{path} does not serialize {field}");
                 Assert.Greater(float.Parse(line.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 0f, $"{field}: 0 switches its rule off");
             }
