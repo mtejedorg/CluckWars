@@ -1,4 +1,6 @@
+using System.IO;
 using CluckWars.Gameplay;
+using CluckWars.Networking;
 using CluckWars.Tests;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -16,14 +18,16 @@ namespace CluckWars.EditorTools
         private const string Root = "Cluck Wars/Map/Test variant/";
         private const string Field = "_testVariant";
 
+        private const string TagFile = "Assets/_Game/Resources/" + NetworkProtocol.VariantTagResource + ".txt";
+
         [MenuItem(Root + "None (shipped arena)", priority = 80)]
-        private static void None() => Set(null);
+        public static void SetNone() => Set(null);
 
         [MenuItem(Root + "Fenced pinwheel + walls", priority = 81)]
-        private static void FencedPinwheel() => Set(OracleMapVariants.Folder + "/MapVariant_FencedPinwheel.asset");
+        public static void SetFencedPinwheel() => Set(OracleMapVariants.Folder + "/MapVariant_FencedPinwheel.asset");
 
         [MenuItem(Root + "Fenced cross", priority = 82)]
-        private static void FencedCross() => Set(OracleMapVariants.Folder + "/MapVariant_FencedCross.asset");
+        public static void SetFencedCross() => Set(OracleMapVariants.Folder + "/MapVariant_FencedCross.asset");
 
         /// <summary>Sets the slot to the variant at <paramref name="assetPath"/> (null clears it) and saves the game scene.</summary>
         public static void Set(string assetPath)
@@ -56,9 +60,27 @@ namespace CluckWars.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
+            WriteTag(variant);
             Debug.Log(variant != null
                 ? $"[MapVariant] Game.unity now plays the test variant '{variant.DisplayName}'. Build every peer from this state; set None before a release."
                 : "[MapVariant] Game.unity plays the shipped arena.");
+        }
+
+        /// <summary>
+        /// Writes (or deletes) <c>Resources/TestMapVariant.txt</c>, the tag <c>FusionNetworkService</c> appends to the Photon app version so builds
+        /// with different geometry never share a room. The tag is the asset name without its <c>MapVariant_</c> prefix.
+        /// </summary>
+        private static void WriteTag(MapVariantSO variant)
+        {
+            if (variant == null)
+            {
+                if (AssetDatabase.DeleteAsset(TagFile)) return;
+                if (File.Exists(TagFile)) Debug.LogError($"[MapVariant] Could not delete {TagFile}: delete it by hand, or every build keeps a variant room tag.");
+                return;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(TagFile)!);
+            File.WriteAllText(TagFile, variant.name.Replace("MapVariant_", ""));
+            AssetDatabase.ImportAsset(TagFile);
         }
     }
 }

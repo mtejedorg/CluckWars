@@ -116,6 +116,38 @@ namespace CluckWars.Tests
             StringAssert.Contains("{fileID: 0}", line, "Game.unity plays a test map variant: set Cluck Wars/Map/Test variant/None before merging or building a release");
         }
 
+        /// <summary>The room tag file belongs to a variant build only: with no variant in the game scene it must not exist.</summary>
+        [Test]
+        public void TheShippedBuild_CarriesNoVariantRoomTag()
+        {
+            string scene = File.ReadAllText(TestAssets.GameScenePath);
+            int at = scene.IndexOf("_testVariant:", System.StringComparison.Ordinal);
+            bool none = at < 0 || scene.Substring(at, scene.IndexOf((char)10, at) - at).Contains("{fileID: 0}");
+            if (none)
+                Assert.IsFalse(File.Exists("Assets/_Game/Resources/" + CluckWars.Networking.NetworkProtocol.VariantTagResource + ".txt"),
+                    "a leftover Resources/TestMapVariant.txt would split release builds from each other: set Cluck Wars/Map/Test variant/None");
+        }
+
+        [Test]
+        public void AVariantTag_JoinsThePhotonAppVersion_AndNoTagLeavesItAlone()
+        {
+            Assert.AreEqual(CluckWars.Networking.NetworkProtocol.AppVersion, CluckWars.Networking.NetworkProtocol.AppVersionFor(null));
+            Assert.AreEqual(CluckWars.Networking.NetworkProtocol.AppVersion, CluckWars.Networking.NetworkProtocol.AppVersionFor("  "));
+            Assert.AreEqual(CluckWars.Networking.NetworkProtocol.AppVersion + "-FencedCross", CluckWars.Networking.NetworkProtocol.AppVersionFor("FencedCross"));
+        }
+
+        [Test]
+        public void TheBaseDressing_IsHiddenOnlyByName_AndTheNewDressingPrefixesMatch()
+        {
+            Assert.IsTrue(MapVariantBuilder.IsBaseDressing("Base2_Coop"));
+            Assert.IsTrue(MapVariantBuilder.IsBaseDressing("Base0_Barrel"));
+            Assert.IsFalse(MapVariantBuilder.IsBaseDressing("BaseZone"));
+            Assert.IsFalse(MapVariantBuilder.IsBaseDressing("Base1_Floor"));
+            Assert.IsTrue(MapVariantBuilder.MatchesPrefix("InnerProp_7"));
+            Assert.IsTrue(MapVariantBuilder.MatchesPrefix("Dress_milk"));
+            Assert.IsTrue(MapVariantBuilder.MatchesPrefix("Mud_2"));
+        }
+
         private static bool Near(Vector2 a, Vector2 b) => (a - b).sqrMagnitude < Eps * Eps;
     }
 }

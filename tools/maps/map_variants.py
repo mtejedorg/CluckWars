@@ -67,16 +67,33 @@ def fenced_cross():
         for side in (FUNNEL_SIDE, -FUNNEL_SIDE):
             walls.append((rot((r - depth / 2, side), d), rot((r + depth / 2, side), d)))
         walls.append((rot((r + depth / 2 + 1, FUNNEL_SIDE + 1), d), rot((r + depth / 2 + 1, -FUNNEL_SIDE - 1), d)))
+    # The funnel's back wall cuts a triangle off each square corner, sealed (jump-only, bots get stuck): fill it with strips of Tall blocks.
+    c = (r + depth / 2 + 1) * math.sqrt(2)    # the back wall (radius 19 on a diagonal) lies on |x| + |z| = c
+    step = 0.75
+    sx, sz = -1, 1      # the first gate (135 degrees) is the (-x, +z) quadrant; the other three are its quarter turns, so the seats stay fair
+    strips, b0 = [], c - sq
+    while b0 < sq - 1e-6:
+        b1 = min(b0 + step, sq)
+        strips.append(((sx * (c - b1), sz * b0), (sx * sq, sz * b1)))
+        b0 = b1
+    for k in range(4):
+        for p0, p1 in strips:
+            a_, b_ = turn(p0, k), turn(p1, k)
+            blocks.append(((min(a_[0], b_[0]), min(a_[1], b_[1])), (max(a_[0], b_[0]), max(a_[1], b_[1]))))
     places = dict(bases=[turn((0.0, 23.0), s) for s in range(4)],
                   personal=[turn((0.0, 17.0), s) for s in range(4)],
                   contested=[polar(r, g) for g in gates])
     return dict(name="MapVariant_FencedCross", display="Cruz cercada", hide=True, walls=walls, blocks=blocks, places=places,
                 notes="Hybrid variant 3 (fence + funnels) on variant 6's shape (cross with a central square). Pinwheel, floor marks and "
-                      "scatter cover switched off; bases and piles moved; the four corners filled with solid blocks.")
+                      "scatter cover switched off; bases and piles moved; the four corners filled with solid blocks, and the sealed pockets behind the funnel back walls filled too.")
 
 def v2(p): return "{x: %s, y: %s}" % (fmt(p[0]), fmt(p[1]))
 def fmt(x):
     x = round(x, 4); return ("%.4f" % x).rstrip("0").rstrip(".") if x != 0 else "0"
+
+def yq(text):
+    """A YAML single-quoted scalar: free text may hold ': ' or ' #', which a plain scalar cannot."""
+    return "'" + text.replace("'", "''") + "'"
 
 def asset(v):
     L = ["%YAML 1.1", "%TAG !u! tag:unity3d.com,2011:", "--- !u!114 &11400000", "MonoBehaviour:",
@@ -84,7 +101,7 @@ def asset(v):
          "  m_GameObject: {fileID: 0}", "  m_Enabled: 1", "  m_EditorHideFlags: 0",
          "  m_Script: {fileID: 11500000, guid: %s, type: 3}" % SCRIPT_GUID, "  m_Name: %s" % v["name"],
          "  m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Gameplay.MapVariantSO",
-         "  DisplayName: %s" % v["display"], "  Notes: %s" % v["notes"], "  HidePinwheel: %d" % (1 if v["hide"] else 0)]
+         "  DisplayName: %s" % yq(v["display"]), "  Notes: %s" % yq(v["notes"]), "  HidePinwheel: %d" % (1 if v["hide"] else 0)]
     L.append("  Walls:" + ("" if v["walls"] else " []"))
     for a, b in v["walls"]: L += ["  - A: " + v2(a), "    B: " + v2(b)]
     L.append("  Blocks:" + ("" if v["blocks"] else " []"))

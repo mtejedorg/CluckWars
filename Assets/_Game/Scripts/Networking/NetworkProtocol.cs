@@ -16,5 +16,22 @@ namespace CluckWars.Networking
 
         /// <summary>What Photon matches on: <c>p</c> plus <see cref="Version"/>.</summary>
         public static string AppVersion => "p" + Version;
+
+        /// <summary>
+        /// Name (no extension) of the optional <c>Resources</c> text file that tags a test-map-variant build. The Photon app version is chosen at
+        /// StartGame from the Bootstrap scene, before the game scene (and its map variant slot) exists, so the tag travels in a file the editor
+        /// menu <c>Cluck Wars/Map/Test variant</c> writes together with the scene slot. Absent in every shipped build.
+        /// </summary>
+        public const string VariantTagResource = "TestMapVariant";
+
+        /// <summary>
+        /// The app version of a build that plays a test map variant: <see cref="AppVersion"/> plus <c>-</c> and the tag, so builds with different
+        /// geometry never share a room. A null or blank tag (the shipped arena) gives plain <see cref="AppVersion"/>.
+        /// </summary>
+        public static string AppVersionFor(string variantTag)
+        {
+            string tag = variantTag == null ? "" : variantTag.Trim();
+            return tag.Length == 0 ? AppVersion : AppVersion + "-" + tag;
+        }
     }
 }

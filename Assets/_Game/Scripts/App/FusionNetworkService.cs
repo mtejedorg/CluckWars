@@ -112,7 +112,9 @@ namespace CluckWars.Networking
             // BL-218: Photon only matches clients with the same app version, so builds whose networked layouts differ (NetworkProtocol.Version) never share a
             // room. Everything else is the project's PhotonAppSettings asset, copied.
             var photonSettings = Fusion.Photon.Realtime.PhotonAppSettings.Global.AppSettings.GetCopy();
-            photonSettings.AppVersion = NetworkProtocol.AppVersion;
+            // A test map variant build (Resources/TestMapVariant, written by the editor menu) adds its tag, so differently shaped arenas never meet.
+            var variantTag = Resources.Load<TextAsset>(NetworkProtocol.VariantTagResource);
+            photonSettings.AppVersion = NetworkProtocol.AppVersionFor(variantTag != null ? variantTag.text : null);
             _log?.Info(Source, $"Protocol {NetworkProtocol.Version} (photon app version '{photonSettings.AppVersion}'): only builds of this protocol meet in a room.");
 
             var result = await _runner.StartGame(new StartGameArgs

@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c76ed382311b4f7f9503a76ec66004c1, type: 3}
   m_Name: MapVariant_FencedPinwheel
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Gameplay.MapVariantSO
-  DisplayName: Molinillo cercado + muros
-  Notes: Hybrid variant 4: shipped pinwheel + fence round the centre (gates toward the contested piles) + funnels round the contested piles + 3 cover walls per base lane (positions are a first try).
+  DisplayName: 'Molinillo cercado + muros'
+  Notes: 'Hybrid variant 4: shipped pinwheel + fence round the centre (gates toward the contested piles) + funnels round the contested piles + 3 cover walls per base lane (positions are a first try).'
   HidePinwheel: 0
   Walls:
   - A: {x: 7.7513, y: 1.9792}
