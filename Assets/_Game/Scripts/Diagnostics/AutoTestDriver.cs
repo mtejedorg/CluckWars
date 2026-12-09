@@ -383,7 +383,7 @@ namespace CluckWars.Diagnostics
                 return;
             }
 
-            TickAutoStart(gm, runner);
+            TickAutoStart(gm);
             TickAutoLoop(gm);
         }
 
@@ -693,7 +693,7 @@ namespace CluckWars.Diagnostics
         private AutoPlayState _lastAutoPlayState;
         private float _lastBanked = -1f;
 
-        private void TickAutoStart(GameManager gm, NetworkRunner runner)
+        private void TickAutoStart(GameManager gm)
         {
             if (gm.State != MatchState.WaitingForPlayers)
             {
@@ -706,7 +706,7 @@ namespace CluckWars.Diagnostics
 
             float now = Time.realtimeSinceStartup;
             if (_waitingSince < 0f) _waitingSince = now;
-            int humans = CountHumans(runner, gm);
+            int humans = CountHumans(gm);
             float waited = now - _waitingSince;
             string reason;
             if (looped)
@@ -726,11 +726,20 @@ namespace CluckWars.Diagnostics
 
         private int _humansAtRoundEnd;
 
-        /// <summary>The players who play a bird: the couch-mode TV SCREEN is a session member but not a player.</summary>
-        private static int CountHumans(NetworkRunner runner, GameManager gm)
+        /// <summary>The birds in play: live, non-bot, non-decoy chickens whose input authority is a real player other than
+        /// the couch-mode TV SCREEN. Counted from the birds, not from <c>ActivePlayers</c>, because the screen flag arrives
+        /// by RPC after the player joins (tvjoin 2026-12-09: "2/2 humans in" counted the TV and the round started short).</summary>
+        private static int CountHumans(GameManager gm)
         {
             int n = 0;
-            foreach (var p in runner.ActivePlayers) if (p.IsRealPlayer && (gm == null || !gm.IsScreen(p))) n++;
+            var chickens = ChickenController.ActiveControllers;
+            for (int i = 0; i < chickens.Count; i++)
+            {
+                var c = chickens[i];
+                if (c == null || c.Object == null || !c.Object.IsValid || c.IsDecoy || c.IsBot) continue;
+                var owner = c.Object.InputAuthority;
+                if (owner.IsRealPlayer && !gm.IsScreen(owner)) n++;
+            }
             return n;
         }
 
@@ -753,8 +762,7 @@ namespace CluckWars.Diagnostics
                 var overlays = FindFirstObjectByType<MatchOverlaysController>();
                 if (overlays == null) { _loopHandled = false; return; }
                 _extraRounds++;
-                var loopRunner = gm.Runner;
-                _humansAtRoundEnd = loopRunner != null ? CountHumans(loopRunner, gm) : 1;
+                _humansAtRoundEnd = CountHumans(gm);
                 _log.Info(Source, $"AutoTest loop round={_extraRounds}/{_cfg.AutoLoop} match={_extraRounds + 1}: PLAY AGAIN pressed (humans={_humansAtRoundEnd}).");
                 overlays.AutoTestPressPlayAgain();
                 _playAgainPressedAt = Time.realtimeSinceStartup;

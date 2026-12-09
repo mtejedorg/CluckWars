@@ -528,7 +528,7 @@ Always on (breadcrumbs): `MatchOverlays` `Cover on/off`, `Cover off: covered= la
 | `cw_autohost 1` | HOST → class → loadout → READY → wait for the code → log `AutoTest code=XXXXXX` + write `<persistentDataPath>/cw_autotest.json` → START |
 | `cw_autojoin CODE` | JOIN → class → loadout → READY → JOIN MATCH; retry every 5 s for 2 min |
 | `cw_class Warrior\|Speedy\|Fatty\|Assassin` | case-insensitive; invalid → Warn + Warrior |
-| `cw_autostart N` | host: press the waiting room's START once N humans are in (1 = at once) |
+| `cw_autostart N` | host: press the waiting room's START once N humans are in (1 = at once). A human is a live bird of a real player, never a bot, a decoy or the TV screen, so a joining TV whose screen claim has not landed yet does not count |
 | `cw_autostart_timeout S` | …or after S seconds with whoever is there (default 90) |
 | `cw_autoloop N` | host: PLAY AGAIN for N extra rounds (round 2+ re-STARTs as soon as the previous round's humans are back, max 15 s: `AutoTest loop restart humans=k wait=Xs`), then stay on the results; joiners just follow. Every peer logs `AutoTest loop round=k/N`; the host logs an Error if its PLAY AGAIN did not restart the round within 10 s |
 | `cw_autoplay 1` | fake local input: piles → base, weave, unstick, an ability every 3 s. Runs on **simulation time** (BL-208): one decision per two ticks (`AutoPlayInputProvider.DecisionStepSeconds`), holds and press latches in sim seconds, so a time scale changes the speed of the match, not what the bird decides per second of it |
