@@ -621,7 +621,14 @@ namespace CluckWars.Balance
         // True and an intent when the bot goes for the marked rival this think: walk to it (the last seen spot when it is hidden, the simulator's
         // path goes round walls) and cast Steal once it is in reach. False leaves the ordinary rules, including the marked rival being abandoned
         // (home behind its wall, shelled, given up), which lets Steal go elsewhere and the mark move.
-        private bool IsPursuingMark(MatchView v, in SeatView me, MatchAbility[] abilities)
+        private bool IsPursuingMark(MatchView v, in SeatView me, MatchAbility[] abilities) => MarkPursuable(v, _seat, me, abilities);
+
+        /// <summary>
+        /// The bot's reach check on its loot mark (<see cref="BotLootRules.Pursue"/> with <see cref="BotLootRules.CanIntercept"/>): false when there is no mark, or the
+        /// marked rival is gone, unknown, shelled, behind its wall or cannot be caught. Shared by P0 (<c>IsPursuingMark</c>) and P1 (<see cref="UtilityPolicy"/>'s target
+        /// loop), so both play the same bot (BL-238).
+        /// </summary>
+        public static bool MarkPursuable(MatchView v, int seat, in SeatView me, MatchAbility[] abilities)
         {
             int mark = me.LootTarget;
             if (mark < 0) return false;
@@ -632,7 +639,7 @@ namespace CluckWars.Balance
             for (int a = 0; a < abilities.Length; a++)
                 if (abilities[a].Job == AbilityJob.Steal) { reach = abilities[a].Reach * BotTactics.CommitReachFraction; break; }
             bool catchable = BotLootRules.CanIntercept(Vector2.Distance(me.Pos, baseCentre), Vector2.Distance(m.Pos, baseCentre), v.Rules.KeepOutRadius,
-                reach, v.Kits[_seat].Farm.MoveSpeed, v.Kits[mark].Farm.MoveSpeed * BotLootRules.MarkSpeedFactor(m.Stunned ? ControlVfx.Stunned : ControlVfx.None, 1f - m.Slowdown),
+                reach, v.Kits[seat].Farm.MoveSpeed, v.Kits[mark].Farm.MoveSpeed * BotLootRules.MarkSpeedFactor(m.Stunned ? ControlVfx.Stunned : ControlVfx.None, 1f - m.Slowdown),
                 Vector2.Distance(me.Pos, m.Pos));
             return BotLootRules.Pursue(m.Present && !m.Removed, m.Known, m.Shelled, behind, catchable);
         }

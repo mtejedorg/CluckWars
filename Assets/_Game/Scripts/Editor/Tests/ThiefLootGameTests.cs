@@ -238,6 +238,64 @@ namespace CluckWars.Tests
                 "DrawDue and DrawAt are one rule: due exactly when the draw time has reached now");
         }
 
+        // ---- BL-237: the stalled draw's shared rules (2026-11-27) -----------------------------------------------------
+
+        [TestCase(0f, true)]
+        [TestCase(LootRules.Epsilon, true)]
+        [TestCase(LootRules.Epsilon * 1.5f, false)]
+        [TestCase(3f, false)]
+        public void StealReady_IsWithinEpsilonOfZero(float left, bool ready) => Assert.AreEqual(ready, LootRules.StealReady(left));
+
+        [Test]
+        public void DryClockStep_FiresExactlyAtStallSeconds_OnlyWithStealReady()
+        {
+            float d = LootRules.DryClockStep(4f, 1f, true, 5f, out bool fires);
+            Assert.AreEqual(5f, d, 1e-5f);
+            Assert.IsTrue(fires, "exactly at stallSeconds fires");
+            d = LootRules.DryClockStep(3.9f, 1f, true, 5f, out fires);
+            Assert.AreEqual(4.9f, d, 1e-5f);
+            Assert.IsFalse(fires, "just under does not");
+            LootRules.DryClockStep(10f, 1f, false, 5f, out fires);
+            Assert.IsFalse(fires, "Steal on cooldown: the clock runs, the draw waits");
+        }
+
+        [Test]
+        public void DryClockStep_StallSecondsZero_NeverFires_ButTheClockStillRuns()
+        {
+            float d = LootRules.DryClockStep(100f, 0.5f, true, 0f, out bool fires);
+            Assert.AreEqual(100.5f, d, 1e-4f);
+            Assert.IsFalse(fires);
+        }
+
+        [TestCase(true, 0f, true)]
+        [TestCase(true, LootRules.Epsilon, true)]
+        [TestCase(true, LootRules.Epsilon * 1.5f, false)]
+        [TestCase(true, 5f, false)]
+        [TestCase(false, 0f, false)]
+        public void SpeculativeHolds_ClearsOnceTheBirdCarriesMoreThanEpsilon(bool speculative, float cargo, bool holds) =>
+            Assert.AreEqual(holds, LootRules.SpeculativeHolds(speculative, cargo));
+
+        [TestCase(5f, 1f, 1f)]    // a lower fallback floor wins
+        [TestCase(5f, 0f, 5f)]    // fallback off: the minimum
+        [TestCase(5f, 8f, 5f)]    // a fallback above the minimum never raises the bar
+        public void SpeculativeYieldFloor_IsTheLowerOfMinimumAndTheFallbackFloor(float min, float fallback, float expected) =>
+            Assert.AreEqual(expected, LootRules.SpeculativeYieldFloor(min, fallback));
+
+        [TestCase(true, false, 1, true)]
+        [TestCase(true, false, 0, false)]
+        [TestCase(true, true, 3, false)]
+        [TestCase(false, false, 3, false)]
+        public void SpeculativeYields_OnlyToARealCandidate_NotInsideTheOwnBase(bool speculative, bool inside, int real, bool yields) =>
+            Assert.AreEqual(yields, LootRules.SpeculativeYields(speculative, inside, real));
+
+        [Test]
+        public void Keep_AgreesWithStealReady_AtTheEpsilonEdge()
+        {
+            // A light bird (cargo 1 of keep 3), nobody closer: Steal at exactly epsilon is ready, so the mark stays; just above it is on cooldown, so the mark ends Light.
+            Assert.AreEqual(LootEnd.None, LootRules.Keep(false, false, 1f, 3f, LootRules.StealReady(LootRules.Epsilon), false));
+            Assert.AreEqual(LootEnd.Light, LootRules.Keep(false, false, 1f, 3f, LootRules.StealReady(LootRules.Epsilon * 1.5f), false));
+        }
+
         // ---- the networked layout (ARCH-NET-13, ARCH-NET-14) -------------------------------------------------------
 
         [Test]
@@ -311,33 +369,29 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void TheShippedThief_LootMarkFacts_CarryTheAuthoredRuleV2Numbers()
+        public void TheShippedThiefAsset_LootMarkFacts_MatchItsFields_AndTheShippedV2Numbers()
         {
-            // BL-239: every sim test hand-builds its facts, so this is the one test that reads the shipped numbers through LootMark.
-            // If a number here changes on purpose, update it together with the loot mark design doc and the compendium.
-            var thief = TestAssets.Load<ThiefPassiveSO>(TestAssets.AbilitiesDir + "/Passives/Thief.asset");
-            var facts = thief.LootMark;
-
-            Assert.AreEqual(thief.LootMinCargo,          facts.MinCargo,          "MinCargo comes from the asset");
-            Assert.AreEqual(thief.LootFallbackMinCargo,  facts.FallbackMinCargo,  "FallbackMinCargo comes from the asset");
-            Assert.AreEqual(thief.LootStallSeconds,      facts.StallSeconds,      "StallSeconds comes from the asset");
-            Assert.AreEqual(thief.LootHomeRadius,        facts.HomeRadius,        "HomeRadius comes from the asset");
-            Assert.AreEqual(thief.LootHomeMinWeight,     facts.HomeMinWeight,     "HomeMinWeight comes from the asset");
-            Assert.AreEqual(thief.LootKeepCargo,         facts.KeepCargo,         "KeepCargo comes from the asset");
-            Assert.AreEqual(thief.LootSwitchSlackMeters, facts.SwitchSlackMeters, "SwitchSlackMeters comes from the asset");
-            Assert.AreEqual(thief.LootOpeningSeconds,    facts.OpeningSeconds,    "OpeningSeconds comes from the asset");
-            Assert.AreEqual(thief.LootRedrawGapSeconds,  facts.RedrawGapSeconds,  "RedrawGapSeconds comes from the asset");
-
-            const float eps = 1e-4f;
-            Assert.AreEqual(6f,    facts.MinCargo,          eps);
-            Assert.AreEqual(1f,    facts.FallbackMinCargo,  eps);
-            Assert.AreEqual(5f,    facts.StallSeconds,      eps);
-            Assert.AreEqual(8f,    facts.HomeRadius,        eps);
-            Assert.AreEqual(0.05f, facts.HomeMinWeight,     eps);
-            Assert.AreEqual(3f,    facts.KeepCargo,         eps);
-            Assert.AreEqual(3f,    facts.SwitchSlackMeters, eps);
-            Assert.AreEqual(5f,    facts.OpeningSeconds,    eps);
-            Assert.AreEqual(1.5f,  facts.RedrawGapSeconds,  eps);
+            var thief = AssetDatabase.LoadAssetAtPath<ThiefPassiveSO>("Assets/_Game/Data/Abilities/Passives/Thief.asset");
+            Assert.IsNotNull(thief, "Thief.asset must load as a ThiefPassiveSO");
+            var f = thief.LootMark;
+            // Literals are pinned on purpose (BL-239): a tripwire on the shipped v2 numbers; a deliberate retune updates this test.
+            var expected = new (string name, float fact, float field, float shipped)[]
+            {
+                ("MinCargo", f.MinCargo, thief.LootMinCargo, 6f),
+                ("FallbackMinCargo", f.FallbackMinCargo, thief.LootFallbackMinCargo, 1f),
+                ("StallSeconds", f.StallSeconds, thief.LootStallSeconds, 5f),
+                ("HomeRadius", f.HomeRadius, thief.LootHomeRadius, 8f),
+                ("HomeMinWeight", f.HomeMinWeight, thief.LootHomeMinWeight, 0.05f),
+                ("KeepCargo", f.KeepCargo, thief.LootKeepCargo, 3f),
+                ("SwitchSlackMeters", f.SwitchSlackMeters, thief.LootSwitchSlackMeters, 3f),
+                ("OpeningSeconds", f.OpeningSeconds, thief.LootOpeningSeconds, 5f),
+                ("RedrawGapSeconds", f.RedrawGapSeconds, thief.LootRedrawGapSeconds, 1.5f),
+            };
+            foreach (var e in expected)
+            {
+                Assert.AreEqual(e.field, e.fact, 1e-6f, $"{e.name}: LootMark must carry the authored field");
+                Assert.AreEqual(e.shipped, e.fact, 1e-4f, $"{e.name}: shipped v2 number changed (update this test on a deliberate retune)");
+            }
         }
 
         [Test]
@@ -435,6 +489,23 @@ namespace CluckWars.Tests
             StringAssert.DoesNotContain("Container.Inject(this)", src);
             foreach (var call in new[] { "LootPickRules.Filter(", "LootPickRules.Weight(", "LootPickRules.Pick(", "LootRules.Advance(", "LootRules.MayDraw(", "LootRules.Keep(", "LootRules.Eligible(", "LootPickRules.HomeFactor(", "LootPickRules.SwitchTarget(" })
                 StringAssert.Contains(call, src, "the mark runs the shared pure rules, not a copy of them");
+        }
+
+        // BL-237: the dry clock, the speculative clear and the speculative yield are LootRules functions, called by the game AND the simulator.
+        [Test]
+        public void StalledDrawRules_AreCalledFromLootRules_ByGameAndSim_AndNotInlined()
+        {
+            foreach (var path in new[] { LootPath, Scripts + "Balance/MatchSim.cs" })
+            {
+                string src = RuntimeSourceGuardTests.Code(path);
+                foreach (var call in new[] { "LootRules.StealReady(", "LootRules.DryClockStep(", "LootRules.SpeculativeHolds(", "LootRules.SpeculativeYields(" })
+                    StringAssert.Contains(call, src, $"{path}: runs the shared rule, not a copy of it");
+                StringAssert.DoesNotContain("_dryFor +=", src);
+                StringAssert.DoesNotContain("LootDryFor +=", src);
+                StringAssert.DoesNotContain("stealLeft <= 0f", src);
+                StringAssert.DoesNotContain("stealLeft <= 1e-4f", src);
+                StringAssert.DoesNotContain("StallSeconds > 0f", src, "the stall test lives in LootRules.DryClockStep");
+            }
         }
 
         [Test]

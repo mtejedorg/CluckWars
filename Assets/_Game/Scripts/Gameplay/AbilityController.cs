@@ -959,7 +959,7 @@ namespace CluckWars.Gameplay
 
             var registry = ResolveRegistry();
             var cls = _controller != null ? _controller.Class : default;
-            var mode = _matchConfig != null ? _matchConfig.LoadoutMode : LoadoutMode.Free;   // as MatchBootstrapper.ActiveLoadoutMode
+            var mode = _matchConfig != null ? _matchConfig.LoadoutMode : LoadoutMode.Fixed;   // as MatchBootstrapper.ActiveLoadoutMode
             AbilityBaseSO plainPeck = null;
             if (registry != null && registry.All != null)
                 foreach (var a in registry.All) if (a.Is(AbilityJob.Peck)) { plainPeck = a; break; }

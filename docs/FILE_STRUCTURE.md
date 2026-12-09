@@ -48,11 +48,11 @@ An upper assembly may reference lower ones, never the reverse. Editor tools (`As
 | Assembly | Defined in (`Scripts/`) | Folders attached by `.asmref` | References | Woven by Fusion | `.cs` files |
 |---|---|---|---|---|---|
 | `CluckWars.Core` | `Logging` | `Bootstrap`, `Diagnostics/Shared`, `Geometry`, `Injection`, `Localization`, `Services` | Zenject; prebuilt: Zenject-usage.dll | no | 28 |
-| `CluckWars.Gameplay` | `Gameplay` | `Abilities`, `Audio`, `Balance`, `Networking`, `Settings` | CluckWars.Core, Fusion.Unity, Zenject, Unity.AI.Navigation | yes | 215 |
-| `CluckWars.Presentation` | `Visuals` | `Input`, `UI` | CluckWars.Core, CluckWars.Gameplay, Fusion.Unity, Zenject, Unity.InputSystem, Unity.RenderPipelines.Core.Runtime, Unity.RenderPipelines.Universal.Runtime, UnityEngine.UI | yes | 153 |
+| `CluckWars.Gameplay` | `Gameplay` | `Abilities`, `Audio`, `Balance`, `Networking`, `Settings` | CluckWars.Core, Fusion.Unity, Zenject, Unity.AI.Navigation | yes | 216 |
+| `CluckWars.Presentation` | `Visuals` | `Input`, `UI` | CluckWars.Core, CluckWars.Gameplay, Fusion.Unity, Zenject, Unity.InputSystem, Unity.RenderPipelines.Core.Runtime, Unity.RenderPipelines.Universal.Runtime, UnityEngine.UI | yes | 156 |
 | `CluckWars.Diagnostics` | `Diagnostics` | `AbilityLab` | CluckWars.Core, CluckWars.Gameplay, CluckWars.Presentation, Fusion.Unity, Zenject, Unity.InputSystem | yes | 33 |
 | `CluckWars.App` | `App` | `Installers` | CluckWars.Core, CluckWars.Gameplay, CluckWars.Presentation, CluckWars.Diagnostics, Fusion.Unity, Zenject, Unity.Services.Core, Unity.Services.Authentication, Unity.Services.Multiplayer, Unity.Services.RemoteConfig | yes | 5 |
-| `Assembly-CSharp-Editor` | built-in (any `Editor` folder) | - | all `autoReferenced` assemblies | no | 337 |
+| `Assembly-CSharp-Editor` | built-in (any `Editor` folder) | - | all `autoReferenced` assemblies | no | 342 |
 | `Assembly-CSharp` | built-in (everything else) | - | all `autoReferenced` assemblies | yes | 0 |
 
 `.cs` counts cover `Assets/_Game` only. `AssembliesToWeave` in `Assets/Photon/Fusion/Resources/NetworkProjectConfig.fusion`: `Fusion.Unity`, `Assembly-CSharp`, `Assembly-CSharp-firstpass`, `Fusion.Addons.Physics`, `Fusion.Addons.FSM`, `CluckWars.Gameplay`, `CluckWars.Presentation`, `CluckWars.Diagnostics`, `CluckWars.App`.
@@ -98,9 +98,9 @@ Per-folder `.cs` counts (every folder under `Assets/_Game/Scripts` that holds a 
 | `Bootstrap` | `CluckWars.Core` | 1 |
 | `Diagnostics` | `CluckWars.Diagnostics` | 28 |
 | `Diagnostics/Shared` | `CluckWars.Core` | 9 |
-| `Editor` | `Assembly-CSharp-Editor` | 18 |
-| `Editor/Tests` | `Assembly-CSharp-Editor` | 311 |
-| `Gameplay` | `CluckWars.Gameplay` | 104 |
+| `Editor` | `Assembly-CSharp-Editor` | 19 |
+| `Editor/Tests` | `Assembly-CSharp-Editor` | 315 |
+| `Gameplay` | `CluckWars.Gameplay` | 105 |
 | `Gameplay/Session` | `CluckWars.Gameplay` | 2 |
 | `Geometry` | `CluckWars.Core` | 1 |
 | `Injection` | `CluckWars.Core` | 1 |
@@ -111,8 +111,8 @@ Per-folder `.cs` counts (every folder under `Assets/_Game/Scripts` that holds a 
 | `Networking` | `CluckWars.Gameplay` | 5 |
 | `Services` | `CluckWars.Core` | 10 |
 | `Settings` | `CluckWars.Gameplay` | 2 |
-| `UI` | `CluckWars.Presentation` | 54 |
-| `Visuals` | `CluckWars.Presentation` | 84 |
+| `UI` | `CluckWars.Presentation` | 55 |
+| `Visuals` | `CluckWars.Presentation` | 86 |
 <!-- END GENERATED: script-folders -->
 
 ---
@@ -143,6 +143,7 @@ Non-script file counts by folder (depth 3):
 | `Art/UI/Fx` | 15 `.png`, 1 `.spriteatlas` |
 | `Art/UI/Icons` | 59 `.png` |
 | `Audio/Abilities` | 2 `.wav`, 1 `.md` |
+| `Audio/Hud` | 1 `.md`, 1 `.wav` |
 | `Audio/UI` | 17 `.wav`, 1 `.md` |
 | `Data` | 10 `.asset` |
 | `Data/Abilities` | 30 `.asset` |
@@ -202,7 +203,7 @@ Non-script file counts by folder (depth 3):
 | Death Mark (Assassin execute) | `AssassinExecute`, `ExecuteRules`, `ExecuteRespawnRules`, `MarkPickRules` |
 | Thief loot mark | `ThiefLoot` (the `NetworkBehaviour` on the chicken: networked mark, state, age timer and the `LootTakenEventId` one-shot; runs only for a Thief), `MarkedStealBook` (the Thief's ledger of the one open marked steal; pure) |
 | Food, bases and transfers | `FoodPile`, `PlayerBase`, `FoodTransferRules` (holds `FoodRequests`), `PendingStealLedger`, `StealMath`, `StealRules`, `BaseDepositRules`, `BaseKeepOutRules`, `BaseWallRules`, `PileFootprintShape` |
-| RPC claims and control | `RpcClaim` (holds `RpcRejectionLimiter`), `ControlClaimRules`, `ControlReapplyRules` |
+| RPC claims and control | `RpcClaim` (holds `RpcRejectionLimiter`; `SenderIsStateAuthority` is the one place a sender is compared with a state authority), `ControlClaimRules` (also `Observation` + `BuildClaim`: the claim the victim judges, from plain facts), `ControlLanding` (the Runner-free half of `RPC_ApplyAbilitySlow`: `IncomingSeconds`, `LandAbilitySlow`; pure), `ControlReapplyRules` |
 | Map and terrain | `MapGenerator`, `PinwheelLayout`, `SectorScatter`, `TerrainObstacle`, `TerrainTraversal`, `ArenaDensityMetric` |
 | Bots | `BotController` (solo-mode bot AI on the state authority), `BotTactics`, `BotLootRules` (pure rules for the Thief bot's loot mark: pursue, hold Steal, bank now; the game's bot and the simulator's P0 call the same functions), `BotHitStealRules` and `BotEnforcerRules` (pure rules for the Bully's hit-steal and the Enforcer's bite and debts; called by the simulator's policies and by `BotController`; BL-222, BL-226), `BotEngageRules` (when a Brawler bot may leave its work to chase a rival: it needs a Steal or a hit that pays, else it forages; called by `BotController` and by the simulator's P0; BL-224), `BotSightRules` (pure rule for what a bot knows of a rival: live while visible, last seen position while hidden; ARCH-DATA-15) |
 | Shared config assets | `MatchConfigSO`, `PrefabRegistrySO`, `ColorSchemeSO` |
@@ -345,7 +346,7 @@ All under `Assets/_Game/Scripts/` unless the path says otherwise. One line each,
 - `Services/IBalanceSource.cs` / `Services/NullBalanceSource.cs` / `App/RemoteConfigBalanceSource.cs` and `Balance/BalanceBook.cs`: live-ops balance (UGS Remote Config key `balance`), applied before the first match, hash `bal=` in the Session line.
 - `Gameplay/RpcClaim.cs`: the "who may send this" rule for `RpcSources.All` RPCs that name a network object; also `RpcRejectionLimiter`.
 - `Gameplay/FoodTransferRules.cs`: conservation rule for peck, steal and deposit between authorities; its stateful half is `FoodRequests` (same file); `Gameplay/PendingStealLedger.cs` holds the open requests.
-- `Gameplay/ControlClaimRules.cs` (which control effects a peer may send), `Gameplay/LoadoutClaimRules.cs` (receiver check of a replicated loadout), `Gameplay/StealRules.cs`, `Gameplay/BaseDepositRules.cs`.
+- `Gameplay/ControlClaimRules.cs` (which control effects a peer may send; `BuildClaim` makes the claim `JudgeControl` judges), `Gameplay/ControlLanding.cs` (what an accepted slow does to the victim: immunities, passive, merge; pure), `Gameplay/LoadoutClaimRules.cs` (receiver check of a replicated loadout), `Gameplay/StealRules.cs`, `Gameplay/BaseDepositRules.cs`.
 - `Gameplay/ChickenCombat.cs`: `SenderLatency` (per-RPC sender latency) and `PeerLatency` live here.
 
 **Events**
@@ -497,6 +498,7 @@ Shared helpers (all in `Assets/_Game/Scripts/Editor/Tests/`):
 | `TestAssets.cs` | Loads the real shipped assets (registries, configs, scenes) through one place | 83 |
 | `RegistryTestAccess.cs` | Writes into the read-only scene-object registries (`ChickenController.ActiveControllers` and siblings) | 3 |
 | `ShippedMap.cs` | The arena as `Game.unity` configures it, rebuilt in pure C# from values read through `TestAssets`; `OracleMapBaker` and `OracleMapTests` read the same accessors | - |
+| `ControlRpcHarness.cs` | Plays the victim's state authority receiving a control RPC from a solo, honest, forged or unattributable sender, through the production stages (`ControlClaimRules.BuildClaim`, the judge, `ControlLanding`); no `NetworkRunner` (docs/TESTING.md "The control-RPC seam") | 1 |
 | `MatchTestKit.cs` | Shared inputs and map for the match simulator tests (releases them in `TearDown`) | 2 |
 | `IconStrokeMetrics.cs` | Pixel metrics on shipped icon PNGs (used by `AbilityIconArtTests`, `StateGlyphArtTests`) | - |
 
@@ -576,7 +578,7 @@ dated record of one session, decision or plan, not updated afterwards; **stale**
 | `Packages/manifest.json` | yes | Key packages: `com.unity.render-pipelines.universal` 17.3.0, `com.unity.inputsystem` 1.20.1, `com.unity.ugui` 2.0.0, `com.unity.ai.navigation` 2.0.16, `com.unity.services.core` 1.18.0, `com.unity.services.authentication` 3.8.1, `com.unity.services.multiplayer` 2.4.1, `com.unity.test-framework` 1.6.0, `com.unity.pipeline` 0.9.1-exp.1, `com.ivanmurzak.unity.mcp` 1.5.0 (+ animation, inputsystem, navigation add-ons 2.0.2), `com.unity.ai.assistant` 2.9.0-pre.1. Photon Fusion and Zenject are not packages; they live in `Assets/Photon` and `Assets/Plugins` |
 | `.github/workflows/pages.yml` | yes | Deploys `docs/site` to GitHub Pages |
 | Root files | yes | `CLAUDE.md` (entry point for agents), `README.md`, `LICENSE`, `.editorconfig`, `.gitattributes`, `.gitignore` |
-| `.claude/` | ignored (`.gitignore:130`) | Local agent config: `.claude/CLAUDE.md`, `.claude/agents/` (15 agents: artist-2d, artist-3d, audio-designer, code-architect, level-designer, mechanics-designer, narrative-designer, qa-reviewer, render-pipeline-artist, senior-dev, shader-artist, tester, ui-designer, ux-designer, vfx-artist), `.claude/skills/`, `.claude/settings.local.json`, `.claude/worktrees/` |
+| `.claude/` | ignored (`.gitignore:130`) | Local agent config: `.claude/agents/` (15 agents: artist-2d, artist-3d, audio-designer, code-architect, level-designer, mechanics-designer, narrative-designer, qa-reviewer, render-pipeline-artist, senior-dev, shader-artist, tester, ui-designer, ux-designer, vfx-artist), `.claude/skills/`, `.claude/settings.local.json`, `.claude/worktrees/`. The folder holds agents, skills and settings only; the project config is the root `CLAUDE.md` (the old `.claude/CLAUDE.md` was merged into it on 2026-11-18) |
 | `Builds/` | ignored (`.gitignore:13`) | Player builds from the build menu |
 | `Captures/` | ignored (`.gitignore:178`) | Local evidence: test sessions, capture renders |
 | `Library/` | ignored (`.gitignore:9`) | Unity's import cache |

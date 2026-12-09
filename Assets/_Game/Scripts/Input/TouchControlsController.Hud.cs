@@ -246,20 +246,20 @@ namespace CluckWars.Input
         /// The Steal hex's loot dot (<see cref="LootHexRules"/>): the same top-centre dot the Hunt hex wears, empty and scaling up with the Steal cooldown while
         /// the next mark is coming, a hollow gold ring once it is due but none is up (searching), solid gold while a mark is up, pulsing while the marked rival is
         /// inside Steal's reach. The colours are the palette's;
-        /// the class that shows the dot has its rule in TouchControls.uss. Each part is written only when its input changes (the pulse every frame, not under
-        /// Reduced Motion).
+        /// the class that shows the dot has its rule in TouchControls.uss. Each part is written only when its input changes: the colour and ring when the dot state
+        /// changes, the scale when its value changes (every frame while it pulses or while Coming fills; the pulse is off under Reduced Motion).
         /// </summary>
         private void ApplyLootHex(int slot)
         {
             var refs = _slots[slot];
             var view = _lootView[slot];
-            bool dotChanged = view.Dot != _appliedLootDot[slot];
-            if (dotChanged)
+            if (view.Dot != _appliedLootDot[slot])
             {
                 bool wasOff = _appliedLootDot[slot] == LootDotState.Off;
                 _appliedLootDot[slot] = view.Dot;
                 _log?.Debug(Source, $"Hex {slot + 1}: loot dot {view.Dot} (dot element {(refs.HuntDot != null ? "bound" : "MISSING")}).");
                 refs.Hex.EnableInClassList(LootHexRules.LootClass, view.Dot != LootDotState.Off);
+                if (view.Dot == LootDotState.Off) { _paintedLootDot[slot] = 0; _paintedLootScale[slot] = 0f; }   // the next non-Off state rewrites everything
                 if (view.Dot == LootDotState.Off && refs.HuntDot != null && !wasOff)
                 {
                     refs.HuntDot.style.backgroundColor = StyleKeyword.Null;   // hand the dot back to the Hunt's own colouring
@@ -267,13 +267,13 @@ namespace CluckWars.Input
                     SetLootRing(refs.HuntDot, false);
                     _appliedHuntCorner[slot] = int.MinValue;
                 }
-                _appliedLootScale[slot] = float.NaN;
             }
             if (view.Dot == LootDotState.Off || refs.HuntDot == null) return;
 
-            // Colour and ring depend on the dot state only: written on its change (BL-248). The scale follows the cooldown fill and the pulse.
-            if (dotChanged)
+            // The dot state fixes both the fill colour and the ring, so one cache covers them.
+            if (_paintedLootDot[slot] != (int)view.Dot + 1)
             {
+                _paintedLootDot[slot] = (int)view.Dot + 1;
                 bool searching = view.Dot == LootDotState.Searching;
                 refs.HuntDot.style.backgroundColor = searching ? new StyleColor(Color.clear)
                     : view.Dot == LootDotState.Live ? FeedbackTuning.LootGoldColor : FeedbackTuning.LootEmptyColor;
@@ -282,9 +282,11 @@ namespace CluckWars.Input
             float scale = view.Dot == LootDotState.Coming ? Mathf.Lerp(0.55f, 1f, view.Fill01) : 1f;
             if (view.Pulse && !PlayerPreferences.ReducedMotionEnabled)
                 scale *= 1f + FeedbackTuning.LootDotPulse * 0.5f * (1f + Mathf.Sin(Time.unscaledTime * FeedbackTuning.LootDotPulseHz * 2f * Mathf.PI));
-            if (!float.IsNaN(_appliedLootScale[slot]) && Mathf.Abs(scale - _appliedLootScale[slot]) < 0.002f) return;
-            _appliedLootScale[slot] = scale;
-            refs.HuntDot.style.scale = new Scale(new Vector3(scale, scale, 1f));
+            if (scale != _paintedLootScale[slot])   // changes every frame only while pulsing or while Coming fills
+            {
+                _paintedLootScale[slot] = scale;
+                refs.HuntDot.style.scale = new Scale(new Vector3(scale, scale, 1f));
+            }
         }
 
         // The searching dot is a gold outline with no fill; every other state clears the outline (the Hunt's own dot has none).
@@ -328,6 +330,7 @@ namespace CluckWars.Input
             if (refs.HuntDot != null && _huntOut.TargetCorner != _appliedHuntCorner[slot])
             {
                 _appliedHuntCorner[slot] = _huntOut.TargetCorner;
+                _paintedLootDot[slot] = 0;   // the Hunt just recoloured the shared dot: the loot colour rewrites next frame if it is showing
                 refs.HuntDot.style.backgroundColor = PlayerPalette.ForCorner(_huntOut.TargetCorner);
             }
 

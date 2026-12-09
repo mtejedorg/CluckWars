@@ -1,3 +1,7 @@
+using System.Linq;
+using CluckWars.Abilities;
+using CluckWars.Balance;
+using CluckWars.EditorTools;
 using CluckWars.Gameplay;
 using NUnit.Framework;
 using UnityEngine;
@@ -32,6 +36,40 @@ namespace CluckWars.Tests
             Assert.IsTrue(BotLootRules.CanIntercept(40f, 35f, 2.5f, 5f, 11f, 10.8f, 15f), "a bird far from home: the Thief cuts him off (2.95 s against 3.01 s)");
             Assert.IsTrue(BotLootRules.CanIntercept(40f, 4f, 2.5f, 5f, 11f, 10.8f, 4f), "already inside reach");
             Assert.IsTrue(BotLootRules.CanIntercept(40f, 10f, 2.5f, 5f, 11f, 0f, 30f), "unknown speed counts as catchable");
+        }
+
+        // BL-246: CanIntercept against numbers read from the shipped assets (the cases above are literals). The class stats are what the game's bot and the simulator feed it
+        // (the live BotController call needs a NetworkRunner and is not covered here).
+        [Test]
+        public void CanIntercept_ShippedThiefAgainstEveryShippedKit_FlipsExactlyAtTheDerivedBoundary()
+        {
+            var context = MatchContext.From(new OracleInputs
+            {
+                Map = UnityEditor.AssetDatabase.LoadAssetAtPath<OracleMapSO>(OracleMapBaker.AssetPath),
+                Abilities = TestAssets.Load<AbilityRegistrySO>(TestAssets.AbilityRegistryPath),
+                Classes = TestAssets.Load<ChickenClassRegistrySO>(TestAssets.ChickenClassRegistryPath),
+                Match = TestAssets.Load<MatchConfigSO>(TestAssets.MatchConfigPath),
+            }, OracleMapBaker.ArenaHalf(), OracleMenu.BotArrivalRadius());
+            var thief = context.Kits.Single(k => k.Passive.Loot.IsThief);
+            float wall = TestAssets.Load<MatchConfigSO>(TestAssets.MatchConfigPath).BaseKeepOutRadius;
+            var steal = thief.Abilities.First(a => a.Job == AbilityJob.Steal);
+            float reach = steal.Reach * BotTactics.CommitReachFraction;
+            float thiefSpeed = thief.Farm.MoveSpeed;
+            Assert.Greater(thiefSpeed, 0.01f);
+            Assert.Greater(reach, 0f);
+            Assert.Greater(wall, 0f);
+
+            const float thiefToBase = 40f;
+            const float far = 1000f;   // the Thief is nowhere near the bird, so only the race decides
+            foreach (var kit in context.Kits)
+            {
+                float markSpeed = kit.Farm.MoveSpeed;
+                // The bird must be exactly this far from his base for both walks to take the same time: (thiefToBase - wall - reach) / thiefSpeed = (m - wall) / markSpeed.
+                float boundary = wall + (thiefToBase - wall - reach) * markSpeed / thiefSpeed;
+                Assert.IsTrue(BotLootRules.CanIntercept(thiefToBase, boundary + 0.05f, wall, reach, thiefSpeed, markSpeed, far), $"{kit.Label}: a little farther from home than the boundary: the Thief cuts him off");
+                Assert.IsFalse(BotLootRules.CanIntercept(thiefToBase, boundary - 0.05f, wall, reach, thiefSpeed, markSpeed, far), $"{kit.Label}: a little nearer to home than the boundary: he is home first");
+                Assert.IsTrue(BotLootRules.CanIntercept(thiefToBase, wall + reach, wall, reach, thiefSpeed, markSpeed, reach), $"{kit.Label}: already inside reach is always catchable");
+            }
         }
 
         [Test]

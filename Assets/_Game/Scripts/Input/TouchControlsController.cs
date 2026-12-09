@@ -247,7 +247,8 @@ namespace CluckWars.Input
         // caches keep style writes to real changes. Only LootFeedback.Current is read, so no other player's mark ever reaches a hex.
         private readonly LootHexView[] _lootView = new LootHexView[SlotCount];
         private readonly LootDotState[] _appliedLootDot = new LootDotState[SlotCount];
-        private readonly float[] _appliedLootScale = new float[SlotCount];   // NaN: nothing written yet (BL-248)
+        private readonly int[]   _paintedLootDot   = new int[SlotCount];     // (int)dot + 1 whose colour + ring are on the dot element; 0 = nothing of ours painted (BL-248)
+        private readonly float[] _paintedLootScale = new float[SlotCount];   // the scale last written; 0 = none (a real scale is never 0)
 
         // Phase 6 chunk 6: layout mode (A10), haptics (A9) and the first-time hold hint (A1).
         private IInputProvider  _input;
@@ -520,7 +521,6 @@ namespace CluckWars.Input
                         _log?.Error(Source, $"TouchControls.uxml is missing #HuntDot{n}, #HuntGlyph{n} or #HuntFar{n}: the Hunt hex draws without its target dot or blocker glyph.");
                     _appliedHuntCorner[i] = int.MinValue;
                     _appliedHuntMetres[i] = int.MinValue;
-                    _appliedLootScale[i] = float.NaN;
 
                     // Held hex scales up and the others dim with a 60 ms ease-out (A1). Scale/opacity are
                     // written inline from FeedbackTuning; only the transition is declared here, once.

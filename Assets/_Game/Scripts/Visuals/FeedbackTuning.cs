@@ -764,6 +764,28 @@ namespace CluckWars.Visuals
         public const float LootBadgeGapPx = 12f;
         public const float LootDotPulseHz = 3f;
 
+        // ---- Leader crown (LeaderCrownRules, LeaderFeedback, MarkHudController.Leader; Maestro 2026-12-04, fun diagnosis H3) ----
+
+        /// <summary>A bird wears the leader crown only from this much food banked up (Maestro: "mínimo 10").</summary>
+        public const float LeaderCrownMinimumBanked = 10f;
+        /// <summary>After every change of leader the crown is held this long; nothing is recomputed until it ends (Maestro: "5 s sin cambios").</summary>
+        public const float LeaderCrownHoldSeconds = 5f;
+        /// <summary>The crown hops onto a new head: it grows from <see cref="LeaderCrownPopFrom"/> to 1 over this long (none under Reduced Motion).</summary>
+        public const float LeaderCrownPopSeconds = 0.35f;
+        /// <summary>The crown's size as it lands on a new head (overshoots past 1 on the way, see <see cref="LeaderCrownRules.Pop"/>).</summary>
+        public const float LeaderCrownPopFrom = 0.3f;
+        /// <summary>The crown sits this many panel px above whatever is on top of the bird (its nameplate or its status badges).</summary>
+        public const float LeaderCrownGapPx = 6f;
+        /// <summary>The crown on a rival's floor arrow sits this far along the arrow from its tail, as a share of the arrow's length (the Hunt's
+        /// skull and the loot bag use the midpoint, 0.5, so the crown sits past them, at the tip).</summary>
+        public const float LeaderCrownArrowAlong = 1.0f;
+        /// <summary>The "NEW LEADER!" banner stays up this long (seconds, unscaled), including its pop in.</summary>
+        public const float LeaderBannerSeconds = 2.2f;
+        /// <summary>The banner's pop in: from this scale to 1 with an overshoot, over <see cref="LeaderCrownPopSeconds"/>.</summary>
+        public const float LeaderBannerPopFrom = 0.4f;
+        /// <summary>The leader sting's play volume.</summary>
+        public const float LeaderStingVolume = 0.9f;
+
         // ---- Warrior kit feedback (WarriorFeedback, MarkHudController.Warrior, the Steal hex; design 2026-11-25 section 16, slice G9, BL-227) ----
 
         /// <summary>The Enforcer's fresh marker (palette: <c>WarriorFreshColor</c>).</summary>
