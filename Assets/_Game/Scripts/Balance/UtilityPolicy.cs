@@ -540,6 +540,7 @@ namespace CluckWars.Balance
             float winTarget = Mathf.Max(1f, v.Rules.Farm.WinTarget);
             float chase = float.IsNaN(_p.HuntDetour) ? float.MaxValue : Mathf.Max(_p.HuntDetour, a.Radius);
 
+            bool markPursuable = _me.LootTarget >= 0 && ScriptedPolicy.MarkPursuable(v, _seat, _me, _ab);
             int found = 0;
             for (int r = 0; r < Seats; r++)
             {
@@ -548,7 +549,8 @@ namespace CluckWars.Balance
                 if (!_ok[r] || v.Seats[r].Shelled || _dist[r] > chase) continue;
                 // The loot mark (BL-217): the marked rival is worth what the cast really gains, the stolen food and then the bounty, both held to
                 // the free room (ordinary cargo). The take < 1 skip does not apply to it: the bounty pays on an empty bird. A full beak gains nothing.
-                bool marked = _me.LootTarget == r;
+                // A mark the bot cannot pursue (behind its wall, shelled, not known, not catchable: ScriptedPolicy.MarkPursuable, P0's rule) is an ordinary rival (BL-238).
+                bool marked = _me.LootTarget == r && markPursuable;
                 var loot = _kit.Passive.Loot;
                 float take, bounty = 0f;
                 if (marked)

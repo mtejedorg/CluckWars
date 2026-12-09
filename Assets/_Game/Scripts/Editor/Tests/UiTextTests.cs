@@ -188,11 +188,51 @@ namespace CluckWars.Tests
             Assert.IsEmpty(bad, string.Join("\n", bad));
         }
 
+        // Keys whose digit is the meaning itself, not a game number (CODE-TEXT-06/-10). Each needs a reason.
+        private static readonly (string key, string reason)[] DigitAllowList =
+        {
+            (UiKeys.HudRank1, "ordinal word: 1st"),
+            (UiKeys.HudRank2, "ordinal word: 2nd"),
+            (UiKeys.HudRank3, "ordinal word: 3rd"),
+            (UiKeys.HudRank4, "ordinal word: 4th"),
+            (UiKeys.PostmatchTiedKos, "'Tied 1st' is the ordinal rank, not a data value"),
+            (UiKeys.BtnPickMoreOne, "singular form of 'PICK n MORE'; the 1 is the grammar, not a data value"),
+        };
+
+        [Test]
+        public void ShippedCsv_ValuesHoldNoLiteralDigits_ExceptTheAllowList()
+        {
+            var allowed = DigitAllowList.Select(a => a.key).ToHashSet();
+            var offenders = new List<string>();
+            foreach (var key in UiText.Keys)
+            {
+                if (allowed.Contains(key)) continue;
+                UiText.TryGet(key, out var value);
+                string bare = Regex.Replace(value ?? string.Empty, @"\{[A-Za-z0-9_]+\}", string.Empty);
+                if (bare.Any(char.IsDigit)) offenders.Add($"{key}: \"{value}\"");
+            }
+            Assert.IsEmpty(offenders,
+                "UiText.csv values with a hard-coded digit. Template the number ({name} + [UiArgs] + UiText.Format) " +
+                "so it comes from the data, or add the key to DigitAllowList with a reason:\n" + string.Join("\n", offenders));
+        }
+
+        [Test]
+        public void DigitAllowList_EveryEntryStillExists_HoldsADigit_AndStatesAReason()
+        {
+            var rotten = new List<string>();
+            foreach (var (key, reason) in DigitAllowList)
+            {
+                if (string.IsNullOrWhiteSpace(reason)) rotten.Add($"{key}: no reason");
+                if (!UiText.TryGet(key, out var value)) rotten.Add($"{key}: key no longer exists");
+                else if (!value.Any(char.IsDigit)) rotten.Add($"{key}: no longer holds a digit, drop it from the allow-list");
+            }
+            Assert.IsEmpty(rotten, string.Join("\n", rotten));
+        }
+
         // ---- Call sites ------------------------------------------------------------------------
 
         private static readonly string[] CodeFiles =
         {
-            "Assets/_Game/Scripts/UI/MenuUiController.cs",
             "Assets/_Game/Scripts/UI/MatchSettingsText.cs",
             "Assets/_Game/Scripts/UI/MatchOverlaysController.cs",
             "Assets/_Game/Scripts/UI/MatchStandings.cs",
@@ -204,8 +244,16 @@ namespace CluckWars.Tests
             "Assets/_Game/Scripts/Diagnostics/DevBuildStamp.cs",
         };
 
+        // BL-176: MenuUiController is a partial class; the glob picks up every part, including a future one.
+        private static string[] MenuControllerFiles()
+        {
+            var files = Directory.GetFiles(ProjectPath("Assets/_Game/Scripts/UI"), "MenuUiController*.cs").Select(Path.GetFullPath).ToArray();
+            Assert.GreaterOrEqual(files.Length, 2, "MenuUiController*.cs glob found too few files: the partial split moved?");
+            return files;
+        }
+
         private static IEnumerable<string> AllCodeFiles() =>
-            CodeFiles.Concat(Directory.GetFiles(ProjectPath("Assets/_Game/Scripts/Abilities/Passives"), "*PassiveSO.cs")
+            MenuControllerFiles().Concat(CodeFiles).Concat(Directory.GetFiles(ProjectPath("Assets/_Game/Scripts/Abilities/Passives"), "*PassiveSO.cs")
                 .Select(Path.GetFullPath));
 
         private static string ReadCode(string path) =>
@@ -235,7 +283,7 @@ namespace CluckWars.Tests
         [Test]
         public void MenuController_HasNoPlayerFacingStringLiterals()
         {
-            var hits = LiteralTextHits("Assets/_Game/Scripts/UI/MenuUiController.cs");
+            var hits = MenuControllerFiles().SelectMany(LiteralTextHits).ToList();
             Assert.IsEmpty(hits, "Player-facing literals in MenuUiController (move to UiText.csv):\n" + string.Join("\n", hits));
         }
 

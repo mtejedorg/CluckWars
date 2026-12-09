@@ -14,21 +14,22 @@ Single-keypress builds from the Unity Editor:
 |---|---|---|
 | `Cluck Wars / Build / Windows` | `Ctrl+Shift+W` | `Builds/Windows/CluckWars.exe` |
 | `Cluck Wars / Build / Android` | `Ctrl+Shift+A` | `Builds/Android/CluckWars-<version>.apk` |
-| `Cluck Wars / Build / Windows + Android` | `Ctrl+Shift+B` | both, sequential |
+| `Cluck Wars / Build / All` | `Ctrl+Shift+B` | Windows and Android, sequential (iOS is never built by it, CODE-BUILD-10) |
+| `Cluck Wars / Build / Test Session (Windows + Android, dev tools)` | — | dev-tools builds for the multi-client sessions |
 | `Cluck Wars / Build / Android Play Store bundle (.aab)` | — | `Builds/Android/CluckWars-<version>-<build number>.aab`, signed (see below) |
 | `Cluck Wars / Build / Reveal Builds Folder` | — | opens `Builds/` |
 
 The Android build forces:
 - `IL2CPP` scripting backend
 - `ARM64` architecture only (no ARMv7 — keeps APK small, matches 2021+ devices)
-- `minSdk = 24` (Android 7.0)
-- `buildAppBundle = false` (`.apk`, sideload-friendly — not `.aab`)
+- `minSdk` raised to at least 24 (Android 7.0); the project value is the floor (CODE-BUILD-07)
+- `buildAppBundle = false` for the sideload build (`.apk`); the Play Store entry builds the `.aab`
 
 `Builds/` is gitignored. APK filename embeds `PlayerSettings.bundleVersion`.
 
-### Building from the command line (`toolsuilduild.bat`)
+### Building from the command line (`tools/build/build.bat`)
 
-`toolsuilduild.bat [-Target All|Windows|Android|PlayStore|TestSession]` (default `All`; `TestSession` = dev-tools Windows + Android for the multi-client sessions) runs the batch build through `tools/build/build.ps1`. It replaces `Builds/Windows` and `Builds/Android`, writes one log per attempt to `Captures/build/`, and prints `PASS` or `FAIL`. Exit codes: `0` every requested target built, `1` a target failed after the retries, `2` could not start (Unity or a game client is already running, Unity not found; set `UNITY_EXE` for a non-Hub install). Unity exits 0 even when a build fails, so the verdict comes from the `[Build] <target> OK` lines in the log, not from the exit code.
+`tools/build/build.bat [-Target All|Windows|Android|PlayStore|TestSession]` (default `All`; `TestSession` = dev-tools Windows + Android for the multi-client sessions) runs the batch build through `tools/build/build.ps1`. It replaces `Builds/Windows` and `Builds/Android`, writes one log per attempt to `Captures/build/`, and prints `PASS` or `FAIL`. Exit codes: `0` every requested target built, `1` a target failed after the retries, `2` could not start (Unity or a game client is already running, Unity not found; set `UNITY_EXE` for a non-Hub install). Unity exits 0 even when a build fails, so the verdict comes from the `[Build] <target> OK` lines in the log, not from the exit code.
 - **Why the `DOTNET_*` variables:** the script sets `DOTNET_gcServer=0`, `DOTNET_gcConcurrent=0`, `DOTNET_TieredCompilation=0` and `DOTNET_PROCESSOR_COUNT=4`, which UnityLinker and il2cpp inherit. On 2026-11-26 their runtime crashed (exit `-1073741819`) at a different place on every run; with these set the full Android build passed. Which variable matters was not isolated. A crash with that exit code is retried (2 retries by default); any other failure is not.
 - **URP settings note:** the build rewrites `Assets/UniversalRenderPipelineGlobalSettings.asset` (drops two renderer-feature entries). When that file shows as modified afterwards, the script prints a note with the `git checkout -- <file>` command to restore it.
 - The `-executeMethod CluckWars.EditorTools.CluckWarsBuildMenu.BuildAll` / `BuildPlayStore` forms in this doc stay valid as the underlying command; use `build.bat` for a repeatable build.
@@ -42,7 +43,7 @@ then the minute of that year zero-padded to six digits, always 8 digits (2026-11
 `develop` only; other branches never touch it, so merges do not conflict on it. Install per clone with
 `sh tools/hooks/install.sh`. Building a commit again, any day, gives the same number.
 `CluckWarsBuildMenu.HeadBuildNumber` reads the file once per menu run (fallback: HEAD's commit time, then
-the clock with a warning), so in `Windows + Android` both builds share it. Caveats: cherry-picks and
+the clock with a warning), so in `Build / All` both builds share it. Caveats: cherry-picks and
 rebases do not run the hook, so those commits keep their source's number; a dirty tree builds with its last
 commit's number (the build info's `+dirty` tells them apart). The same number is:
 
@@ -79,11 +80,11 @@ One-time setup (Maestro):
 1. Make the upload key, outside the repo, and back it up (losing it means a key-reset request to Google):
    `"C:\Program Files\Unity\Hub\Editor\6000.3.14f1\Editor\Data\PlaybackEngines\AndroidPlayer\OpenJDK\bin\keytool.exe" -genkeypair -v -keystore %USERPROFILE%\keys\cluckwars-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
 2. Set the variables (`setx CW_KEYSTORE_PATH %USERPROFILE%\keys\cluckwars-upload.jks`, `setx CW_KEYSTORE_PASS …`), then restart Unity Hub/Editor so it sees them.
-3. Play Console: create the app with package `com.cluckwars.game`, keep **Play App Signing** on (Google holds the app key, ours is only the upload key).
+3. Play Console: create the app with package `com.wugnar.games.wars.cluck`, keep **Play App Signing** on (Google holds the app key, ours is only the upload key).
 4. Test and release → Testing → **Internal testing**: add a tester list (your Google account), upload the first `.aab`, roll out, and open the opt-in link on the phone.
 
 Each later build: upload the new `.aab` as a new internal-testing release; the phone gets it as a normal Play update
-(minutes after rollout). A sideloaded APK of `com.cluckwars.game` is signed with a different key, so uninstall it
+(minutes after rollout). A sideloaded APK of `com.wugnar.games.wars.cluck` is signed with a different key, so uninstall it
 once before the first install from Play.
 
 ### Prerequisites
@@ -94,7 +95,7 @@ once before the first install from Play.
 
 ### Known gotchas
 
-**Android x86_64 emulator cannot run Unity 6 URP — use Pixel 9 or Windows builds**
+**Android x86_64 emulator cannot run Unity 6 URP — use the Pixel 10 Pro or Windows builds**
 
 Tested exhaustively (2026-06-04) with `cluck_emu2` (AVD: `google_apis_playstore;android-34;x86_64`,
 Pixel 5 profile, 4 GB RAM). The blocker is a Hyper-V + Unity URP GPU requirement conflict:
@@ -110,7 +111,7 @@ Pixel 5 profile, 4 GB RAM). The blocker is a Hyper-V + Unity URP GPU requirement
 crashes the emulator process. `swiftshader_indirect` survives but only provides ES 2.0,
 which Unity URP rejects — it then sends `SIGILL` to itself (`SI_TKILL`) and dies.
 
-**Decision:** All Android testing on the real Pixel 9 (`adb -s 57080DLAQ0030B`).
+**Decision:** All Android testing on the real Pixel 10 Pro (ruling D16, 2026-11-14; `adb devices` lists its serial), or on Windows EXE clients while no phone is connected (CODE-TEST-11, CODE-BUILD-11).
 Emulators not viable for this stack.
 
 > `cluck_emu2` remains configured with `angle_indirect` in case you ever want to retry after
@@ -129,63 +130,22 @@ and is rejected by `BuildPipeline.BuildPlayer` with a `UnityException`. The
 
 **MCP saturation after Android build**
 `Cluck Wars/Build/Android` (Ctrl+Shift+A) switches the active build target to Android,
-triggering a full domain reload. If MCP calls follow immediately, they queue and expire —
-the IvanMurzak command cache floods with `[Command Cache] Cleaned 60 expired entries`
-in `%LOCALAPPDATA%\Unity\Editor\Editor.log` and all tool calls time out for ~2 minutes.
-
-**Workaround:** use `Cluck Wars/Build/Android + Restore Windows Target` — it builds then
-switches back to Windows, keeping MCP responsive. If already stuck, wait for
-`[Command Cache] Cleaned` to stop repeating, then reconnect.
+triggering a full domain reload. If MCP calls follow immediately, they queue and expire
+until the reload settles (a couple of minutes). Wait, then reconnect; there is no
+"Restore Windows Target" menu item any more.
 
 ---
 
 ## Unity MCP (agent ↔ Editor bridge)
 
-The project has the **Unity MCP** package installed (`com.unity.ai.assistant`).
-It lets Claude agents call Unity Editor APIs directly — inspect scenes, run
-`AssetDatabase` queries, trigger builds, etc. — without manual back-and-forth.
+The Editor bridge is the open-source `ai-game-developer` MCP (`IvanMurzak/Unity-MCP`), configured in the
+repo's `.mcp.json`; tools are named `mcp__ai-game-developer__*`. Setup, architecture and the tool list:
+`docs/UNITY_MCP_GUIDE.md`. Never use Unity's own MCP (`mcp__unity-mcp__*`, the `.unity/relay` server): it is gated
+behind a subscription this project does not have (CODE-BUILD-01). The `unity` CLI covers what the MCP lacks
+(headless test runs, `build run`, Project Auditor); see "Tools in scope" in the root `CLAUDE.md`.
 
-### One-time setup (already done on Maestro's machine)
-
-Config is in `.claude/mcp.json` (project-local, gitignored).  
-To restore it on a new machine, add this entry to your Claude Code MCP config:
-
-```json
-{
-  "mcpServers": {
-    "unity-mcp": {
-      "command": "C:\\Users\\MARCO\\.unity\\relay\\relay_win.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-Or via CLI:
-```bash
-claude mcp add unity-mcp "%USERPROFILE%\.unity\relay\relay_win.exe" --args --mcp
-```
-
-If you ever have **multiple Unity projects open** simultaneously, add the project
-path disambiguator to `args`:
-```json
-"args": ["--mcp", "--project-path", "C:\\Users\\MARCO\\Documents\\GitHub\\CluckWars"]
-```
-
-### Activating the connection
-
-After adding the config and **restarting Claude Code**:
-
-1. In Unity: **Edit → Project Settings → AI → Unity MCP**
-2. Click **Accept** on the pending connection request.
-3. `unity-mcp` should appear under **Connected Clients**.
-4. Tools such as `Unity_ManageScene`, `Unity_GetAssets`, etc. will be available
-   to agents in this session.
-
-> **Note:** The relay process (`relay_win.exe`) must be running — it starts
-> automatically when Unity opens the project. If tools appear unavailable after
-> a fresh Editor launch, open `Edit → Project Settings → AI → Unity MCP` once
-> to wake the relay.
+If the Editor is open but the bridge tools are missing or time out, check for a wedged test runner first
+(CODE-BUILD-04) and reopen Bootstrap after an MCP test run (CODE-BUILD-05).
 
 ---
 
@@ -223,7 +183,7 @@ After adding the config and **restarting Claude Code**:
 ```
 
 Each instance writes to `Builds/Windows/logs/clientN.log`. Build the EXE first (`Ctrl+Shift+W`).
-This replaces emulator-based testing entirely; for real-device checks use the Pixel 9
+This replaces emulator-based testing entirely; for real-device checks use the Pixel 10 Pro
 (or `/coop-test` for an orchestrated Editor + phone session).
 
 ---
@@ -232,39 +192,26 @@ This replaces emulator-based testing entirely; for real-device checks use the Pi
 
 ### EditMode unit suite — the pre-playtest health gate
 
-**101 EditMode tests** in `Assets/_Game/Scripts/Editor/Tests/`, split one file per
-subsystem so a red test names the area immediately. Run this **before** every play
-session: it takes ~1.5 s and catches the class of problem that otherwise burns the
-first twenty minutes of a playtest (an unassigned inspector slot, a pile tuned past
-its collect radius, an ability nobody can equip).
-
-| File | Tests | What it guards |
-|---|---|---|
-| `CoreLogicTests.cs` | 10 | Small pure helpers: `UiGfx.Hex32` parsing + palette distinctness, `MenuUiController.GetPassiveInfo`, `ChickenClassRegistrySO` lookup and its documented Warrior fallback. |
-| `DataIntegrityTests.cs` | 14 | The **real SO assets** in `Assets/_Game/Data/` — every class has stats + the GDD passive + a distinct visible tint, `MatchConfig` values are in range, every `PrefabRegistry` slot is assigned, no `ColorScheme` colour is invisible, no audio clip is wired to two cues. Highest-value category: these are the failures that only surface as a crash or a silent no-op mid-match. |
-| `AbilitySystemTests.cs` | 14 | Registry completeness (no orphan ability type, no unregistered asset, no duplicate/null entry), per-asset authoring (labels, accent alpha, cooldown ≥ duration), `ResolveBotRole()` never leaves `Auto`, range-gated abilities expose a non-zero `IndicatorRange`, physics scanners include layer 8, and `AbilityIconStyle` covers every concrete subclass. |
-| `EconomyAndPilesTests.cs` | 22 | ADR 0003 pile maths via `FoodPileMath` (top bucket is exactly the authored size, stepping is quantised and monotonic, a permanent pile never reaches step 0 and never drains below its floor) plus the **blocker-vs-`CollectRadius` margin** read off the real prefab, and win-target reachability against the real `MatchConfig` + class stats. |
-| `ContractsAndEnumsTests.cs` | 12 | Serialisation-sensitive contracts: byte backing types, `ChickenClass` numbering, the zero member of every `[Networked]` enum, exhaustive `ResolveBotRole` / `GetPassiveInfo` coverage, and **`SessionNameSeed` parity** between `MapGenerator` and `MatchBootstrapper` (the two duplicated copies that keep peers' wall layouts identical). |
-| `ServicesAndInputTests.cs` | 16 | `SessionSelectionService` defaults + change-event semantics, `NullUGSService` / `NullAudioService` (what an offline demo build actually runs on), `LobbyInfo`, and `CompositeInputProvider` — including that it reads **every** provider each tick rather than short-circuiting, which is what keeps edge-triggered ability presses from leaking into the next tick. |
-| `ProjectConfigTests.cs` | 13 | Build-settings scene order, physics layer names, `Chicken.prefab` component composition (incl. the `NetworkTransform` from finding C1 and the no-duplicates rule from C2), colliders on layer 9 in every interactable prefab, `Doppelganger` is a cargo-stripped variant, URP-only materials, SO folder + `SO`-suffix conventions. |
-
-`TestAssets.cs` is a shared helper, not a fixture — it centralises asset paths so a
+The suite is thousands of EditMode tests in `Assets/_Game/Scripts/Editor/Tests/`, one file per
+subsystem so a red test names the area immediately. Run it **before** every play session and commit batch
+(CODE-TEST-01): it catches the class of problem that otherwise burns the first twenty minutes of a playtest
+(an unassigned inspector slot, a pile tuned past its collect radius, an ability nobody can equip). The file
+list and per-file test counts that used to sit here went stale; list the folder, or the fixtures by name,
+for what a file guards. `TestAssets.cs` is a shared helper, not a fixture: it centralises asset paths so a
 moved asset produces one clear failure instead of a scatter of NREs.
 
-**Run it three ways:**
+**Run it** (CODE-BUILD-02; the full suite times out through the MCP `tests-run` call, 5 minutes):
 
 | How | Command |
 |---|---|
+| Whole suite from an open Editor | `TestRunnerApi` from a `script-execute` call that writes a result file; poll the file |
+| Whole suite headless (Editor closed, no lock held) | `unity test --mode EditMode`, or `Unity.exe -runTests -batchmode -projectPath . -testPlatform EditMode -testResults results.xml` |
+| One fixture or test | `unity test --filter <name>` in batch, or `tests-run` with `{"testMode":"EditMode","testClass":"<Fixture>"}` (a filtered run is small enough for the MCP) |
 | Editor UI | `Window ▸ General ▸ Test Runner ▸ EditMode ▸ Run All` |
-| Agent (Unity MCP) | `tests-run` with `{"testMode":"EditMode","testNamespace":"CluckWars.Tests"}` |
-| Headless CI | `Unity.exe -runTests -batchmode -projectPath . -testPlatform EditMode -testResults results.xml` |
 
-Filter to one category with `testClass`, e.g.
-`tests-run {"testMode":"EditMode","testClass":"DataIntegrityTests"}`.
-
-**Baseline as of 2026-07-22: 99 passed / 2 failed.** The two reds are *real* and
-deliberately left failing — see `docs/STATE.md` for the write-up. Do not weaken them;
-they go green when the class-registry tints are authored.
+Before trusting a run, confirm the compile succeeded and the result file is fresh (CODE-TEST-15): a failed
+compile makes both runners pass on stale assemblies. Render tests are judged by a batch run (CODE-BUILD-02).
+The current baseline is in `docs/STATE.md`, not here.
 
 **Writing new tests — two gotchas.**
 
@@ -280,7 +227,8 @@ they go green when the class-registry tints are authored.
 `NetworkRunner` is out of scope by construction, including:
 
 - movement, knockback, root/slow application, and the whole control-state stack;
-- damage RPCs, kill credit, Spine Coat reflect, death drop;
+- control-effect RPCs (stun, root, slow, knockback), kill credit and the Assassin execute (the timed Slow RPC's
+  decision is covered through an EditMode seam, see "The control-RPC seam" below; its Fusion dispatch is not);
 - cargo collection, the deposit rate, the request / report round trip of a peck, steal or deposit,
   and the two-chickens-deposit-at-once race;
 - match flow ticks — state machine, timer, win check, restart, comeback events;
@@ -293,10 +241,34 @@ The unit suite passing means **"the build is healthy enough to start a playtest"
 never "the game works". Those behaviours are covered by the play-mode plan below and
 by `tools/run-clients.ps1` for anything needing 2+ clients.
 
-Do **not** try to close that gap with an `.asmdef`: game code is in the predefined
-`Assembly-CSharp`, and adding a runtime asmdef can silently break **Fusion's IL weaver**
-(NetworkBehaviours stop being woven — compiles fine, fails at runtime). The tests live
-in an `Editor/` folder precisely to get game-code access without that risk.
+Game code is in five runtime assemblies (`docs/FILE_STRUCTURE.md` section 2; ARCH-LAY-01). The tests
+compile into the built-in `Assembly-CSharp-Editor`, which sees all five. A new runtime assembly that references
+Fusion must be in `AssembliesToWeave` in the same commit, or its NetworkBehaviours stop being woven
+(compiles fine, fails at runtime): ARCH-LAY-06.
+
+### The control-RPC seam (BL-161)
+
+`ChickenController.RPC_ApplyAbilitySlow` is tested through its real decision path, not through source guards.
+The RPC's Runner-free logic is pure static code that the RPC itself calls: `ControlClaimRules.BuildClaim`
+(the claim `JudgeControl` builds), `ControlClaimRules.Evaluate`, and `ControlLanding.LandAbilitySlow`
+(immunities, the victim's passive, the merge). `Assets/_Game/Scripts/Editor/Tests/ControlRpcHarness.cs` plays
+"the victim's state authority receiving the RPC": it feeds those same functions plain facts (who sent it, the
+distance, the shipped ceiling, the victim's immunities and passive, the slow already running, a base wall as a
+bool) and returns the verdict and the resulting slow. `SlowImmunityRpcTests` uses it on the shipped Slow
+ability, passives and registry.
+
+**No live NetworkRunner, on purpose.** The project has no PlayMode test assembly; Shared Mode needs the Photon
+cloud relay (network and AppId, not available in `unity test` batch runs); `GameMode.Single` runs offline but is
+one peer, so every RPC is a local invoke whose sender check is trivially true. It cannot deliver a remote or
+forged sender, and spawning the real chicken prefab pulls in the whole Zenject and scene graph.
+
+**Covered:** honest remote and solo slows land; forged and unattributable senders, out-of-reach casters and
+base-wall crossings are refused or no-ops; the Shield walk and the egg refuse slows (the walk refuses slows only);
+Slippery, Bulwark and Relentless on the victim; a Relentless caster's longer slow passes the ceiling of the
+shipped pool plus the shelved Relentless (Relentless left the roster on 2026-11-25, so the registry alone refuses it).
+**Still not covered:** Fusion's RPC dispatch and weaving, how `RpcInfo` is built, `Runner.TryFindBehaviour`,
+`PlayerBase.WallBetween` geometry, and the `[Networked]` timer reads behind `IsSlowImmune`. One guard test in
+`SlowImmunityRpcTests` pins the production RPC to the stages the harness runs. Stun and root are not on the seam yet.
 
 ### Log levels — turning up the signal
 
@@ -332,8 +304,8 @@ While playing, press **F1** to toggle the developer overlay (`DebugHud` MonoBeha
 - **FPS** (sampled at `_fpsSampleInterval`, default 0.25s)
 - **Network**: `GameMode`, `LocalPlayer`, `IsMaster`, active player count.
 - **Match**: `State`, intro / time-remaining / restart countdowns, winner + final food when ended.
-- **Local chicken**: `Class`, HP + stun, cargo + capacity, equipped abilities + cooldowns, active slot.
-- **World**: per-base ownership + corner index + food total, loose `FoodPickup` count.
+- **Local chicken**: `Class`, control state, cargo + capacity, equipped abilities + cooldowns, active slot.
+- **World**: per-base ownership + corner index + food total.
 
 Read-only. No debug commands. Placed in `AbilityLab.unity`; a **dev-tools build** (see "Test-session instrumentation" below) also adds it to every loaded `Game.unity` at runtime (`DebugHudSpawner`).
 
@@ -571,8 +543,8 @@ Always on (breadcrumbs): `MatchOverlays` `Cover on/off`, `Cover off: covered= la
 Android (`-e` string extras; `--ei` / `--ez` work too). **Always use `am start -S`** (force-stop first): the extras are read once per process and then removed from the intent, and an activity re-opened from Recents ignores them, so a run never re-hosts / re-joins by accident:
 
 ```
-adb shell am start -S -n com.cluckwars.game/com.unity3d.player.UnityPlayerGameActivity     -e cw_autojoin ABC123 -e cw_class Speedy -e cw_autoplay 1 -e cw_hud 1
-adb shell cat /storage/emulated/0/Android/data/com.cluckwars.game/files/cw_autotest.json
+adb shell am start -S -n com.wugnar.games.wars.cluck/com.unity3d.player.UnityPlayerGameActivity     -e cw_autojoin ABC123 -e cw_class Speedy -e cw_autoplay 1 -e cw_hud 1
+adb shell cat /storage/emulated/0/Android/data/com.wugnar.games.wars.cluck/files/cw_autotest.json
 ```
 
 Windows / Editor command line (booleans: `1`/`true` or a bare flag):
@@ -613,7 +585,7 @@ A production build given any `cw_*` key logs one Warn (`AutoTest ignored: dev to
 | `MapGen` | procedural map, base/pile spawn, boundary walls |
 | `GameManager` | state machine, win check, restart, intro |
 | `Chicken` | `ChickenController` Spawned + state init |
-| `Combat` | `ChickenCombat` Swing, damage RPC, hit, stun |
+| `Combat` | `ChickenCombat` stun, removal and reset |
 | `Cargo` | `ChickenCargo` collect, deposit, drop, steal |
 | `Ability` | `AbilityController` activate, deactivate, cooldown |
 | `FoodPile` | drain RPC |
@@ -637,9 +609,9 @@ A production build given any `cw_*` key logs one Warn (`AutoTest ignored: dev to
 
 1. **Is it visual or actual?** With `MatchCamera._followLocalChicken = true` and a small `_orthoSize`, a moving chicken looks stationary against a featureless map. Watch a food pile or base — if it slides relative to your chicken, you ARE moving.
 2. **Does the joystick knob follow your finger?** If not, touch input isn't reaching the UI.
-   - Possible: stray `EventSystem` with the legacy `StandaloneInputModule` in scene. Project uses the new Input System; legacy module is a no-op. Delete the EventSystem; `TouchControlsHud` auto-creates one with `InputSystemUIInputModule`.
-   - Possible: `TouchControlsHud` GameObject missing from `Game.unity`.
-3. **Does the attack button respond?** Same input path as joystick — if attack flashes red but joystick is dead, only joystick is broken.
+   - Possible: stray `EventSystem` with the legacy `StandaloneInputModule` in scene. Project uses the new Input System; legacy module is a no-op. Delete the EventSystem; `TouchControlsController` auto-creates one with `InputSystemUIInputModule`.
+   - Possible: the `TouchControlsController` GameObject missing from `Game.unity`.
+3. **Does an ability button respond?** Same input path as joystick — if an ability button flashes but the joystick is dead, only the joystick is broken. (There is no attack button; all combat is ability-driven.)
 4. **`[Chicken] FixedUpdateNetwork: _movement is null (stats unresolved?)`** in logcat: `ChickenClassRegistry` missing or has no entry for the class, AND `_fallbackStats` SerializeField on the Chicken prefab is empty. Fix by assigning a fallback `ChickenStatsSO` on the prefab.
 5. **`State != Active` or `IsIntroActive == true`** → input is gated. Lobby + intro lockouts are intentional.
 
@@ -681,9 +653,9 @@ In host's logcat, look for:
 
 If the first log fires but the second doesn't, `HasStateAuthority` is false on this peer — i.e., this isn't actually the master client. Check `[Fusion] StartGame OK. … IsSharedModeMasterClient=true` from earlier in the log.
 
-### "I'm immortal / nothing damages me"
+### "I'm immortal / nothing affects me"
 
-`Combat: Damage absorbed by immunity` at verbose → Egg Shell or similar ability is up. Check `AbilityController.ActiveSlot` in the Debug HUD.
+There is no damage or HP in the game: chickens are stunned, rooted, slowed, knocked or (the Assassin's execute) removed. If an effect does not land, a shell ability (Egg Shell or similar) or a base wall may be absorbing it. Check the control state and the active abilities in the Debug HUD (`State:` and the slot lines).
 
 ### Disconnect → "SESSION ENDED" overlay → returns to Bootstrap
 
@@ -798,12 +770,12 @@ That is a deliberate, documented follow-up, not an improvisation.
 
 All pacing data before 2026-07-18 was measured with **double-speed bots** and is void.
 Run 2–3 solo matches and record time-to-win-target. Design goal: uncontested
-time-to-target ≈ **70 % of the 180 s timer**. Feed the numbers to the balance pass —
+time-to-target ≈ **70 % of the match timer** (`MatchConfig.asset`: `MatchDurationSeconds`, `FoodTargetToWin`). Feed the numbers to the balance pass —
 do **not** retune off the old WS1 overshoot numbers.
 
-### T7 — Pixel 9 (optional, needs the device)
+### T7 — Pixel 10 Pro (optional, needs the device)
 
-`Ctrl+Shift+A` (use the **Restore Windows Target** variant to keep MCP alive), then
+`Ctrl+Shift+A` (the build switches the active target to Android; give the MCP bridge a couple of minutes after the domain reload), then
 `adb install -r Builds/Android/CluckWars-*.apk`. Solo smoke + a cross-platform join
 against a Windows host. Watch `adb logcat -s Unity:* CluckWars:*`. Check FPS ≈ 30 and
 that the menu fits the screen (the `ScaleWithScreenSize` fix — PanelSettings is baked
@@ -824,16 +796,16 @@ When the test session is scheduled, run through these in order:
 
 **Phase 1 — Windows Editor + builds (no device needed)**
 
-1. **Build sanity** — `Cluck Wars/Build/Android + Restore Windows Target` (`Ctrl+Shift+A` restores target) + `Ctrl+Shift+W` for Windows. Confirm both produce without errors. Use the "Restore Windows Target" variant to keep MCP responsive.
+1. **Build sanity** — `Cluck Wars/Build/Android` (`Ctrl+Shift+A`) + `Ctrl+Shift+W` for Windows (or `Build / All`, `Ctrl+Shift+B`). Confirm both produce without errors.
 2. **Solo in Editor** — Enter play mode. Class select, Solo. Verify bots spawn, food loop runs, win condition fires, restart loop works. Check Debug HUD (F1) for state.
 3. **Solo Windows EXE** — run `Builds/Windows/CluckWars.exe` standalone. Same checks.
 4. **2-player Host + Join** — open two Windows EXEs. P1 = Host, P2 = Join with code. Verify both land in the same Photon room (case fix ships in v0.3.2), lobby shows 2 players, host can start, both chickens at distinct corners.
 5. **3-player stress** — add a third Windows EXE joiner. Verify BUG-2 (third player can't connect) is closed after the join-case fix.
 6. **4-player full lobby** — fourth EXE. Full arena test: all food mechanics, combat, abilities, win/restart.
 
-**Phase 2 — Android smoke test (Pixel 9 via USB)**
+**Phase 2 — Android smoke test (Pixel 10 Pro via USB)**
 
-7. **USB connect** — `adb devices` should show `57080DLAQ0030B`. `adb install -r Builds/Android/CluckWars-*.apk`.
+7. **USB connect** — `adb devices` should list the phone. `adb install -r Builds/Android/CluckWars-*.apk`.
 8. **Solo Android** — launch, class select, Solo. Joystick moves chicken, abilities trigger. Camera follows. FPS stable (target 30).
 9. **Cross-platform join** — Windows host + Android joiner. Confirm cross-platform session works end to end.
 
