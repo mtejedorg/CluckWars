@@ -37,6 +37,10 @@ namespace CluckWars.EditorTools
                 Debug.LogError("[MapVariant] Leave Play mode before changing the test variant.");
                 return;
             }
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            var scene = EditorSceneManager.OpenScene(TestAssets.GameScenePath, OpenSceneMode.Single);
+            // Load the variant only after OpenScene: a Single open unloads unused assets, so an SO loaded before it is
+            // destroyed and the slot would be saved as null (seen in batch mode on 2026-12-09).
             MapVariantSO variant = null;
             if (assetPath != null)
             {
@@ -47,8 +51,6 @@ namespace CluckWars.EditorTools
                     return;
                 }
             }
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            var scene = EditorSceneManager.OpenScene(TestAssets.GameScenePath, OpenSceneMode.Single);
             var generator = Object.FindFirstObjectByType<MapGenerator>();
             if (generator == null)
             {
