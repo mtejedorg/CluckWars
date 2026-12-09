@@ -198,6 +198,7 @@ namespace CluckWars.Visuals
             MarkFeedback.EnsureForMatch();
             LootFeedback.EnsureForMatch();
             WarriorFeedback.EnsureForMatch();
+            LeaderFeedback.EnsureForMatch();
             BuildGeometry();
         }
 

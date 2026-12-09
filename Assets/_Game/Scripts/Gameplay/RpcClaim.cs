@@ -33,7 +33,10 @@ namespace CluckWars.Gameplay
         /// <summary>True when the sender of <paramref name="info"/> may speak for <paramref name="named"/>. False for a null or despawned object.</summary>
         public static bool SenderSpeaksFor(NetworkObject named, in RpcInfo info) =>
             named != null && named.IsValid &&
-            SpeaksFor(info.IsInvokeLocal, named.HasStateAuthority, named.StateAuthority == info.Source);
+            SpeaksFor(info.IsInvokeLocal, named.HasStateAuthority, SenderIsStateAuthority(named, info));
+
+        /// <summary>The sender of <paramref name="info"/> is the state authority of <paramref name="named"/> (the third fact of <see cref="SpeaksFor"/>). The only place that compares the two.</summary>
+        public static bool SenderIsStateAuthority(NetworkObject named, in RpcInfo info) => named.StateAuthority == info.Source;
 
         /// <summary><see cref="SenderSpeaksFor(NetworkObject, in RpcInfo)"/> for the object a behaviour sits on.</summary>
         public static bool SenderSpeaksFor(NetworkBehaviour named, in RpcInfo info) =>

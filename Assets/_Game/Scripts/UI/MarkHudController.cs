@@ -110,6 +110,7 @@ namespace CluckWars.UI
             _pointer.generateVisualContent += DrawPointer;
             BindLoot(root);   // the Thief's loot-mark elements; a fault there is reported once and leaves the Hunt untouched
             BindWarrior(root);   // the Warrior kits' tags and the victim's cue (BL-227); same contract
+            BindLeader(root);    // the leader crowns and the NEW LEADER! banner (2026-12-04); same contract
             _bound = true;
             HideAll();
         }
@@ -135,6 +136,7 @@ namespace CluckWars.UI
             UpdateHunterSkull(o, cam, panel);
             UpdateLoot(cam, panel);
             UpdateWarrior(cam, panel);
+            UpdateLeader(cam, panel);
             MarkerShownNow = _marker.style.display == DisplayStyle.Flex;
             MarkerOffScreenNow = MarkerShownNow && _markerOffScreen;
             AnchorNow = MarkerShownNow ? _anchor : MarkAnchor.OverHead;
@@ -426,6 +428,7 @@ namespace CluckWars.UI
             UiElements.SetShown(_hunterSkull, false);
             HideLoot();
             HideWarrior();
+            HideLeader();
             _markerPlaced = false;
         }
 

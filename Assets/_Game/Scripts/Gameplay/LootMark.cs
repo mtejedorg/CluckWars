@@ -194,6 +194,33 @@ namespace CluckWars.Gameplay
     /// <summary>The loot mark's other pure rules (design section 13): when a take holds, when the next mark appears, when a mark moves, what it takes.</summary>
     public static class LootRules
     {
+        /// <summary>The tolerance every loot rule shares: a cooldown at or below it counts as ready, cargo at or below it counts as empty.</summary>
+        public const float Epsilon = 1e-4f;
+
+        /// <summary>Steal is ready: the cooldown left is within <see cref="Epsilon"/> of 0. The one test the draw and <see cref="Keep"/> share, in the game and in the simulator.</summary>
+        public static bool StealReady(float stealCooldownLeft) => stealCooldownLeft <= Epsilon;
+
+        /// <summary>
+        /// The stalled draw's clock (Maestro, 2026-11-27), one step: called on a tick where a draw was allowed and found no candidate. Adds
+        /// <paramref name="dt"/> to <paramref name="dryFor"/> and says whether the random draw fires: Steal ready, <paramref name="stallSeconds"/> above 0 and reached.
+        /// </summary>
+        public static float DryClockStep(float dryFor, float dt, bool stealReady, float stallSeconds, out bool stalledDrawFires)
+        {
+            float next = dryFor + dt;
+            stalledDrawFires = stealReady && stallSeconds > 0f && next >= stallSeconds;
+            return next;
+        }
+
+        /// <summary>A speculative mark (stalled draw, 2026-11-27) stays speculative while its bird carries nothing; once he carries more than <see cref="Epsilon"/> the ordinary rules take over.</summary>
+        public static bool SpeculativeHolds(bool speculative, float cargo) => speculative && !(cargo > Epsilon);
+
+        /// <summary>A speculative mark (stalled draw, 2026-11-27) gives way, ending as Empty, once a real candidate (one that carries the minimum) exists and its bird is not inside his own base.</summary>
+        /// <summary>The cargo a rival needs to make a speculative mark give way (BL-260, Maestro 2026-12-09): the last-resort floor when one is set below the minimum, else the minimum, so the mark yields to anyone the draw itself would still take.</summary>
+        public static float SpeculativeYieldFloor(float minCargo, float fallbackMinCargo) =>
+            fallbackMinCargo > 0f && fallbackMinCargo < minCargo ? fallbackMinCargo : minCargo;
+
+        public static bool SpeculativeYields(bool speculative, bool insideOwnBase, int realCandidates) => speculative && !insideOwnBase && realCandidates > 0;
+
         /// <summary>A Steal cast takes the mark: the marked bird is inside the cast, no base wall lies between and he is not steal-proof.</summary>
         public static bool CanTake(bool inRange, bool walled, bool stealProof) => inRange && !walled && !stealProof;
 
@@ -206,7 +233,7 @@ namespace CluckWars.Gameplay
         public static bool Eligible(bool removed, bool ally, bool decoy, bool insideOwnBase, float cargo, float minCargo, bool stealProof, bool hidden,
             bool needsFood = true) =>
             !removed && !ally && !decoy && !insideOwnBase && !stealProof && !hidden
-            && (!needsFood || (StealRules.Stealable(cargo) > 1e-4f && cargo >= minCargo));
+            && (!needsFood || (StealRules.Stealable(cargo) > Epsilon && cargo >= minCargo));
 
         /// <summary>
         /// A new mark may be drawn (rule v2, section 1): Steal is within the lead of ready (<see cref="DrawDue"/>), the match has run
@@ -215,11 +242,11 @@ namespace CluckWars.Gameplay
         /// </summary>
         public static bool MayDraw(float stealCooldownLeft, float lead, float matchTime, float openingSeconds, float sinceUnpaidEnd, float redrawGap,
             float freeRoom, bool markedStealPending) =>
-            DrawDue(stealCooldownLeft, lead) && matchTime + 1e-4f >= openingSeconds && sinceUnpaidEnd + 1e-4f >= redrawGap
-            && freeRoom > 1e-4f && !markedStealPending;
+            DrawDue(stealCooldownLeft, lead) && matchTime + Epsilon >= openingSeconds && sinceUnpaidEnd + Epsilon >= redrawGap
+            && freeRoom > Epsilon && !markedStealPending;
 
         /// <summary>The marked bird carries some food, but less than <paramref name="keepCargo"/>.</summary>
-        public static bool IsLight(float cargo, float keepCargo) => cargo > 1e-4f && cargo < keepCargo;
+        public static bool IsLight(float cargo, float keepCargo) => cargo > Epsilon && cargo < keepCargo;
 
         /// <summary>
         /// Does a live mark end unpaid for a reason other than its age (rule v2, 4a to 4d, in this order)? <see cref="LootEnd.Gone"/>: removed.
@@ -234,7 +261,7 @@ namespace CluckWars.Gameplay
         {
             if (gone) return LootEnd.Gone;
             if (insideOwnBase) return LootEnd.Home;
-            if (!(cargo > 1e-4f)) return speculative ? LootEnd.None : LootEnd.Empty;
+            if (!(cargo > Epsilon)) return speculative ? LootEnd.None : LootEnd.Empty;
             if (IsLight(cargo, keepCargo)) return stealReady && !closerCandidate ? LootEnd.None : LootEnd.Light;
             return LootEnd.None;
         }
@@ -246,7 +273,7 @@ namespace CluckWars.Gameplay
         /// The next mark is due: Steal is <paramref name="lead"/> seconds or less from ready (or ready). The same moment <see cref="DrawAt"/> names, read from
         /// the cooldown still left instead of a stored time, so the game follows the Steal slot's own timer as it runs (the simulator stores the time).
         /// </summary>
-        public static bool DrawDue(float stealCooldownLeft, float lead) => stealCooldownLeft <= Math.Max(0f, lead) + 1e-4f;
+        public static bool DrawDue(float stealCooldownLeft, float lead) => stealCooldownLeft <= Math.Max(0f, lead) + Epsilon;
 
         /// <summary>
         /// A mark that is <paramref name="seconds"/> old moves only while Steal is on cooldown; with Steal ready it stays (the Overdue state).

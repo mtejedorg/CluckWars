@@ -43,7 +43,7 @@
           <tr><td>Dependency injection</td><td>Zenject (Extenject)</td></tr>
           <!-- Source: docs/TDD.md §3.2, §5.1 -->
           <tr><td>Backend</td><td>Unity Gaming Services behind <code>IUGSService</code>. A null implementation can be forced with the <code>UGS_DISABLED</code> define.</td></tr>
-          <!-- Source: .claude/CLAUDE.md ("UXML/USS only for menu UI"), docs/ART.md (USS styles) -->
+          <!-- Source: CLAUDE.md "Key constraints" ("UXML/USS only for menu UI"), docs/ART.md (USS styles) -->
           <tr><td>Menu UI</td><td>UI Toolkit (UXML and USS)</td></tr>
           <!-- Source: docs/TDD.md §9.1 -->
           <tr><td>Platforms</td><td>Windows (primary development target) and Android. An iOS Xcode export is supported but switched off for now.</td></tr>
@@ -95,7 +95,7 @@
 
   <section id="workflow">
     <h2>How it is built</h2>
-    <!-- Source: .claude/CLAUDE.md (agent table, tools in scope), file names in .claude/agents/ -->
+    <!-- Source: CLAUDE.md ("Agent routing" table, "Tools in scope"), file names in .claude/agents/ -->
     <p>Cluck Wars is built solo with AI coding agents. Claude Code works through the agents defined in <code>.claude/agents</code>: <code>code-architect</code> for planning and review, <code>senior-dev</code> for implementation, <code>qa-reviewer</code> and <code>tester</code>, and specialists for UI, UX, mechanics, level design, 2D and 3D art, VFX, shaders, the render pipeline, audio and narrative. A Unity MCP bridge (AI Game Developer) lets the agents inspect scenes, edit components, take screenshots and run the EditMode tests in the Editor.</p>
   </section>
 </main>

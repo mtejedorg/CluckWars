@@ -62,6 +62,8 @@ namespace CluckWars.Audio
         public AudioClip MatchStart;
         public AudioClip MatchEnd;
         public AudioClip MatchVictory;
+        [Tooltip("Loud fanfare-and-cluck sting (~0.9 s) when the leader crown changes heads, on every peer, with the NEW LEADER! banner (LeaderFeedback).")]
+        public AudioClip LeaderChange;
 
         [Header("Death Mark")]
         [Tooltip("Assassin: short tick per step of the ~0.6 s standings-row highlight; caller raises pitch per step (local 2D).")]
