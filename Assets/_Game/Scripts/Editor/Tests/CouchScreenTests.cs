@@ -74,7 +74,7 @@ namespace CluckWars.Tests
         public void EveryHost_OpensOneMoreSessionAndLobbySeat()
         {
             string net = Read("Assets/_Game/Scripts/App/FusionNetworkService.cs");
-            StringAssert.Contains("StartAsync(GameMode.Shared, sessionName, hosting: true)", net, "only the host sizes the session");
+            StringAssert.Contains("StartAsync(GameMode.Shared, sessionName, hosting: true, visible:", net, "only the host sizes the session");
             StringAssert.Contains("ScreenSeatRules.SessionSeats(maxPlayers, online: mode != GameMode.Single)", net);
 
             string coop = Read("Assets/_Game/Scripts/UI/MenuUiController.Coop.cs");
@@ -294,7 +294,8 @@ namespace CluckWars.Tests
         public void TheAutoStart_CountsBirds_NotTheTv()
         {
             string driver = Read("Assets/_Game/Scripts/Diagnostics/AutoTestDriver.cs");
-            StringAssert.Contains("p.IsRealPlayer && (gm == null || !gm.IsScreen(p))", driver);
+            StringAssert.Contains("owner.IsRealPlayer && !gm.IsScreen(owner)", driver, "counts birds, not ActivePlayers");
+            StringAssert.Contains("ChickenController.ActiveControllers", driver);
             StringAssert.Contains("menu.AutoTestChooseTvScreen(join: _cfg.AutoJoin != null)", driver);
         }
     }
