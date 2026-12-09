@@ -33,7 +33,7 @@
         <!-- ── Title ── -->
         <ui:VisualElement class="cw-menu-titleblock" picking-mode="Ignore">
             <ui:Label text="@main.title" class="cw-title cw-accent cw-menu-title" />
-            <ui:Label text="@main.subtitle" class="cw-body cw-on-art cw-art-plate cw-menu-subtitle" />
+            <ui:Label name="MainSubtitle" class="cw-body cw-on-art cw-art-plate cw-menu-subtitle" />
         </ui:VisualElement>
 
         <!-- ── Cast band: the four playable chickens ── -->
@@ -79,7 +79,7 @@
             </ui:VisualElement>
             <!-- Couch mode (feature/couch-tv): this device hosts as the shared TV screen; the players join from their phones. -->
             <ui:Button name="TvScreenBtn" text="@btn.tvScreen" class="cw-btn cw-btn--wood cw-menu-secondary" />
-            <ui:Label name="MainMenuHint" text="@main.soloHint" class="cw-body cw-on-art cw-art-plate cw-menu-hint" />
+            <ui:Label name="MainMenuHint" class="cw-body cw-on-art cw-art-plate cw-menu-hint" />
 
             <!-- Developer tools. Hidden unless PlayerPreferences.DeveloperModeEnabled,
                  which defaults to OFF and is set from the Dev Mode toggle in the

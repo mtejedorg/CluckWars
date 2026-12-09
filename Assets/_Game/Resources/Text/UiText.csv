@@ -1,7 +1,7 @@
 key,en
 main.title,CLUCK WARS
-main.subtitle,4-PLAYER FARMYARD FREE-FOR-ALL
-main.soloHint,Solo: you vs 3 CPU chickens.
+main.subtitle,{players}-PLAYER FARMYARD FREE-FOR-ALL
+main.soloHint,Solo: you vs {cpu} CPU chickens.
 main.build,v{version}
 dev.buildStamp,{version}+{build}
 btn.playSolo,PLAY SOLO
@@ -153,7 +153,7 @@ lobby.value.arena,Sunny Farm
 lobby.value.mode,Free-for-all
 lobby.value.goal,{n} food
 lobby.count,{n}/{max}
-lobby.status.solo,Solo · 3 CPU
+lobby.status.solo,Solo · {cpu} CPU
 lobby.status.waiting,Waiting…
 lobby.status.tvScreen,TV screen · join by code
 lobby.tv.joinInstead,JOIN A GAME
@@ -166,7 +166,7 @@ lobby.findGame,FIND A GAME
 hud.couch.lookAtTv,LOOK AT THE TV!
 hud.couch.showMyBird,SHOW MY BIRD
 hud.couch.padOnly,CONTROLLER ONLY
-lobby.hint.solo,Hit START MATCH — 3 CPU rivals are waiting.
+lobby.hint.solo,Hit START MATCH — {cpu} CPU rivals are waiting.
 lobby.status.enterCode,Need a code
 lobby.waitingFor,WAITING FOR P{n}
 lobby.waitingForPlayer,WAITING FOR A PLAYER
@@ -227,6 +227,9 @@ hud.event.header,FINAL {n}!
 hud.event.goldenPile,GOLDEN PILE!
 hud.event.underdogSurge,UNDERDOG SURGE!
 hud.event.restock,PILES RESTOCKED!
+hud.banner.leaderNew,NEW LEADER!
+hud.banner.leaderTied,TIED FOR THE LEAD!
+hud.banner.leaderPair,{a} & {b}
 hud.pop.safe,SAFE
 hud.pop.missed,MISSED
 hud.pop.stun,STUN

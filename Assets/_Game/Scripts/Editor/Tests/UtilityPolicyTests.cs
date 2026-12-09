@@ -81,6 +81,41 @@ namespace CluckWars.Tests
 
         private static MatchKit[] Four(MatchKit me, MatchKit rival) => new[] { me, rival, null, null };
 
+        // BL-238: P1 runs the same reach check on its loot mark as P0 (ScriptedPolicy.MarkPursuable). Geometry: base 1 at B, d points from it to the arena centre.
+        // The Thief stands 9 m from B along d; a poor ordinary rival (1 food, take 1) is 8 m to the side; the marked rival is empty, so only the bounty makes him worth a walk.
+        private (MatchIntent intent, Vector2 marked, Vector2 ordinary) MarkScene(float markedAlongD)
+        {
+            var p = MatchPassive.Identity();
+            p.Loot = new LootMarkFacts { IsThief = true, Bounty = 10f, Seconds = 12f, LeadSeconds = 1f, OverFraction = 0.5f, Weights = new LootWeightTable { Base = 1f } };
+            var me = MatchTestKit.Fighter("thief", 6f, new[] { Steal(5f, 5f, 3f) }, p);
+            var view = View(new[] { me, Kit("marked"), Kit("poor"), null });
+            Vector2 b = Home(1);
+            Vector2 d = (-b).normalized;
+            Vector2 side = new Vector2(-d.y, d.x);
+            view.Seats[0].Pos = b + d * 9f;
+            view.Seats[0].LootTarget = 1;
+            view.Seats[1].Pos = b + d * markedAlongD;
+            view.Seats[2].Pos = view.Seats[0].Pos + side * 8f;
+            view.Seats[2].Cargo = 1f;
+            return (Think(view), view.Seats[1].Pos, view.Seats[2].Pos);
+        }
+
+        [Test]
+        public void P1_ABirdMarkedButUncatchable_IsAnOrdinaryRival_AsInP0()
+        {
+            // Marked bird 3 m from his base (outside the 2.5 m wall): the Thief is 6 m behind him with a 4.25 m reach and the bird walks home first -> not pursuable.
+            var (intent, marked, ordinary) = MarkScene(3f);
+            Assert.Less(Vector2.Distance(intent.Goal, ordinary), Vector2.Distance(intent.Goal, marked), "the bounty no longer pulls: the bot goes for the ordinary rival");
+        }
+
+        [Test]
+        public void P1_ACatchableMark_StillPullsTheThiefToTheMarkedBird()
+        {
+            // The same scene with the marked bird 15 m from his base, 6 m beyond the Thief: the Thief wins the race, so the bounty pulls him.
+            var (intent, marked, ordinary) = MarkScene(15f);
+            Assert.Less(Vector2.Distance(intent.Goal, marked), Vector2.Distance(intent.Goal, ordinary), "a catchable mark keeps its pull");
+        }
+
         [Test]
         public void StunThenSteal_OnALoadedRivalInRange()
         {
