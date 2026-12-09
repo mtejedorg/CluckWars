@@ -217,7 +217,7 @@ namespace CluckWars.Gameplay
             var runner = _networkService != null ? _networkService.Runner : null;
             if (runner == null || runner.GameMode == GameMode.Single || _botsSpawned) return;
             if (_selection == null || !_selection.FillWithBots) return;
-            var corners = ScreenSeatRules.BotCorners(_cornerPermutation, OccupiedCornerMask(), 3);
+            var corners = ScreenSeatRules.BotCorners(_cornerPermutation, ReservedCornerMask(runner), 3);
             if (corners.Length == 0) { _log?.Info(Source, "CPU FILL: every corner has a player; no bots this round."); return; }
             _log?.Info(Source, $"CPU FILL: {corners.Length} bot(s) for the empty corner(s) [{string.Join(",", corners)}].");
             TrySpawnBots(corners);
@@ -756,6 +756,28 @@ namespace CluckWars.Gameplay
             int corner = CornerSlotRules.Resolve(CornerSlotRules.PreferredSlot(player.PlayerId), _cornerPermutation, OccupiedCornerMask());
             if (corner < 0) _log?.Error(Source, $"Spawn refused for {player}: all 4 corners are occupied.");
             return corner;
+        }
+
+        /// <summary>
+        /// The corners CPU FILL must leave alone: the live chickens' corners plus the one each present real player that
+        /// has no chicken yet will take (<see cref="CornerSlotRules.ReservedMask"/>). The screen never gets a bird.
+        /// </summary>
+        private int ReservedCornerMask(NetworkRunner runner)
+        {
+            var gm = GameManager.Instance;
+            var haveBird = new System.Collections.Generic.HashSet<int>();
+            var chickens = ChickenController.ActiveControllers;
+            for (int i = 0; i < chickens.Count; i++)
+            {
+                var c = chickens[i];
+                if (c == null || c.Object == null || !c.Object.IsValid || c.IsDecoy || c.IsBot) continue;
+                haveBird.Add(c.Object.InputAuthority.PlayerId);
+            }
+            var waiting = new System.Collections.Generic.List<int>(4);
+            foreach (var p in runner.ActivePlayers)
+                if (p.IsRealPlayer && (gm == null || !gm.IsScreen(p)) && !haveBird.Contains(p.PlayerId)) waiting.Add(p.PlayerId);
+            waiting.Sort();
+            return CornerSlotRules.ReservedMask(waiting, _cornerPermutation, OccupiedCornerMask());
         }
 
         /// <summary>Bit c set when any live, non-decoy chicken has corner c stamped.</summary>
