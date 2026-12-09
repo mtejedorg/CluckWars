@@ -138,7 +138,7 @@ etc.) aren't relevant to this Unity/C# project and aren't routed to.
 - **`LogLevel` alias** in files that import both `CluckWars.Logging` and `Fusion`: `using LogLevel = CluckWars.Logging.LogLevel;`
 - **`ChickenClass : byte`** — backing type is byte for Fusion serialisation. Don't change.
 - **URP materials only** — no Built-in RP shaders.
-- **Animation + VFX are local** — `ChangeDetector` + `Render()`, never RPC'd.
+- **Animation + VFX are local** — never RPC'd. A one-shot moment is a networked byte event id bumped by the state authority and observed locally, never reset (ARCH-EVT-02); continuous replicated state is read with a `ChangeDetector` in `Render()` or polled (ARCH-EVT-06).
 - **UXML/USS only** for menu UI — no procedural UGUI.
 - **SOs use `SO` suffix**, live in `Assets/_Game/Data/`.
 - **New abilities**: extend `AbilityBaseSO`, register in `AbilityRegistrySO`, author `AbilityCategory` + `BotRole`.
@@ -238,7 +238,7 @@ Where to look, by kind of question. Spawn `librarian` for a lookup you would oth
 | Open work | `docs/BACKLOG.md` |
 
 **Housekeeping** (overrides for the `housekeeping` skill):
-- Last housekeeping: db06c172 (2026-12-04)
+- Last housekeeping: c0248a3f (2026-12-09)
 - MemPalace: file into wing `cluckwars` (lower case, never `CluckWars`), one drawer per decision or lesson, `[LOCKED YYYY-MM-DD] title` format. Rationale and pointers only; never copy file content, never run `mempalace mine` here, never file anything containing a key or token.
 - **Filing knowledge (Maestro, 2026-11-20): the agent decides and runs `/housekeeping` itself, no hooks, no schedules.** Run the `housekeeping` skill without being asked when a natural milestone is reached: the final commit of a piece of work, a merge (including a fast-forward of `develop`), a release or tag, a finished audit or decision round, or when the big work of the session is done. Skip it, and say so, when the session made no decision or lesson. Housekeeping commits, files and then pushes the working branch (`git push origin develop`, never a force-push, never `main`): Maestro, 2026-11-23, "el push debería hacerlo el housekeeping". This overrides the skill's "never push". MemPalace's own Claude Code hooks are NOT installed (they mine the whole transcript folder into one wing and mis-derive the wing on Windows), and the automatic raw sweep and curation agent that were built are paused (BL-198, both scheduled tasks disabled). `cleanupPeriodDays` is 3650 in `~/.claude/settings.json` (default 30).
 - **Usage rules:** every curated MemPalace lookup passes `wing=cluckwars` (an unfiltered search is allowed only for a deliberate cross-project question). Raw captures live only in the raw palace; read them only when asked "what happened in session N", never as a source of decisions. A drawer holds a rationale plus a pointer (path, commit hash), never structure ("X calls Y"), state or values: the files, `git log` and `docs/STATE.md` answer those, and the graph is rebuilt on every commit. Never write MemPalace exports or session captures into the repo or `docs/` (graphify would ingest them). Never run `mempalace mine`, `sync` or `repair` without Maestro asking. Drawers are never linked to graph node ids. Review `~/.mempalace/curation/proposals-*.md` when `/housekeeping` runs and file the approved ones.
