@@ -177,7 +177,8 @@ namespace CluckWars.Tests
             StringAssert.Contains("ApplySlow(SlowSource.Pile, PileSlowFactor);", cc);
             StringAssert.Contains("ApplySlow(SlowSource.Collision, CollisionSlowFactor);", cc);
             // Each control RPC passes its own kind to the duration hook.
-            StringAssert.Contains("ApplyPassiveControlDuration(duration, ControlKind.Slow)", Between(cc, "public void RPC_ApplyAbilitySlow(", "public void RPC_ApplyStun("));
+            StringAssert.Contains("ControlLanding.LandAbilitySlow(", Between(cc, "public void RPC_ApplyAbilitySlow(", "public void RPC_ApplyStun("));
+            StringAssert.Contains("IncomingSeconds(duration, ControlKind.Slow,", System.IO.File.ReadAllText("Assets/_Game/Scripts/Gameplay/ControlLanding.cs"), "the timed slow's own kind");
             StringAssert.Contains("ApplyPassiveControlDuration(seconds, ControlKind.Stun)", Between(cc, "public void RPC_ApplyStun(", "public void RPC_ApplyRoot("));
             StringAssert.Contains("ApplyPassiveControlDuration(duration, ControlKind.Root)", Between(cc, "public void RPC_ApplyRoot(", "ControlRejectionLimiter"));
         }

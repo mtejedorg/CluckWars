@@ -297,15 +297,15 @@
             <li><strong>D3a</strong> Weekly goals and bonus Grain are visible (strip, profile, lobby daily card, results line).</li>
             <li><strong>D4a</strong> Goals, dailies and records are kit-neutral. ARCH-PRG-07 adopted.</li>
             <li><strong>D5b</strong> Name and title are visible to rivals through the network (protocol 4).</li>
-            <li><strong>D6b</strong> What counts as a win is unchanged for now (placement 1); a stricter rule is BL-247.</li>
+            <li><strong>D6b</strong> What counts as a win is unchanged for now (placement 1); a stricter rule is BL-279.</li>
           </ul>
-          <p class="src">Source: <code>docs/STATE.md</code> "Progression on develop", <code>docs/superpowers/plans/2026-11-30-progression-fixed-kits.md</code>, BL-243.</p></div></details></li>
-        <li class="node" data-phase="decision"><details><summary><span class="when">2026-11-30</span><b>D7a: the player chooses the next kit</b></summary><div class="body"><p>Step 4 offers kits, offers alternate between classes, the round played is the choice (nothing journalled as a pick), six rounds at best (f80696dd; closes BL-246). Source: <code>docs/superpowers/plans/2026-11-30-progression-pending.md</code>.</p></div></details></li>
+          <p class="src">Source: <code>docs/STATE.md</code> "Progression on develop", <code>docs/superpowers/plans/2026-11-30-progression-fixed-kits.md</code>, BL-275.</p></div></details></li>
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-11-30</span><b>D7a: the player chooses the next kit</b></summary><div class="body"><p>Step 4 offers kits, offers alternate between classes, the round played is the choice (nothing journalled as a pick), six rounds at best (f80696dd; closes BL-278). Source: <code>docs/superpowers/plans/2026-11-30-progression-pending.md</code>.</p></div></details></li>
         <li class="node" data-phase="decision"><details><summary><span class="when">2026-11-30</span><b>D8a, D9a: class mission every 4th week</b></summary><div class="body"><p>The class mission is dealt every 4th week and is not the only goal, so no week is spent on one class.</p></div></details></li>
         <li class="node" data-phase="retired"><details open><summary><span class="when">2026-11-30</span><b>Retired: Land Hits and the Land 3 Hits daily</b></summary><div class="body"><p><code>goal.land_hits</code> and <code>daily.hits_3</code> were retired by date (<code>RetiredFromDay</code> 2026-11-30). The Hoarder lands about one hit per round and has no hit in half its rounds, so hits are not fair to every kit; ARCH-PRG-07 now forbids hits in goals and dailies. Good Rounds (<code>goal.good_rounds</code>, tiers 8 and 14, bar 10) and Bank 10 replace them, and Use Moves tier 2 was set to 225 from a 4200-match oracle run per population (b9c2bee7). Hits stay valid for records.</p></div></details></li>
-        <li class="node" data-phase="decision"><details><summary><span class="when">2026-11-30</span><b>D10a: the Good Rounds bar stays 10</b></summary><div class="body"><p>The oracle measured banked food per round per kit; the lowest share of rounds at the child bar is 47% (Spoiler) and 49% (Thief) under the game bot, so no data edit (c0e199db; BL-250).</p></div></details></li>
-        <li class="node" data-phase="decision"><details><summary><span class="when">2026-11-30</span><b>D11b: a locked kit names the kit to play first</b></summary><div class="body"><p>The refusal message names the prerequisite kit when it is one specific kit, for example the Spoiler before the Thief (972c1c53; BL-255).</p></div></details></li>
-        <li class="node" data-phase="decision"><details><summary><span class="when">2026-12-01</span><b>D12a: the Good Rounds tiers stay</b></summary><div class="body"><p>The tiers stay until the first human journals exist, even though a Sneaky main needs about twice the rounds of a Speedy or Warrior main for the same tier (d816ca88; open question BL-256).</p></div></details></li>
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-11-30</span><b>D10a: the Good Rounds bar stays 10</b></summary><div class="body"><p>The oracle measured banked food per round per kit; the lowest share of rounds at the child bar is 47% (Spoiler) and 49% (Thief) under the game bot, so no data edit (c0e199db; BL-282).</p></div></details></li>
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-11-30</span><b>D11b: a locked kit names the kit to play first</b></summary><div class="body"><p>The refusal message names the prerequisite kit when it is one specific kit, for example the Spoiler before the Thief (972c1c53; BL-287).</p></div></details></li>
+        <li class="node" data-phase="decision"><details><summary><span class="when">2026-12-01</span><b>D12a: the Good Rounds tiers stay</b></summary><div class="body"><p>The tiers stay until the first human journals exist, even though a Sneaky main needs about twice the rounds of a Speedy or Warrior main for the same tier (d816ca88; open question BL-288).</p></div></details></li>
         <li class="node" data-phase="decision"><details open><summary><span class="when">2026-12-01</span><b>Architecture check: grade B, PA-01 to PA-21</b></summary><div class="body">
           <p>PA-01 to PA-12 were fixed in cc80e662 (UI query helpers, plate-write guard, the 30 px menu font floor, a fold-time debug log, comment rot). The decisions then taken, by commit subject:</p>
           <ul class="tight">
@@ -316,7 +316,7 @@
             <li><strong>PA-18a</strong> the dead ability-card lock plumbing is deleted (641627b7).</li>
           </ul>
           <p><strong>PA-16b</strong> a test pins every kit-name row to the kit asset (the Spoiler lock message now matches the kit asset, 4cab3804). <strong>PA-20a</strong> the nameplate networked fields moved into the main ChickenController file (56186798). <strong>PA-21a</strong> the IsForward guards in RPC bodies stay, documented in ARCH-PRG-02 (b9aab68b).</p>
-          <p class="src">Source: <code>git log</code> on <code>feature/progression</code>, <code>docs/BACKLOG.md</code> BL-258 to BL-263, <code>docs/STATE.md</code>.</p></div></details></li>
+          <p class="src">Source: <code>git log</code> on <code>feature/progression</code>, <code>docs/BACKLOG.md</code> BL-290 to BL-295, <code>docs/STATE.md</code>.</p></div></details></li>
       </ol>
     </div>
   </section>
@@ -367,7 +367,7 @@
         <li>Goal tiers rest on bot matches, not on children; human journals are the real check.</li>
         <li>The podium music timing was never listened to.</li>
       </ul>
-      <p class="src">Source: <code>docs/STATE.md</code> "Progression on develop", checklists in <code>docs/TESTING.md</code> "Progression checks" (BL-244, BL-240).</p>
+      <p class="src">Source: <code>docs/STATE.md</code> "Progression on develop", checklists in <code>docs/TESTING.md</code> "Progression checks" (BL-276, BL-272).</p>
     </div>
   </section>
 

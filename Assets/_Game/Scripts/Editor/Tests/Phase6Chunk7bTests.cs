@@ -173,7 +173,7 @@ namespace CluckWars.Tests
         [Test]
         public void Music_ThePodiumBedIsTimedFromTheEndedEdge_NotFromThePopulatedPanel()
         {
-            // BL-249: the bed starts EndMusicFadeOutSeconds after the Ended edge (as the fade-out does), not after the
+            // BL-281: the bed starts EndMusicFadeOutSeconds after the Ended edge (as the fade-out does), not after the
             // panel is populated 0.5 s later, and does not wait for the populate.
             string src = Read("Assets/_Game/Scripts/UI/MatchOverlaysController.cs");
             int at = src.IndexOf("MatchPresentationRules.StartsPodiumBed(", System.StringComparison.Ordinal);

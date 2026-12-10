@@ -93,7 +93,7 @@ namespace CluckWars.Tests
             // A tie is decided one whole peck at a time, so a rank may differ by one peck (the Warrior's 3 food since the 20-food beak of
             // 2026-11-25 shifted who wins the ties), plus the last bite of a pile that is not a whole number of pecks (40 and 10 food
             // leave 1 after 3-food pecks): the seat that loses the tie for the last whole peck can still be the one that gets the rest.
-            // Measured 2026-12-02 (BL-270, develop BL-235) with the walk speed swept from 10.0 to 12.5 in steps of 0.05 on the shipped map: the three
+            // Measured 2026-12-02 (BL-235) with the walk speed swept from 10.0 to 12.5 in steps of 0.05 on the shipped map: the three
             // other routes never differ; CentreFirst differs by 0, 1, 3 or 4 food depending only on which tick the four arrive on
             // (4 at 10.1, 11.3 and 12.0; 3 at 10.8 and 12.15), never more, and the total is 140 in both models at every speed.
             // The total, which is what the economy equivalence is about, stays within one food.

@@ -89,6 +89,20 @@ namespace CluckWars.Balance
         public int Matches;
     }
 
+    /// <summary>How long and how often chickens were within <see cref="MatchSim.ProximityRadius"/>: means per match.</summary>
+    public sealed class ProximityLine
+    {
+        /// <summary>Seconds with at least one close pair.</summary>
+        public float CloseSeconds;
+        /// <summary>Close seconds summed over all pairs.</summary>
+        public float PairSeconds;
+        /// <summary>Times a pair went from apart to close.</summary>
+        public float Encounters;
+        /// <summary>Total close seconds over total match seconds (0 to 1; NaN with no match).</summary>
+        public float CloseShare;
+        public int Matches;
+    }
+
     public sealed class EconomyShareLine
     {
         public string Label;
@@ -268,6 +282,9 @@ namespace CluckWars.Balance
         public ContactLine FirstContact;
         /// <summary>The same, over the matches that held no Assassin (whose Search walk makes the contact in the first seconds).</summary>
         public ContactLine FirstContactNoAssassin;
+        public ProximityLine Proximity;
+        /// <summary>The same, over the matches that held no Assassin.</summary>
+        public ProximityLine ProximityNoAssassin;
         public List<EconomyShareLine> Economy = new List<EconomyShareLine>();
         public int CornerDecided;
         public int MixedMatches;
@@ -676,6 +693,8 @@ namespace CluckWars.Balance
             var connected = new double[kits];
             var contacts = new List<float>();
             var contactsNoAssassin = new List<float>();
+            var everyMatch = new List<MatchResult>();
+            var noAssassinMatches = new List<MatchResult>();
             var cutExposed = new Dictionary<(ChickenClass, CutCause), int>();
             var cutWhile = new Dictionary<(ChickenClass, CutCause), int>();
             var cuts = new Dictionary<(ChickenClass, CutCause), int>();
@@ -709,7 +728,12 @@ namespace CluckWars.Balance
                     }
                 }
                 contacts.Add(contact);
-                if (!cell.KitOfSeat.Any(k => k >= 0 && context.Kits[k].Class == ChickenClass.Assassin)) contactsNoAssassin.Add(contact);
+                everyMatch.Add(r);
+                if (!cell.KitOfSeat.Any(k => k >= 0 && context.Kits[k].Class == ChickenClass.Assassin))
+                {
+                    contactsNoAssassin.Add(contact);
+                    noAssassinMatches.Add(r);
+                }
             }
             section.MixedMatches = run.Results.Length;
             var seatWins = new int[OracleMapSO.SeatCount];
@@ -736,6 +760,8 @@ namespace CluckWars.Balance
 
             section.FirstContact = Contact(contacts);
             section.FirstContactNoAssassin = Contact(contactsNoAssassin);
+            section.Proximity = Proximity(everyMatch);
+            section.ProximityNoAssassin = Proximity(noAssassinMatches);
             BuildHeadToHead(section, context, run);
             BuildThief(section, context, run, lootTargets);
             BuildWarriors(section, context, run);
@@ -759,6 +785,27 @@ namespace CluckWars.Balance
             line.Q1 = Quantile(seen, 0.25f);
             line.Q3 = Quantile(seen, 0.75f);
             return line;
+        }
+
+        private static ProximityLine Proximity(List<MatchResult> matches)
+        {
+            double close = 0, pairs = 0, encounters = 0, length = 0;
+            foreach (var m in matches)
+            {
+                close += m.CloseSeconds;
+                pairs += m.ClosePairSeconds;
+                encounters += m.CloseEncounters;
+                length += m.EndSeconds;
+            }
+            int n = matches.Count;
+            return new ProximityLine
+            {
+                Matches = n,
+                CloseSeconds = n > 0 ? (float)(close / n) : float.NaN,
+                PairSeconds = n > 0 ? (float)(pairs / n) : float.NaN,
+                Encounters = n > 0 ? (float)(encounters / n) : float.NaN,
+                CloseShare = length > 0 ? (float)(close / length) : float.NaN,
+            };
         }
 
         // Linear interpolation between order statistics.
@@ -1354,6 +1401,22 @@ namespace CluckWars.Balance
             else sb.AppendLine("The Assassin's Search walk to the nearest rival makes the contact within the first seconds, so the overall median is its time.");
             sb.AppendLine();
 
+            sb.AppendLine($"## Proximity (within {MatchSim.ProximityRadius.ToString("0.0#", Inv)} m)");
+            sb.AppendLine();
+            sb.AppendLine($"Means per mixed-design match. Two chickens are close within {MatchSim.ProximityRadius.ToString("0.0#", Inv)} m, centre to centre, neither removed. Pair-seconds add up every close pair; an encounter is a pair coming close after being apart.");
+            sb.AppendLine();
+            sb.AppendLine("| Policy | Which matches | Count | Seconds with a close pair | Pair-seconds | Encounters | Share of match time |");
+            sb.AppendLine("|---|---|---|---|---|---|---|");
+            foreach (var p in pops)
+            {
+                foreach (var (label, line) in new[] { ("all", p.Proximity), ("no Assassin", p.ProximityNoAssassin) })
+                {
+                    if (line == null) continue;
+                    sb.AppendLine($"| {Name(p.Population)} | {label} | {line.Matches} | {Num(line.CloseSeconds, "0.0")} | {Num(line.PairSeconds, "0.0")} | {Num(line.Encounters, "0.0")} | {Pct(line.CloseShare)} |");
+                }
+            }
+            sb.AppendLine();
+
             sb.AppendLine("## Economy per kit (food per appearance)");
             sb.AppendLine();
             sb.AppendLine("| Kit | " + string.Join(" | ", pops.Select(p => Name(p.Population) + " foraged / stolen / bounty / banked / trips / Peck casts / casts / connected")) + " |");
@@ -1535,6 +1598,7 @@ namespace CluckWars.Balance
                 sb.Append($",\"firstContactNoAssassin\":{{\"median\":{N(r.FirstContactNoAssassin.Median)},\"q1\":{N(r.FirstContactNoAssassin.Q1)},\"q3\":{N(r.FirstContactNoAssassin.Q3)},\"never\":{r.FirstContactNoAssassin.Never},\"matches\":{r.FirstContactNoAssassin.Matches}}}");
             if (r.FirstContact != null)
                 sb.Append($",\"firstContact\":{{\"median\":{N(r.FirstContact.Median)},\"q1\":{N(r.FirstContact.Q1)},\"q3\":{N(r.FirstContact.Q3)},\"never\":{r.FirstContact.Never},\"matches\":{r.FirstContact.Matches}}}");
+            AppendProximityJson(sb, r);
             sb.Append(",\"economy\":[" + string.Join(",", r.Economy.Select(e =>
                 $"{{\"label\":{S(e.Label)},\"foraged\":{N(e.Foraged)},\"stolen\":{N(e.Stolen)},\"bounty\":{N(e.Bounty)},\"banked\":{N(e.Banked)},\"trips\":{N(e.Trips)},\"peckCasts\":{N(e.PeckCasts)},\"casts\":{N(e.Casts)},\"connected\":{N(e.Connected)}}}")) + "]");
             sb.Append($",\"cornerDecided\":{r.CornerDecided},\"mixedMatches\":{r.MixedMatches}");
@@ -1552,6 +1616,14 @@ namespace CluckWars.Balance
             if (r.Sweep != null) sb.Append(",\"sweep\":" + SweepJson(r));
             sb.Append('}');
             return sb.ToString();
+        }
+
+        private static void AppendProximityJson(StringBuilder sb, MatchReportSection r)
+        {
+            string Line(ProximityLine l) =>
+                $"{{\"closeSeconds\":{N(l.CloseSeconds)},\"pairSeconds\":{N(l.PairSeconds)},\"encounters\":{N(l.Encounters)},\"closeShare\":{N(l.CloseShare)},\"matches\":{l.Matches}}}";
+            if (r.Proximity != null) sb.Append($",\"proximity\":{Line(r.Proximity)}");
+            if (r.ProximityNoAssassin != null) sb.Append($",\"proximityNoAssassin\":{Line(r.ProximityNoAssassin)}");
         }
 
         // A population's own tables, without the lists every population shares.
@@ -1576,6 +1648,7 @@ namespace CluckWars.Balance
             sb.Append(",\"warriors\":[" + string.Join(",", p.Warriors.Select(WarriorJson)) + "]");
             sb.Append(",\"peckCuts\":[" + string.Join(",", p.PeckCuts.Select(l =>
                 $"{{\"class\":{S(l.Class.ToString())},\"cause\":{S(MatchEvent.CauseName(l.Cause))},\"exposed\":{l.Exposed},\"cut\":{l.Cut},\"hazard\":{N(l.Hazard)},\"foodLostPerMatch\":{N(l.FoodLostPerMatch)}}}")) + "]");
+            AppendProximityJson(sb, p);
             sb.Append('}');
             return sb.ToString();
         }

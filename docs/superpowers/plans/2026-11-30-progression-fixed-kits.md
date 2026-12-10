@@ -1,7 +1,7 @@
 # Progression on fixed kits: implementation spec and batch plan (2026-11-30)
 
 Branch `feature/progression`. Implements Maestro's binding decisions D1a, D2a, D3a, D4a, D5b and D6b of 2026-11-30
-(review page https://claude.ai/artifact/R586ZjUwtmQ1uUPojYY146, BL-243). Written by `code-architect` from the code at
+(review page https://claude.ai/artifact/R586ZjUwtmQ1uUPojYY146, BL-275). Written by `code-architect` from the code at
 `d4fb649c`; every `file:line` below was opened at that commit. Paths are relative to `Assets/_Game/Scripts/` unless
 they start with `Assets/`, `docs/` or `tools/`.
 
@@ -89,7 +89,7 @@ rested x1.5. A round is worth about 30-55 Grain, 25-80 with the rested bonus.
 
 ---
 
-## 1. Journal facts (D2a) and the end-snapshot race (BL-240)
+## 1. Journal facts (D2a) and the end-snapshot race (BL-272)
 
 ### 1.1 New fields
 
@@ -148,13 +148,13 @@ derived later without new data.
 - `MatchTracker.BuildOutcome` (`MatchTracker.cs:237-266`) fills the outcome fields above.
 - No fold change beyond reading the new fields (sections 2 and 3 read `VariantKey`).
 
-### 1.3 The end-snapshot race (BL-240) and the mitigation
+### 1.3 The end-snapshot race (BL-272) and the mitigation
 
 On a remote peer the announcer sees `State == Ended` on the frame the GameManager snapshot arrives, but a base's
 `FoodTotal` is another object, and a deposit settle already in flight (`RPC_SettleDeposit`, `ChickenCargo.cs:1053`)
 can land a few frames later; Shared Mode gives no cross-object atomicity (the remark at `GameManager.cs:263-266`
 says so). The results panel reads the bases on the same first `Ended` frame (`MatchOverlaysController.MatchEnd.cs:112-117`),
-so today both can be stale together, and fixing only one would make them disagree (BL-240's check is "journal line
+so today both can be stale together, and fixing only one would make them disagree (BL-272's check is "journal line
 equals results panel"). The winner fields do not race: they are on the GameManager, written in the same tick as
 `State` (`GameManager.cs:874-878`).
 
@@ -175,7 +175,7 @@ equals results panel"). The winner fields do not race: they are on the GameManag
   above about 400 ms can still read a stale total. The complete fix is an authoritative final-totals array written
   by the master on the GameManager in `EndMatch` and read by both the journal and the panel; it is a networked
   layout change (protocol bump). Listed as pending (P1), to be taken with the next protocol bump after batch C.
-- BL-240's manual 4-client check stays open until run with this change.
+- BL-272's manual 4-client check stays open until run with this change.
 
 ### 1.4 Tests (batch A)
 
@@ -370,14 +370,14 @@ and nobody is re-locked.
   read-only in fixed mode (`MenuUiController.GearUp.cs:164-185`, `:252`).
 - A locked kit's badge gets `cw-perk-badge--locked`, the existing lock label (`UiKeys.RampLocked`,
   `MenuUiController.Progression.cs:156`) and stays tappable; a tap refuses with a shake and the message in
-  `#PerkDetail` on PICK YOUR BIRD itself (closes the "refusal lands on GEAR UP" half of BL-238): "Unlocks at
+  `#PerkDetail` on PICK YOUR BIRD itself (closes the "refusal lands on GEAR UP" half of BL-270): "Unlocks at
   {step}: {objective}".
 - `IsVariantLocked(passive) => RampGatesAnything && !Ramp.IsVariantUnlocked(passive.UnlockKey)`, same fail-open and
   same dev bypass as classes (`MenuUiController.Progression.cs:254-258`: `AutoTestBypassRamp` with dev tools only).
 - `DefaultPassiveFor` returns the signature (`GearUp.cs:546`), which the ramp always opens first (test). A class
   whose remembered kit is locked falls back to its signature.
 - `TryGetLastSetup` (`UI/MenuUiController.cs:539-560`) also refuses a stored setup whose kit is locked.
-- BL-237: an objective line on PICK YOUR BIRD under the tiles: "Step {n} · {step}: {objective}"; for step 4 the
+- BL-269: an objective line on PICK YOUR BIRD under the tiles: "Step {n} · {step}: {objective}"; for step 4 the
   objective names the pending kit and class. Hidden once the ramp is complete.
 - A fresh playtest device sees: Warrior open with Enforcer selected, Bully badge locked, the three other class
   tiles locked, the objective line "Step 1 · First Cluck: bank 10 food in total". Goals, daily and bonus are hidden
@@ -415,11 +415,11 @@ signature kit and each other kit opens one at a time; a ramp step grants no abil
   reward chip ("+15 Grain", from `DailyTaskView.GrainReward`, now `config.DailyTaskBonus`) and a one-line
   "Week: {done}/{count} goals" that opens PROFILE.
 - **Daily reward.** `UnlocksFold.BuildDailyTask` (`UnlocksFold.cs:156-172`) passes `config.DailyTaskBonus` (batch A).
-- **Refresh (BL-239).** `IProgressionService.RefreshIfDayChanged()`: the service remembers the local day the
+- **Refresh (BL-271).** `IProgressionService.RefreshIfDayChanged()`: the service remembers the local day the
   current `Unlocks` were built for; when the day differs it rebuilds `Unlocks` and raises `OnUnlocksChanged`. Called
   from `RefreshDailyTaskCard` (lobby open, `MenuUiController.Coop.cs:267`) and `ShowProfile`
   (`MenuUiController.Progression.cs:86`). No timer.
-- **Done glyph (BL-237).** The `✓` (`MenuUiController.Progression.cs:333`) is not in LilitaOne; replaced by a
+- **Done glyph (BL-269).** The `✓` (`MenuUiController.Progression.cs:333`) is not in LilitaOne; replaced by a
   `cw-done-chip` label with `UiKeys.ProgressDone` ("DONE"), used by the daily card and the goals block.
 - **Text (CODE-TEXT-01..05, G-23).** Batch B moves every progression literal in the files it owns to `UiKeys` +
   `Assets/_Game/Resources/Text/UiText.csv`: `" GRAIN"` (`Progression.cs:145`), the daily name/desc, the goal and
@@ -430,7 +430,7 @@ signature kit and each other kit opens one at a time; a ramp step grants no abil
   `CluckWars.Localization` (the import allowlist); the asset prose fields stay as editor labels and fallback.
   `UiTextTests` scans gain `MenuUiController.Progression.cs`, `ProfileController.cs`, `ProgressionText.cs` and
   `Profile.uxml`. The results-line literal (`MatchOverlaysController.MatchEnd.cs:93-94`) moves in batch C.
-  Whatever B does not touch stays on BL-236.
+  Whatever B does not touch stays on BL-268.
 - **Record class label.** `ProgressionIdentity.RecordView` gains `RoleKey` (batch A, `IdentityFold`); the profile
   shows "{class} only" on a class-labelled record (batch B).
 - Wording for kids by `narrative-designer` before B is coded (it cannot write files; it returns the csv rows).
@@ -508,7 +508,7 @@ earned title, one fresh), plus solo bots on the host: (1) F1 HUD shows `proto=p4
 seat of each shows the other's generated name and title; (3) a bot keeps its bot name; (4) finish a round: the
 results podium and rows show the same; (5) the fresh client (no title) shows its name only; (6) a client launched
 with an unreadable progression directory shows as "P{n}" to the other; (7) a third client joining mid-round sees
-both names. Also the BL-240 check (section 1.3): each client's journal line matches its results panel.
+both names. Also the BL-272 check (section 1.3): each client's journal line matches its results panel.
 
 ---
 
@@ -520,7 +520,7 @@ No file is touched by two batches. Each batch ends with its gate, then `code-arc
 
 Gate common to all: EditMode suite in batch mode (TestRunnerApi from `script-execute`, or `unity test`) with
 `scriptCompilationFailed` checked first; no new failure against the 2026-11-30 baseline (4892/4896; the two known
-failures are BL-241). Every brief built with `prompt-master` (CODE-PROC-07/08). Implementers run on `sonnet`.
+failures are BL-273). Every brief built with `prompt-master` (CODE-PROC-07/08). Implementers run on `sonnet`.
 
 ### Batch A: journal facts, end settle, kit-neutral content, ramp fold with kits, matrix test
 
@@ -569,8 +569,8 @@ Files (owned by B only):
   no `✓` in UI code)
 
 Rules: ARCH-PRG-01 (UI reads the read surface only), ARCH-PRG-06, CODE-TEXT-01..05/09/10, CODE-UI-01/02/04/06,
-BL-236 (partial), BL-237, BL-238 (refusal surface; the mastery-ring overlap only if `ui-designer` fixes it in the
-same tiles), BL-239.
+BL-268 (partial), BL-269, BL-270 (refusal surface; the mastery-ring overlap only if `ui-designer` fixes it in the
+same tiles), BL-271.
 Gate: common gate + `UiTextTests` with the widened scans + screenshots of PICK YOUR BIRD (locked Bully badge,
 refusal in `#PerkDetail`, objective line), PROFILE (goals block with a class mission, done chip, total Grain), lobby
 daily card with reward, at phone and PC size.
@@ -596,7 +596,7 @@ Files (owned by C only):
   `PublicPlateBridgeTests.cs`; any existing test that constructs `MatchStandings.Entry` and breaks
 
 Rules: ARCH-NET-11/12/14/21, ARCH-PRG-01, ARCH-DI-02/03, CODE-STYLE-08, CODE-TEXT-01..03, CODE-TEST-06.
-Gate: common gate + `NetworkProtocolTests` + the section 5.4 manual check (2 clients) + BL-240 (4 clients,
+Gate: common gate + `NetworkProtocolTests` + the section 5.4 manual check (2 clients) + BL-272 (4 clients,
 `tools/test-session/scenario-4seat.ps1 -progressionDir`). Any Unity prefab or scene edit is not expected (the plate
 lives on the existing `ChickenController`).
 Docs (librarian): ARCH-NET-21 (version 4 and what it carries), ARCH-PRG-01 (UI allowlist gains
@@ -616,7 +616,7 @@ plate check.
 
 1. Schema stays 1 with "unknown" sentinels instead of a bump (old builds keep reading new lines).
 2. "Variant" is progression's word for a kit (vocabulary scan); mode and balance hash live on the ruleset.
-3. BL-240: one 0.5 s settle window shared by journal and panel; the authoritative final-totals array is pending.
+3. BL-272: one 0.5 s settle window shared by journal and panel; the authoritative final-totals array is pending.
 4. Dropped RobRivals, StolenExceedsBanked, LandControlAbilities (assets deleted; git keeps them) and three dailies;
    moved three steal records to a class label (Warrior, Assassin, Assassin).
 5. New neutral metrics are moves used and hits landed; no "trips home" (deposits settle gradually).
@@ -632,11 +632,11 @@ plate check.
 
 ## 8. Pending (optional, not in any batch)
 
-- Authoritative final totals on the GameManager (removes the residual BL-240 risk; protocol bump).
+- Authoritative final totals on the GameManager (removes the residual BL-272 risk; protocol bump).
 - `oracle` measurement of moves and hits per round per kit, to tune the two new goals and dailies.
 - A Fatty class record; more neutral weekly templates (the normal pool has four).
 - The plate in the in-world `ChickenNameplate` and in THE COOP; refreshing the plate mid-session.
-- Mastery per kit (DQ4); the rest of BL-236 (asset prose fallback fields).
+- Mastery per kit (DQ4); the rest of BL-268 (asset prose fallback fields).
 
 ## 9. Open questions for Maestro
 

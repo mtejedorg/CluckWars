@@ -22,9 +22,11 @@ namespace CluckWars.Gameplay
     /// <c>Overdue</c> once the mark is old with Steal ready (it stays); a mark old with Steal on cooldown moves, unpaid. Rule v2 (2026-11-26): only a rival
     /// who carries food and is not hidden, shelled or inside his own base is a candidate (<see cref="LootRules.Eligible"/>), a bird near his own base weighs
     /// less (<see cref="LootPickRules.HomeFactor"/>), and a live mark ends unpaid when its bird is gone, goes home, empties his beak or is light and a
-    /// closer bird exists (<see cref="LootRules.Keep"/>). The last marked rival, paid or not, is never picked next (unless the only rival in the match). All
-    /// local state is rebuilt from the replicated fields except the last-marked memory and the time of the last unpaid end, which are authority-local like
-    /// the Death Mark's.
+    /// closer bird exists (<see cref="LootRules.Keep"/>). The last marked rival, paid or not, is never picked next (unless the only rival in the match). The
+    /// replicated fields (<see cref="MarkedTarget"/>, <see cref="State"/>, <see cref="AgeTimer"/>) carry the live mark across an authority handoff; the
+    /// authority-local fields are lost with it and restart at their defaults on the new authority: the last-marked memory (<c>_hasLast/_last</c>, so the
+    /// previous rival may be picked again), the time of the last unpaid end (<c>_unpaidEndAt</c>, the redraw gap restarts), the stalled draw's clock
+    /// (<c>_dryFor</c>) and the speculative flag (<c>_speculative</c>: a speculative mark on a bird that carries nothing then ends as Empty on the new authority).
     /// </remarks>
     [RequireComponent(typeof(ChickenController))]
     [RequireComponent(typeof(NetworkObject))]
@@ -168,7 +170,7 @@ namespace CluckWars.Gameplay
 
             if (State == LootState.Waiting)
             {
-                if (DrawAllowed(facts, gm, stealLeft)) TryDraw(facts, gm, stealLeft <= 1e-4f);
+                if (DrawAllowed(facts, gm, stealLeft)) TryDraw(facts, gm, LootRules.StealReady(stealLeft));
                 else _dryFor = 0f;   // the clock counts only while a draw is allowed
                 return;
             }
@@ -189,14 +191,17 @@ namespace CluckWars.Gameplay
             // than he is (plus the slack) could carry it instead; then it moves there directly, with no redraw gap.
             float wall = WallRadius(gm);
             float targetCargo = RivalCargo(target);
-            bool stealReady = stealLeft <= 0f;
-            if (_speculative && targetCargo > 1e-4f) _speculative = false;   // he carries something now: the ordinary rules take over
-            if (_speculative && !InsideOwnBase(target, wall))
+            bool stealReady = LootRules.StealReady(stealLeft);
+            _speculative = LootRules.SpeculativeHolds(_speculative, targetCargo);   // he carries something now: the ordinary rules take over
+            bool insideHome = InsideOwnBase(target, wall);
+            int realCandidates = 0;
+            if (_speculative && !insideHome)
             {
                 // A random mark on an empty bird waits for food, but gives way as soon as a rival worth marking carries it (the redraw then picks him).
-                GatherCandidates(facts, wall, target, facts.MinCargo);
-                if (_candidates.Count > 0) { EndMark(LootEnd.Empty); return; }
+                GatherCandidates(facts, wall, target, LootRules.SpeculativeYieldFloor(facts.MinCargo, facts.FallbackMinCargo));
+                realCandidates = _candidates.Count;
             }
+            if (LootRules.SpeculativeYields(_speculative, insideHome, realCandidates)) { EndMark(LootEnd.Empty); return; }
             int closer = LootRules.IsLight(targetCargo, facts.KeepCargo) && stealReady ? FindCloser(facts, gm, target, wall) : -1;
             LootEnd end = LootRules.Keep(false, InsideOwnBase(target, wall), targetCargo, facts.KeepCargo, stealReady, closer >= 0, _speculative);
             if (end == LootEnd.Light && closer >= 0)
@@ -389,8 +394,8 @@ namespace CluckWars.Gameplay
             if (_candidates.Count == 0)
             {
                 // Stalled (Maestro, 2026-11-27): nobody carries anything and nobody has for StallSeconds, so the mark goes to a random rival, empty beak included.
-                _dryFor += Runner.DeltaTime;
-                if (!(stealReady && facts.StallSeconds > 0f && _dryFor >= facts.StallSeconds)) return;
+                _dryFor = LootRules.DryClockStep(_dryFor, Runner.DeltaTime, stealReady, facts.StallSeconds, out bool stalledDrawFires);
+                if (!stalledDrawFires) return;
                 GatherCandidates(facts, wall, null, 0f, false);
                 if (_candidates.Count == 0) return;
                 _weights.Clear();

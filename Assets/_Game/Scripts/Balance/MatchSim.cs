@@ -102,6 +102,12 @@ namespace CluckWars.Balance
         public int CastsLostToReactionDelay;
         /// <summary>One entry per seat (an empty seat has zeros).</summary>
         public SeatCounters[] Counters;
+        /// <summary>Seconds of the match during which at least one pair of chickens was within <see cref="MatchSim.ProximityRadius"/>.</summary>
+        public float CloseSeconds;
+        /// <summary>Seconds within <see cref="MatchSim.ProximityRadius"/>, summed over every pair of chickens.</summary>
+        public float ClosePairSeconds;
+        /// <summary>Times a pair came within <see cref="MatchSim.ProximityRadius"/> after being farther (or one of them removed).</summary>
+        public int CloseEncounters;
         /// <summary>The comeback event that fired, or <c>None</c> when it did not (the match ended first, or the event is off).</summary>
         public CluckWars.Gameplay.MatchEventKind Comeback;
         public float ComebackTime;
@@ -191,6 +197,11 @@ namespace CluckWars.Balance
         private const float ShoveCounts = 1f;
         /// <summary>The game applies a push while its velocity squared is above this (<c>ChickenMovement.Tick</c>).</summary>
         private const float PushFloor = 0.001f;
+        /// <summary>
+        /// Metres, centre to centre: two chickens present and not removed this close (inclusive) count as close. Observation only
+        /// (<see cref="MatchResult.CloseSeconds"/> and its siblings); no rule or policy reads it.
+        /// </summary>
+        public const float ProximityRadius = 3f;
 
         public static MatchResult Run(MatchSetup setup, ulong matchSeed)
         {
@@ -422,6 +433,10 @@ namespace CluckWars.Balance
             private int _winner = -1;
             private float _winTime;
             private bool _contactSeen;
+            // proximity: the pairs close on the last sampled tick, and whole-tick counts turned into seconds at the end
+            private readonly bool[] _close = new bool[Seats * Seats];
+            private int _closeTicks, _closePairTicks, _closeEncounters, _closePairsNow;
+            private float _sampledAt;
             private CluckWars.Gameplay.MatchEventKind _activeEvent = CluckWars.Gameplay.MatchEventKind.None;
 
             public Core(MatchSetup s, ulong matchSeed)
@@ -547,6 +562,7 @@ namespace CluckWars.Balance
                     Look();
                     TickComeback();
                     NoteContact();
+                    NoteProximity();
                     ForceKills();
                     MarkUpkeep();
                     LootUpkeep();
@@ -666,6 +682,37 @@ namespace CluckWars.Balance
                         return;
                     }
                 }
+            }
+
+            // One sample per tick, standing for the tick that starts now. A pair already close on the first tick counts as an encounter.
+            private void NoteProximity()
+            {
+                _sampledAt = _time;
+                _closePairsNow = 0;
+                for (int a = 0; a < Seats; a++)
+                    for (int b = a + 1; b < Seats; b++)
+                    {
+                        bool close = _c[a].Present && _c[b].Present && !_c[a].Removed && !_c[b].Removed
+                                     && MatchCombat.InRange(_c[a].Pos, _c[b].Pos, ProximityRadius);
+                        int k = a * Seats + b;
+                        if (close)
+                        {
+                            _closePairsNow++;
+                            if (!_close[k]) _closeEncounters++;
+                        }
+                        _close[k] = close;
+                    }
+                if (_closePairsNow > 0) _closeTicks++;
+                _closePairTicks += _closePairsNow;
+            }
+
+            // The last sampled tick may run past the end of the match (a win inside the tick): that part is not counted.
+            private void FinishProximity(float endSeconds)
+            {
+                float over = Math.Max(0f, _sampledAt + _tick - endSeconds);
+                _result.CloseSeconds = Math.Max(0f, _closeTicks * _tick - (_closePairsNow > 0 ? over : 0f));
+                _result.ClosePairSeconds = Math.Max(0f, _closePairTicks * _tick - _closePairsNow * over);
+                _result.CloseEncounters = _closeEncounters;
             }
 
             // ---- phase 1: completions ----
@@ -1213,29 +1260,32 @@ namespace CluckWars.Balance
                         float room = CapacityOf(s) - ch.Cargo;
                         bool allowed = LootRules.MayDraw(stealLeft, loot.LeadSeconds, _time, loot.OpeningSeconds, _time - ch.LootUnpaidEndAt, loot.RedrawGapSeconds, room, false);
                         if (!allowed) ch.LootDryFor = 0f;   // the stalled draw's clock counts only while a draw is allowed, as the game's
-                        bool drew = allowed && DrawLoot(s, loot, stealLeft <= 1e-4f);
+                        bool drew = allowed && DrawLoot(s, loot, LootRules.StealReady(stealLeft));
                         if (!drew) _result.Counters[s].LootSearchingSeconds += _tick;   // the draw is due and no mark came up: the HUD's searching hex
                     }
                     else if (LootLive(ch))
                     {
-                        bool ready = _time + Eps >= ch.AbReady[ch.LootSlot];
+                        bool ready = LootRules.StealReady(Math.Max(0f, ch.AbReady[ch.LootSlot] - _time));
                         float age = _time - ch.LootSince;
                         for (int m = 0; m < Seats; m++)
                             if (m != s && _c[m].Present && _c[m].MarkTarget == ch.LootTarget) { _result.Counters[s].LootHuntOverlapSeconds += _tick; break; }
                         int marked = ch.LootTarget;
                         // Rule v2, 4a to 4d (LootRules.Keep), the same call the game makes. A removed bird is cleared where he is removed (EndLoot there).
                         float cargo = _c[marked].Cargo;
-                        if (ch.LootSpeculative && cargo > 1e-4f) ch.LootSpeculative = false;   // he carries something now: the ordinary rules take over
-                        if (ch.LootSpeculative && !InsideOwnBase(marked))
+                        ch.LootSpeculative = LootRules.SpeculativeHolds(ch.LootSpeculative, cargo);   // he carries something now: the ordinary rules take over
+                        bool insideHome = InsideOwnBase(marked);
+                        int realCandidates = 0;
+                        if (ch.LootSpeculative && !insideHome)
                         {
                             // As the game: a random mark on an empty bird gives way once a rival worth marking carries food.
-                            GatherLoot(s, loot, marked, loot.MinCargo);
-                            if (_lootCandidates.Count > 0)
-                            {
-                                _result.Counters[s].LootEndedEmpty++;
-                                EndLoot(s, false);
-                                continue;
-                            }
+                            GatherLoot(s, loot, marked, LootRules.SpeculativeYieldFloor(loot.MinCargo, loot.FallbackMinCargo));
+                            realCandidates = _lootCandidates.Count;
+                        }
+                        if (LootRules.SpeculativeYields(ch.LootSpeculative, insideHome, realCandidates))
+                        {
+                            _result.Counters[s].LootEndedEmpty++;
+                            EndLoot(s, false);
+                            continue;
                         }
                         int closer = LootRules.IsLight(cargo, loot.KeepCargo) && ready ? FindCloserLoot(s, marked, loot) : -1;
                         LootEnd end = LootRules.Keep(false, InsideOwnBase(marked), cargo, loot.KeepCargo, ready, closer >= 0, ch.LootSpeculative);
@@ -1329,8 +1379,8 @@ namespace CluckWars.Balance
                 if (_lootCandidates.Count == 0)
                 {
                     // Stalled (Maestro, 2026-11-27), as the game's TryDraw: nobody carries anything and nobody has for StallSeconds: a random rival, empty beak included.
-                    _c[s].LootDryFor += _tick;
-                    if (!(stealReady && loot.StallSeconds > 0f && _c[s].LootDryFor >= loot.StallSeconds)) return false;
+                    _c[s].LootDryFor = LootRules.DryClockStep(_c[s].LootDryFor, _tick, stealReady, loot.StallSeconds, out bool stalledDrawFires);
+                    if (!stalledDrawFires) return false;
                     GatherLoot(s, loot, -1, 0f, false);
                     if (_lootCandidates.Count == 0) return false;
                     _lootWeights.Clear();
@@ -2029,10 +2079,12 @@ namespace CluckWars.Balance
                     _result.Winner = _result.WinnerWithoutSpoilerBonus = _winner;
                     _result.ReachedTarget = true;
                     _result.EndSeconds = _winTime;
+                    FinishProximity(_winTime);
                     return _result;
                 }
 
                 _result.EndSeconds = _clock;
+                FinishProximity(_clock);
                 _result.NobodyReachedTarget = true;
                 var present = new bool[Seats];
                 for (int s = 0; s < Seats; s++) present[s] = _c[s].Present;

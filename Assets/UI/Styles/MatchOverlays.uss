@@ -452,7 +452,7 @@
 .cw-me-pod__title { font-size: 28px; -unity-text-align: middle-center; }
 .cw-me-rowtitle { font-size: 28px; }
 
-/* Settle window (BL-240): from the Ended edge until the panel is filled, RoundAnnouncer.EndSettleSeconds later, only the
+/* Settle window (BL-272): from the Ended edge until the panel is filled, RoundAnnouncer.EndSettleSeconds later, only the
    ribbon plank shows. The podium and rows are not built yet and the banner texts still hold the previous round's. */
 .cw-me--settling .cw-me-podium, .cw-me--settling .cw-me-rows { display: none; }
 .cw-me--settling .cw-me-ribbon__label, .cw-me--settling .cw-me-winsub,

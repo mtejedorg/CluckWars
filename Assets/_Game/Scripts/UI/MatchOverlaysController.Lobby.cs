@@ -101,7 +101,9 @@ namespace CluckWars.UI
                 _lobbyStatusCount.text = UiText.Format(UiKeys.LobbyCount, ("n", ready), ("max", maxPlayers));
             if (_lobbyStatusText != null)
             {
-                _lobbyStatusText.text = UiText.Get(solo ? UiKeys.LobbyStatusSolo : full ? UiKeys.LobbyAllReady : UiKeys.LobbyStatusWaiting);
+                _lobbyStatusText.text = solo
+                    ? UiText.Format(UiKeys.LobbyStatusSolo, ("cpu", CpuCount))
+                    : UiText.Get(full ? UiKeys.LobbyAllReady : UiKeys.LobbyStatusWaiting);
                 // Dark green / dark amber clear 4.5:1 on the cream inset; the dot is a lamp, not text.
                 _lobbyStatusText.style.color = full ? StatusInkReady : StatusInkWaiting;
             }
@@ -110,7 +112,27 @@ namespace CluckWars.UI
             // START (host only) + the host / guest line.
             UiElements.SetShown(_lobbyStartBtn, isHost);
             if (_lobbyHint != null)
-                _lobbyHint.text = UiText.Get(solo ? UiKeys.LobbyHintSolo : isHost ? UiKeys.LobbyHintHost : UiKeys.LobbyHintGuest);
+                _lobbyHint.text = solo
+                    ? UiText.Format(UiKeys.LobbyHintSolo, ("cpu", CpuCount))
+                    : UiText.Get(isHost ? UiKeys.LobbyHintHost : UiKeys.LobbyHintGuest);
+        }
+
+        private bool _cpuCountMissingLogged;
+
+        /// <summary>CPU rivals in a solo match: every seat but the player's. Without MatchConfig the value is the
+        /// visible marker <c>#cpu#</c> (what UiText prints for a missing argument) and the gap is logged once.</summary>
+        private object CpuCount
+        {
+            get
+            {
+                if (_matchConfig != null) return _matchConfig.MaxPlayers - 1;
+                if (!_cpuCountMissingLogged)
+                {
+                    _cpuCountMissingLogged = true;
+                    _log?.Error(Source, "No MatchConfigSO injected: the solo lobby CPU count renders as #cpu#.");
+                }
+                return "#cpu#";
+            }
         }
 
         private static readonly Color StatusInkReady    = new Color32(0x1e, 0x6a, 0x1e, 0xff);

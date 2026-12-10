@@ -78,7 +78,7 @@ namespace CluckWars.UI
         private bool          _soloPaused;
         // The 45% countdown scrim is on for GET READY and the 3-2-1 only (finding 17); the top bar dims with it.
         private bool          _introScrim;
-        // Post-match music (finding 7, BL-249): whether the menu bed has started under the podium (timed from _matchEndEdgeAt).
+        // Post-match music (finding 7, BL-281): whether the menu bed has started under the podium (timed from _matchEndEdgeAt).
         private bool          _podiumBedStarted;
 
         private Label         _meRibbon, _meWinSub, _meTargetNote, _meHostNote;

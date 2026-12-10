@@ -308,3 +308,72 @@
     white-space: nowrap;
     padding: 0; margin: 0 0 4px 0;
 }
+
+/* ============================================================================
+   Leader crown (MarkHudController.Leader, LeaderFeedback; Maestro 2026-12-04). Everybody sees it. The crown art is the podium's
+   (Crown_Gold.png). The controller writes translate / scale only; the boxes are here.
+   ============================================================================ */
+
+/* Over a crowned head: centred on the anchor (the controller subtracts half the width and the full height, so it sits on the anchor). */
+.cw-leader-crown {
+    position: absolute; left: 0; top: 0;
+    width: 84px; height: 84px;
+    background-image: url("project://database/Assets/_Game/Art/UI/Icons/Podium/Crown_Gold.png");
+    -unity-background-scale-mode: scale-to-fit;
+    transform-origin: 50% 100%;
+    display: none;
+}
+
+/* At the tip of a crowned rival's floor arrow (or just inside its edge chevron): a dark disc like the Hunt's skull, with the crown in it. */
+.cw-leader-arrowcrown {
+    position: absolute; left: 0; top: 0;
+    width: 52px; height: 52px;
+    border-top-left-radius: 26px; border-top-right-radius: 26px;
+    border-bottom-left-radius: 26px; border-bottom-right-radius: 26px;
+    border-left-width: 3px; border-right-width: 3px; border-top-width: 3px; border-bottom-width: 3px;
+    border-left-color: rgb(255, 214, 80); border-right-color: rgb(255, 214, 80);
+    border-top-color: rgb(255, 214, 80); border-bottom-color: rgb(255, 214, 80);
+    background-color: rgb(20, 10, 26);
+    background-image: url("project://database/Assets/_Game/Art/UI/Icons/Podium/Crown_Gold.png");
+    -unity-background-scale-mode: scale-to-fit;
+    padding-left: 6px; padding-right: 6px; padding-top: 6px; padding-bottom: 6px;
+    display: none;
+}
+
+/* NEW LEADER! banner: top centre, under the top bar's rows (landscape), lower in portrait where the standings stack taller. */
+.cw-leader-banner {
+    position: absolute; left: 0; right: 0; top: 230px;
+    align-items: center;
+    display: none;
+}
+.layout--portrait .cw-leader-banner { top: 380px; }
+.cw-leader-banner__plate {
+    min-width: 520px; max-width: 94%;
+    align-items: center; justify-content: center;
+    padding-top: 10px; padding-bottom: 18px; padding-left: 40px; padding-right: 40px;
+    background-image: url("project://database/Assets/_Game/Art/UI/Frames/Frame_WoodPanel.png");
+    -unity-background-scale-mode: stretch-to-fill;
+    -unity-slice-left: 40; -unity-slice-right: 40; -unity-slice-top: 40; -unity-slice-bottom: 40;
+    -unity-slice-scale: 0.7px;
+    transform-origin: 50% 50%;
+}
+.cw-leader-banner__crown {
+    position: absolute; top: -56px;
+    width: 96px; height: 96px;
+    background-image: url("project://database/Assets/_Game/Art/UI/Icons/Podium/Crown_Gold.png");
+    -unity-background-scale-mode: scale-to-fit;
+    rotate: -8deg;
+}
+.cw-leader-banner__header {
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/LilitaOne-Regular.ttf");
+    font-size: 58px; letter-spacing: 2px; color: rgb(255, 214, 80); -unity-text-align: middle-center; white-space: nowrap;
+    -unity-text-outline-width: 5px; -unity-text-outline-color: rgb(42, 26, 12);
+    text-shadow: 0px 4px 0px rgba(42, 26, 12, 0.85);
+    margin-top: 22px; margin-bottom: 0; padding-top: 0; padding-bottom: 0;
+}
+.cw-leader-banner__names {
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/LilitaOne-Regular.ttf");
+    font-size: 44px; letter-spacing: 1px; color: rgb(254, 245, 224); -unity-text-align: middle-center; white-space: nowrap;
+    -unity-text-outline-width: 4px; -unity-text-outline-color: rgb(42, 26, 12);
+    margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0;
+}
