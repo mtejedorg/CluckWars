@@ -128,7 +128,7 @@ InitTestScene*.unity*
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
 /.claude/*
-!/.claude/architect.md
+!/.claude/facts/
 !/.claude/agents/
 .vsconfig
 
