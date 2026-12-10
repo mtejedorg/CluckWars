@@ -252,4 +252,4 @@ Where to look, by kind of question. Spawn `librarian` for a lookup you would oth
 
 **Maestro** — Senior Engineer, telco background, Unity/C#/Android expertise, Madrid.
 
-<!-- backlog-skill --> Open work lives in `docs/BACKLOG.md` (one line per item; list with `grep "^- \[ \]" docs/BACKLOG.md`; add/close via the `/backlog` skill).
+<!-- backlog-skill --> Open work lives in `docs/BACKLOG.md` (one line per item; list with `grep "^- \[ \]" docs/BACKLOG.md`; add/close via the `/backlog` skill). **One backlog, on `develop` only** (Maestro, 2026-12-10): every item, including one about a feature or PR branch, is filed and closed on `develop`, so IDs stay unique; a feature or PR branch never assigns IDs of its own. After housekeeping changes the backlog, it merges `develop` into each feature or PR branch it worked on (a merge, never a rebase) and pushes it, so the branch carries the items that speak about it. A branch another session is working on is left to that session.
