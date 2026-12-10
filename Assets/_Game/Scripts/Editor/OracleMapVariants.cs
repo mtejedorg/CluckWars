@@ -2,23 +2,26 @@ using System;
 using System.Collections.Generic;
 using CluckWars.Balance;
 using CluckWars.Gameplay;
+using UnityEditor;
 using UnityEngine;
 
 namespace CluckWars.EditorTools
 {
     /// <summary>
-    /// Map variants for the fun diagnosis (Maestro, 2026-12-04, H1: more walls to force encounters), built as synthetic
-    /// <see cref="OracleMapSO"/>s so the match simulator can play them before anything is built in a scene. Each variant is the
-    /// baked map plus extra wall segments, or a new outline, with the same 13 places in the same order and the same pile footprints.
+    /// The test map variants (Maestro, 2026-12-04, fun diagnosis H1: more walls to force encounters) as synthetic
+    /// <see cref="OracleMapSO"/>s, so the match simulator plays the same geometry the game builds from each <see cref="MapVariantSO"/>.
+    /// Each map is the baked one with the variant laid over it: the pinwheel's walls unless the variant hides them, the variant's walls,
+    /// its blocks as four edge walls each, and its places when it moves them. Same 13 places in the same order, same clearance and
+    /// pile footprints; an outer pile's yaw is the game's (<see cref="PileFootprintShape.RadialLongAxisYaw"/>).
     /// </summary>
     /// <remarks>
-    /// The sketches Maestro picked from are the "Híbridos de mapa" page (variants 3, 4 and 6). Chosen on 2026-12-04: variant 4 as drawn
-    /// (fenced pinwheel plus cover walls), and variant 3 (fence plus funnels) on variant 6's shape (cross with a central square).
-    /// Every wall is a segment with the baked map's clearance (<see cref="OracleMapSO.WallHalfWidth"/>); a thick block in a sketch is its
-    /// centre line here. Maps made here are not assets: the caller destroys them (<see cref="Release"/>).
+    /// The variants live in <see cref="Folder"/> (written by <c>tools/maps/map_variants.py</c>). Maps made here are not assets: the
+    /// caller destroys them (<see cref="Release"/>).
     /// </remarks>
     public static class OracleMapVariants
     {
+        public const string Folder = "Assets/_Game/Data/Maps";
+
         public sealed class Variant
         {
             public string Key;
@@ -26,26 +29,6 @@ namespace CluckWars.EditorTools
             public OracleMapSO Map;
             public float ArenaHalf;
         }
-
-        // ---- Shared numbers (metres) --------------------------------------------------------------------------------------------
-        private const float FenceRadius = 8f;
-        private const float GateWidth = 4f;
-        private const int FenceChordsPerArc = 2;
-        private const float FunnelMouth = 6.5f;
-        private const float FunnelWallOffset = FunnelMouth * 0.5f + 1f;   // centre line of a 2 m thick side wall
-
-        // Square (variant 4): funnels round the contested piles on the axes, open toward the centre, closed at the rim.
-        private const float SquareHalf = 25.65f;
-        private const float SquareFunnelInner = 15.75f;
-
-        // Cross with a central square (variant 3 on 6's shape): arms 18 m wide out to 27 m, a 36 m square in the middle.
-        private const float CrossArmHalfWidth = 9f;
-        private const float CrossArmLength = 27f;
-        private const float CrossSquareHalf = 18f;
-        private const float CrossBaseDistance = 24.5f;
-        private const float CrossPersonalDistance = 18f;
-        private const float CrossContestedRadius = 16f;
-        private const float CrossFunnelDepth = 6f;
 
         private static readonly List<UnityEngine.Object> Made = new List<UnityEngine.Object>();
 
@@ -55,145 +38,67 @@ namespace CluckWars.EditorTools
             Made.Clear();
         }
 
-        /// <summary>The baked map first (the reference), then the variants.</summary>
+        /// <summary>Every <see cref="MapVariantSO"/> under <see cref="Folder"/>, by asset path.</summary>
+        public static List<MapVariantSO> LoadVariants()
+        {
+            var list = new List<MapVariantSO>();
+            foreach (var guid in AssetDatabase.FindAssets("t:MapVariantSO", new[] { Folder }))
+            {
+                var v = AssetDatabase.LoadAssetAtPath<MapVariantSO>(AssetDatabase.GUIDToAssetPath(guid));
+                if (v != null) list.Add(v);
+            }
+            list.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            return list;
+        }
+
+        /// <summary>The baked map first (the reference), then one map per variant asset.</summary>
         public static List<Variant> All(OracleMapSO shipped, float shippedHalf)
         {
             if (shipped == null) throw new ArgumentNullException(nameof(shipped));
-            return new List<Variant>
-            {
-                new Variant { Key = "actual", Name = "Actual (molinillo)", Map = shipped, ArenaHalf = shippedHalf },
-                FencedPinwheelWithWalls(shipped, shippedHalf),
-                FencedCross(shipped),
-            };
+            var list = new List<Variant> { new Variant { Key = "actual", Name = "Actual (molinillo)", Map = shipped, ArenaHalf = shippedHalf } };
+            foreach (var v in LoadVariants()) list.Add(From(v, shipped, shippedHalf));
+            return list;
         }
 
-        // ---- Variant 4: fenced pinwheel + walls --------------------------------------------------------------------------------
-
-        private static Variant FencedPinwheelWithWalls(OracleMapSO shipped, float half)
+        public static Variant From(MapVariantSO variant, OracleMapSO shipped, float arenaHalf)
         {
             var walls = new List<(Vector2 a, Vector2 b)>();
-            for (int i = 0; i < shipped.WallA.Length; i++) walls.Add((shipped.WallA[i], shipped.WallB[i]));
-            // The fence: gates face the contested piles on the axes.
-            walls.AddRange(Fence(FenceRadius, GateWidth, new[] { 0f, 90f, 180f, 270f }));
-            for (int k = 0; k < 4; k++)
+            if (!variant.HidePinwheel)
+                for (int i = 0; i < shipped.WallA.Length; i++) walls.Add((shipped.WallA[i], shipped.WallB[i]));
+            foreach (var w in variant.Walls ?? Array.Empty<MapVariantWall>())
+                if ((w.B - w.A).sqrMagnitude > 1e-6f) walls.Add((w.A, w.B));
+            foreach (var b in variant.Blocks ?? Array.Empty<MapVariantBlock>())
             {
-                float deg = 90f * k;
-                // Funnel side walls run from the mouth to the rim, so there is no back door along the edge.
-                foreach (float side in new[] { FunnelWallOffset, -FunnelWallOffset })
-                    walls.Add((Rotate(new Vector2(SquareFunnelInner, side), deg), Rotate(new Vector2(SquareHalf, side), deg)));
-                // Cover: one wall across each base's lane to the centre and two posts by the pinwheel arms (the sketch's positions, a first try).
-                walls.Add(Piece(12.5f, 45f + deg, 135f + deg, 2.0f));
-                walls.Add(Piece(19f, 31f + deg, 121f + deg, 1.2f));
-                walls.Add(Piece(19f, 59f + deg, 149f + deg, 1.2f));
+                Vector2 min = Vector2.Min(b.Min, b.Max), max = Vector2.Max(b.Min, b.Max);
+                var c = new[] { min, new Vector2(max.x, min.y), max, new Vector2(min.x, max.y) };
+                for (int i = 0; i < 4; i++) walls.Add((c[i], c[(i + 1) % 4]));
             }
+
             var places = (OraclePlace[])shipped.Places.Clone();
-            return new Variant
+            if (variant.HasPlaces)
             {
-                Key = "cercado-muros", Name = "Molinillo cercado + muros",
-                Map = Build(shipped, places, walls, "variant:cercado-muros", half),
-                ArenaHalf = half,
-            };
-        }
-
-        // ---- Variant 3 on variant 6's shape: fenced cross ----------------------------------------------------------------------
-
-        private static Variant FencedCross(OracleMapSO shipped)
-        {
-            var walls = new List<(Vector2 a, Vector2 b)>();
-            var outline = CrossOutline();
-            for (int i = 0; i < outline.Count; i++) walls.Add((outline[i], outline[(i + 1) % outline.Count]));
-
-            // Seat s's arm points at 90 + 90 s degrees (seat 0 up, counter-clockwise like the baked corners); contested edge e sits on the
-            // diagonal between seat e and seat e + 1, at 135 + 90 e degrees, in the corner of the central square.
-            var gates = new float[4];
-            for (int e = 0; e < 4; e++) gates[e] = 135f + 90f * e;
-            walls.AddRange(Fence(FenceRadius, GateWidth, gates));
-            foreach (float deg in gates)
-            {
-                float inner = CrossContestedRadius - CrossFunnelDepth * 0.5f, outer = CrossContestedRadius + CrossFunnelDepth * 0.5f;
-                foreach (float side in new[] { FunnelWallOffset, -FunnelWallOffset })
-                    walls.Add((Rotate(new Vector2(inner, side), deg), Rotate(new Vector2(outer, side), deg)));
-                walls.Add((Rotate(new Vector2(outer + 1f, FunnelWallOffset + 1f), deg), Rotate(new Vector2(outer + 1f, -FunnelWallOffset - 1f), deg)));
-            }
-
-            var places = new OraclePlace[OracleMapSO.PlaceCount];
-            places[OracleMapSO.CentreIndex] = shipped.Places[OracleMapSO.CentreIndex];
-            for (int s = 0; s < OracleMapSO.SeatCount; s++)
-            {
-                float arm = 90f + 90f * s;
-                var personal = shipped.Places[OracleMapSO.PersonalIndex(s)];
-                personal.Pos = Polar(CrossPersonalDistance, arm);
-                personal.Yaw = Wrap(personal.Yaw - 45f);   // the baked oval turned with its seat (+45 degrees counter-clockwise)
-                places[OracleMapSO.PersonalIndex(s)] = personal;
-
-                var contested = shipped.Places[OracleMapSO.ContestedIndex(s)];
-                contested.Pos = Polar(CrossContestedRadius, gates[s]);
-                contested.Yaw = Wrap(contested.Yaw - 45f);
-                places[OracleMapSO.ContestedIndex(s)] = contested;
-
-                var home = shipped.Places[OracleMapSO.BaseIndex(s)];
-                home.Pos = Polar(CrossBaseDistance, arm);
-                places[OracleMapSO.BaseIndex(s)] = home;
-            }
-
-            float half = PinwheelLayout.ArenaClampLimit(CrossArmLength);
-            return new Variant
-            {
-                Key = "cruz-cercada", Name = "Cruz cercada",
-                Map = Build(shipped, places, walls, "variant:cruz-cercada", half),
-                ArenaHalf = half,
-            };
-        }
-
-        /// <summary>The cross's outline, counter-clockwise from the top arm's right corner.</summary>
-        private static List<Vector2> CrossOutline()
-        {
-            float w = CrossArmHalfWidth, l = CrossArmLength, q = CrossSquareHalf;
-            var quarter = new[] { new Vector2(w, l), new Vector2(-w, l), new Vector2(-w, q), new Vector2(-q, q), new Vector2(-q, w) };
-            var pts = new List<Vector2>();
-            for (int k = 0; k < 4; k++)
-                foreach (var p in quarter) pts.Add(Rotate(p, 90f * k));
-            return pts;
-        }
-
-        // ---- Geometry helpers --------------------------------------------------------------------------------------------------
-
-        /// <summary>A ring of chords at <paramref name="radius"/> with a gate <paramref name="gate"/> metres wide centred on each angle.</summary>
-        private static IEnumerable<(Vector2, Vector2)> Fence(float radius, float gate, float[] gateDegrees)
-        {
-            float halfGate = gate * 0.5f / radius * Mathf.Rad2Deg;
-            var sorted = (float[])gateDegrees.Clone();
-            Array.Sort(sorted);
-            for (int i = 0; i < sorted.Length; i++)
-            {
-                float from = sorted[i] + halfGate;
-                float to = (i + 1 < sorted.Length ? sorted[i + 1] : sorted[0] + 360f) - halfGate;
-                for (int c = 0; c < FenceChordsPerArc; c++)
+                for (int s = 0; s < OracleMapSO.SeatCount; s++)
                 {
-                    float a0 = Mathf.Lerp(from, to, c / (float)FenceChordsPerArc);
-                    float a1 = Mathf.Lerp(from, to, (c + 1) / (float)FenceChordsPerArc);
-                    yield return (Polar(radius, a0), Polar(radius, a1));
+                    places[OracleMapSO.BaseIndex(s)].Pos = variant.Bases[s];
+                    Place(ref places[OracleMapSO.PersonalIndex(s)], variant.PersonalPiles[s]);
+                    Place(ref places[OracleMapSO.ContestedIndex(s)], variant.ContestedPiles[s]);
                 }
             }
+
+            string key = variant.name;
+            return new Variant
+            {
+                Key = key, Name = string.IsNullOrEmpty(variant.DisplayName) ? key : variant.DisplayName,
+                Map = Build(shipped, places, walls, "variant:" + key, arenaHalf),
+                ArenaHalf = arenaHalf,
+            };
         }
 
-        /// <summary>A short wall centred at (<paramref name="r"/>, <paramref name="deg"/>), lying along <paramref name="alongDeg"/>, <paramref name="halfLength"/> each way.</summary>
-        private static (Vector2, Vector2) Piece(float r, float deg, float alongDeg, float halfLength)
+        private static void Place(ref OraclePlace place, Vector2 pos)
         {
-            var c = Polar(r, deg);
-            var t = Polar(halfLength, alongDeg);
-            return (c - t, c + t);
+            place.Pos = pos;
+            place.Yaw = PileFootprintShape.RadialLongAxisYaw(MapVariantSO.ToWorld(pos));
         }
-
-        private static Vector2 Polar(float r, float deg) => new Vector2(r * Mathf.Cos(deg * Mathf.Deg2Rad), r * Mathf.Sin(deg * Mathf.Deg2Rad));
-
-        private static Vector2 Rotate(Vector2 v, float deg)
-        {
-            float c = Mathf.Cos(deg * Mathf.Deg2Rad), s = Mathf.Sin(deg * Mathf.Deg2Rad);
-            return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);
-        }
-
-        private static float Wrap(float deg) => Mathf.Repeat(deg, 360f);
 
         /// <summary>The synthetic map: the baked clearances and reach, these places and walls, and leg tables computed like the bake's.</summary>
         private static OracleMapSO Build(OracleMapSO shipped, OraclePlace[] places, List<(Vector2 a, Vector2 b)> walls, string fingerprint, float arenaHalf)
