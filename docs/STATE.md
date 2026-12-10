@@ -11,6 +11,14 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-07 - Monetization model decided (docs only, `feature/progression`)
+
+- Maestro's decisions: children and families first, never pay-to-win; everything that affects play is earned by playing and money only buys it sooner (League of Legends model); the ramp gives the four classes and one kit per class, the one the player chooses; the other kit of each class and every future kit or class costs Grain or Feathers (every Feathers price has a Grain price); paid cosmetics (skins, map moods, styles; Maestro 2026-12-08: a map mood is the same map with other terrain, props and light, playable maps are never sold); no ads at all.
+- Written into GDD §1 (audience), §8 and §9, and as a dated amendment at the top of the progression spec (its "gate gameplay content" decision, a new "Ads" decision, the wallets table).
+- **Not built:** the ramp still gives all eight kits (D7a), `RampController` and the ramp assets are unchanged, there is no kit price, the test "no Feather-priced item references an ability" still stands and the store does not exist. The pitch material is in the project files (`pitch/`).
+
+---
+
 ## 2026-12-07 - BL-161: control-RPC test seam (branch `claude/project-thread-nq4zzi`)
 
 - **Done:** `RPC_ApplyAbilitySlow` now runs its Runner-free decision through pure code (`ControlClaimRules.BuildClaim`, `Gameplay/ControlLanding.cs`), and `Editor/Tests/ControlRpcHarness.cs` drives that same code as the victim's authority receiving the RPC; `SlowImmunityRpcTests` (14) covers Shield walk, egg, Slippery/Bulwark/Relentless, forged senders, reach, base wall (`148940c4`). No live `NetworkRunner` harness: Shared Mode needs the cloud relay and Single Mode cannot deliver a remote sender (`docs/TESTING.md` "The control-RPC seam"). Stun and root are not on the seam yet.

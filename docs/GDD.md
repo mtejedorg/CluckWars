@@ -29,7 +29,7 @@ history for the pre-0.4 document.*
 **Players:** 4, free-for-all (no teams)
 **Perspective:** Isometric top-down — 2.5D real 3D meshes, orthographic camera
 **Session Length:** **~45 seconds per match** (target 45; hard cap on rage-quit value)
-**Target Audience:** Casual to mid-core, mobile-first
+**Target Audience:** Children and families first (Maestro, 2026-12-07; was "casual to mid-core"), mobile-first
 
 **Elevator Pitch:**
 Four chickens, one farm, forty-five seconds. Collect food, bank it at your base, and rob
@@ -920,28 +920,34 @@ chasers inside 6.48 m for 1.5 s (1.3 / 0.55); Hide + Steal (the Thief opener); J
 
 ## 8. Progression & Monetization
 
-Accounts are required and cross-platform. Matches award currency (formula TBD — food
-banked, rivals robbed, placement) that unlocks classes and abilities slowly; real money
-buys **faster access to the same content**, never exclusives.
+Accounts are required and cross-platform.
+
+**Model (Maestro, 2026-12-07).** Children and families first; never pay-to-win. Everything that
+affects play can be earned by playing; real money buys **sooner access to the same content**, never
+exclusives, as in League of Legends. Two currencies that never convert: **Grain** (earned by playing,
+never sold) and **Feathers** (bought, plus a small drip from the account rank). The full design and
+its rules (journal, Grain formula, ramp, two Feathers ledgers, EU withdrawal) are in
+`docs/superpowers/specs/2026-09-11-progression-design.html`.
 
 | Pillar | Model | Pay-to-Win? |
 |---|---|---|
-| Classes | Free base roster + earnable/purchasable | No — Oracle-balanced |
-| Abilities | Free base pool + earnable/purchasable | No — balanced by design |
-| Chicken / Map skins | Paid / seasonal / earnable | No — cosmetic |
-| Seasonal Battle Pass | Paid, thematic | No — cosmetic |
-| Free Rotation | Rotating free classes & abilities | — |
+| Classes | The four launch classes are given by the onboarding ramp; future classes cost Grain or Feathers | No — Oracle-balanced |
+| Kits (subclasses) | The ramp gives one kit per class, the one the player chooses; the other kit and every future kit cost Grain or Feathers | No — variety, not power |
+| Cosmetics: chicken skins, map moods (same map, other terrain, props and light), styles | Feathers; some earned through rank and records | No — cosmetic |
+| Seasonal Battle Pass | Paid, thematic, cosmetic (post-launch, not decided in detail) | No — cosmetic |
+| Free Rotation | Rotating free kits each week | — |
+| Ads | **None**, rewarded ones included | — |
 
-The class-gated ability model does not create pay-to-win: class abilities are class
-identity, not power tiers, and every ability is balanced against every other.
+Every item with a Feathers price also has a Grain price. The free kit of each class is chosen from its description, before playing it (Maestro, 2026-12-08, for now). Cosmetics and the season pass are the revenue engine; a few Grain-bought recolours arrive early. A kit is class identity, not a power tier:
+every kit is balanced against every other with the Oracle.
 
 ---
 
 ## 9. Cosmetics & Skins
 
-Purely cosmetic, never affecting stats. Chicken skins (reskin any class) and map skins
-(terrain/props/lighting mood). Acquired via purchase, battle pass, or slow currency.
-Seasonal content is post-demo, contingent on success.
+Purely cosmetic, never affecting stats. Chicken skins (reskin any class), map skins
+(terrain/props/lighting mood; playable maps are never sold, Maestro 2026-12-08) and styles. Acquired with Feathers, through the account rank or the
+battle pass. Seasonal content is post-demo, contingent on success.
 
 ---
 
