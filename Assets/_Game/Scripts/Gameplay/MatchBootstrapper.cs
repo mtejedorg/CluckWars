@@ -63,6 +63,10 @@ namespace CluckWars.Gameplay
         // OnPlayerJoined more than once or if TrySpawnBots is called again.
         private readonly System.Collections.Generic.HashSet<PlayerRef> _spawnedPlayers = new();
         private bool _botsSpawned;
+        /// <summary>CPU FILL ran at this session's first START (with or without free corners): a later screen claim may top it up.</summary>
+        private bool _cpuFillDone;
+        /// <summary>PlayerIds CPU FILL kept a corner for at START because they had no chicken yet (a TV among them is topped up later).</summary>
+        private readonly System.Collections.Generic.HashSet<int> _reservedAtStart = new System.Collections.Generic.HashSet<int>();
 
         private INetworkService _networkService;
         private ISessionSelectionService _selection;
@@ -119,6 +123,7 @@ namespace CluckWars.Gameplay
                 InitCornerPermutation(sessionName, mode);
                 _networkService.OnPlayerJoined += HandlePlayerJoined;
                 MatchSignals.HostStarting += HandleHostStarting;
+                MatchSignals.ScreenClaimed += HandleScreenClaimed;
 
                 switch (mode)
                 {
@@ -217,10 +222,43 @@ namespace CluckWars.Gameplay
             var runner = _networkService != null ? _networkService.Runner : null;
             if (runner == null || runner.GameMode == GameMode.Single || _botsSpawned) return;
             if (_selection == null || !_selection.FillWithBots) return;
-            var corners = ScreenSeatRules.BotCorners(_cornerPermutation, ReservedCornerMask(runner), 3);
+            _cpuFillDone = true;
+            var corners = ScreenSeatRules.BotCorners(_cornerPermutation, ReservedCornerMask(runner, _reservedAtStart), 3);
             if (corners.Length == 0) { _log?.Info(Source, "CPU FILL: every corner has a player; no bots this round."); return; }
             _log?.Info(Source, $"CPU FILL: {corners.Length} bot(s) for the empty corner(s) [{string.Join(",", corners)}].");
             TrySpawnBots(corners);
+        }
+
+        /// <summary>
+        /// BL-262: a joining TV whose screen claim landed after START was reserved a corner as if it were a player, so CPU FILL
+        /// left that corner empty. Once the claim lands, the corner is free again: fill it (and any other free corner, never
+        /// past 3 bots). Runs on the manager's state authority, the peer that ran CPU FILL; nothing to do before START.
+        /// </summary>
+        private void HandleScreenClaimed(int screenPlayerId)
+        {
+            var runner = _networkService != null ? _networkService.Runner : null;
+            if (runner == null || runner.GameMode == GameMode.Single || !_cpuFillDone) return;
+            // Only a TV that START took for a player: a TV that joins later never held a corner, so it changes nothing.
+            if (!_reservedAtStart.Remove(screenPlayerId)) return;
+            int bots = BotsAlive();
+            var corners = ScreenSeatRules.BotCorners(_cornerPermutation, ReservedCornerMask(runner, null), 3 - bots);
+            if (corners.Length == 0) return;
+            _log?.Info(Source, $"CPU FILL top-up: the TV SCREEN's claim landed after START; {corners.Length} bot(s) for corner(s) [{string.Join(",", corners)}].");
+            SpawnBots(corners, firstIndex: bots);
+            _botsSpawned = true;
+        }
+
+        /// <summary>Live bot chickens (decoys excluded).</summary>
+        private static int BotsAlive()
+        {
+            int n = 0;
+            var chickens = ChickenController.ActiveControllers;
+            for (int i = 0; i < chickens.Count; i++)
+            {
+                var c = chickens[i];
+                if (c != null && c.Object != null && c.Object.IsValid && c.IsBot && !c.IsDecoy) n++;
+            }
+            return n;
         }
 
         /// <summary>How many bots a spawn makes: one per given corner online (CPU FILL), else the solo count; never more than 3.</summary>
@@ -236,6 +274,13 @@ namespace CluckWars.Gameplay
         {
             if (_botsSpawned) return;
             _botsSpawned = true;
+            SpawnBots(onCorners, firstIndex: 0);
+        }
+
+        /// <summary>The spawn itself, without the once-per-session guard: <see cref="TrySpawnBots"/> and the CPU FILL top-up.
+        /// <paramref name="firstIndex"/> is the first bot's index (lineup slot and jitter), so a top-up continues the row.</summary>
+        private void SpawnBots(int[] onCorners, int firstIndex)
+        {
             if (onCorners == null && _soloBotsToSpawn <= 0) return;
             if (onCorners != null && onCorners.Length == 0) return;
 
@@ -250,19 +295,19 @@ namespace CluckWars.Gameplay
             // Fixed mode: the lineup THE COOP showed (same seed, same rule), never the scene presets.
             bool fixedKits = ActiveLoadoutMode == LoadoutMode.Fixed;
             var lineup = fixedKits
-                ? FixedKit.RollBotLineup(_selection != null ? _selection.SoloCornerSeed : 0, BotCount(onCorners),
+                ? FixedKit.RollBotLineup(_selection != null ? _selection.SoloCornerSeed : 0, firstIndex + BotCount(onCorners),
                     _abilityRegistry != null ? _abilityRegistry.Passives : null, _selection?.DevBotSubclasses)
                 : null;
 
             var mapGen   = MapGenerator.Instance;
             var spawnPts = mapGen != null ? mapGen.SpawnPoints : null;
 
-            int count = BotCount(onCorners);
-            for (int i = 0; i < count; i++)
+            int count = firstIndex + BotCount(onCorners);
+            for (int i = firstIndex; i < count; i++)
             {
                 // Bots take permutation slots 1, 2, 3; slot 0 belongs to the solo player.
                 // Online CPU FILL: the corners no player took (HandleHostStarting).
-                int     cornerIdx = onCorners != null ? onCorners[i] : ShuffledCorner((i + 1) % 4);
+                int     cornerIdx = onCorners != null ? onCorners[i - firstIndex] : ShuffledCorner((i + 1) % 4);
                 var     rolled    = lineup != null ? lineup[i] : null;
                 if (fixedKits && rolled == null)
                     _log?.Error(Source, $"No specialization rolled for bot {i} (empty AbilityRegistrySO.Passives?): it spawns as " +
@@ -566,6 +611,7 @@ namespace CluckWars.Gameplay
             if (_networkService != null)
                 _networkService.OnPlayerJoined -= HandlePlayerJoined;
             MatchSignals.HostStarting -= HandleHostStarting;
+            MatchSignals.ScreenClaimed -= HandleScreenClaimed;
         }
 
         /// <summary>
@@ -762,7 +808,7 @@ namespace CluckWars.Gameplay
         /// The corners CPU FILL must leave alone: the live chickens' corners plus the one each present real player that
         /// has no chicken yet will take (<see cref="CornerSlotRules.ReservedMask"/>). The screen never gets a bird.
         /// </summary>
-        private int ReservedCornerMask(NetworkRunner runner)
+        private int ReservedCornerMask(NetworkRunner runner, System.Collections.Generic.HashSet<int> waitingOut)
         {
             var gm = GameManager.Instance;
             var haveBird = new System.Collections.Generic.HashSet<int>();
@@ -777,6 +823,7 @@ namespace CluckWars.Gameplay
             foreach (var p in runner.ActivePlayers)
                 if (p.IsRealPlayer && (gm == null || !gm.IsScreen(p)) && !haveBird.Contains(p.PlayerId)) waiting.Add(p.PlayerId);
             waiting.Sort();
+            if (waitingOut != null) { waitingOut.Clear(); waitingOut.UnionWith(waiting); }
             return CornerSlotRules.ReservedMask(waiting, _cornerPermutation, OccupiedCornerMask());
         }
 

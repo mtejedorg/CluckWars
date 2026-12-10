@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-10 - Couch BL-262: CPU FILL tops up when a TV's claim lands after START (`feature/couch-tv`, cloud, not compiled)
+
+- **Fix:** START reserves a corner for every present player without a chicken, a joining TV whose `RPC_ClaimScreen` has not landed included (`MatchBootstrapper._reservedAtStart`). When the claim lands, `GameManager` raises `MatchSignals.ScreenClaimed(playerId)` and `MatchBootstrapper.HandleScreenClaimed` spawns bots on the now free corners (never past 3), only for a TV that START took for a player. Bot spawning is split into `TrySpawnBots` (once-per-session guard) and `SpawnBots(corners, firstIndex)`.
+- **Invariant:** `RoundInvariants.CheckRoundStart(..., cpuFill)`: the original host, still the master, passes its CPU FILL choice, and CPU FILL off then allows no bot; joiners and promoted masters keep the loose `4 - humans` bound (`InvariantProbe.KnownCpuFill`).
+- **Tests:** `CornerSlotRuleTests` (top-up corner, source checks), `RoundInvariantsTests.RoundStart_TheHostWithCpuFillOff_AllowsNoBot`. No `[Networked]` or `[Rpc]` change (fingerprint `9a33af66`). Not compiled or run: needs `scenario-couch.ps1 -Mode tvjoin` with the host on CPU FILL, plus the suite.
+
 ## 2026-12-09 - Couch mode first PC test run and fixes (`feature/couch-tv`, uncommitted)
 
 - **First run on the PC:** the branch compiles; EditMode 4730/4731 (one stale source-text test); TestSession build passes; `scenario-couch.ps1` tvhost, tvhost -CpuFill, tvjoin and tvhost -Open -Rounds 2 run with no exception, no "Spawn refused", no disconnect. Logs: `Captures/couch-2026-12-09/`.

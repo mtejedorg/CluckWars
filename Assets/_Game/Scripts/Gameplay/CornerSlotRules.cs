@@ -47,7 +47,8 @@ namespace CluckWars.Gameplay
         /// Starts from <paramref name="liveChickenMask"/> and, for each id in <paramref name="playersWithoutChicken"/>
         /// (ascending PlayerIds of the active real players that are not the screen and own no live chicken), reserves the
         /// corner <see cref="Resolve"/> gives it: the exact rule the spawn uses, so the joiner lands where it was reserved.
-        /// Known residual: a joining TV whose screen claim has not landed at START is reserved a corner like a player.
+        /// A joining TV whose screen claim has not landed at START is reserved a corner like a player; the claim then tops
+        /// CPU FILL up (<c>MatchBootstrapper.HandleScreenClaimed</c>, BL-262).
         /// </summary>
         public static int ReservedMask(System.Collections.Generic.IEnumerable<int> playersWithoutChicken, int[] permutation, int liveChickenMask)
         {

@@ -51,6 +51,28 @@ namespace CluckWars.Gameplay
         }
 
         /// <summary>
+        /// Couch mode: the manager's state authority accepted a TV SCREEN claim (<c>GameManager.RPC_ClaimScreen</c>).
+        /// Raised on that peer only; <c>MatchBootstrapper</c> tops up CPU FILL when the claim landed after START, because
+        /// START reserved a corner for the screen while it still looked like a player (BL-262).
+        /// </summary>
+        public static event Action<int> ScreenClaimed;   // the screen's PlayerId
+
+        /// <summary>Invokes every <see cref="ScreenClaimed"/> subscriber; a throwing one is reported and does not stop the others.</summary>
+        public static void RaiseScreenClaimed(int playerId, ILogService log)
+        {
+            var handlers = ScreenClaimed;
+            if (handlers == null) return;
+            foreach (var d in handlers.GetInvocationList())
+            {
+                try { ((Action<int>)d)(playerId); }
+                catch (Exception e)
+                {
+                    log?.Error(Source, $"ScreenClaimed subscriber {d.Method.DeclaringType?.Name}.{d.Method.Name} threw ({e.GetType().Name}: {e.Message}).", e);
+                }
+            }
+        }
+
+        /// <summary>
         /// Invokes every <see cref="RoundReset"/> subscriber once with <paramref name="resetTick"/>. A throwing subscriber is
         /// reported through <paramref name="log"/> and does not stop the others (nor the reset that raised it). Returns how
         /// many ran cleanly.
@@ -79,7 +101,7 @@ namespace CluckWars.Gameplay
 
         // Enter Play Mode without a domain reload keeps statics: drop subscribers of a previous play session.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { RoundReset = null; HostStarting = null; }
+        private static void ResetStatics() { RoundReset = null; HostStarting = null; ScreenClaimed = null; }
     }
 
     /// <summary>The B10 decisions over plain ticks (pure, tested).</summary>

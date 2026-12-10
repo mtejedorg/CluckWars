@@ -79,7 +79,7 @@ namespace CluckWars.Diagnostics
         /// <summary>
         /// Round start (+0.5 s): every chicken near its home corner, no cargo, no cooldowns, no control state, no running
         /// ability; every base at 0; every pile at its authored amount; the match timer at the configured duration; 3 bots
-        /// in solo and, in a shared session, at most the seats no human holds (CPU FILL) with no two birds on one home corner; and nothing the last round placed is still alive (B10): no ability zone
+        /// in solo and, in a shared session, at most the seats no human holds (CPU FILL; none when <paramref name="cpuFill"/> is false) with no two birds on one home corner; and nothing the last round placed is still alive (B10): no ability zone
         /// (<paramref name="zones"/>), no chicken with an aura on (<paramref name="auras"/>), no Doppelganger decoy
         /// (<paramref name="decoys"/>). The check runs during the intro, when nobody can cast, so any of these is a
         /// leftover. Returns how many checks were evaluated; failures are appended.
@@ -87,7 +87,7 @@ namespace CluckWars.Diagnostics
         public static int CheckRoundStart(IReadOnlyList<InvariantChicken> chickens, IReadOnlyList<Vector3> spawnPoints,
             IReadOnlyList<(int corner, float food)> bases, IReadOnlyList<(float amount, float initial)> piles,
             float timeRemaining, float configuredDuration, bool singleMode, List<InvariantFailure> fails,
-            int zones = 0, int auras = 0, int decoys = 0)
+            int zones = 0, int auras = 0, int decoys = 0, bool? cpuFill = null)
         {
             int n = 0, bots = 0;
             for (int i = 0; i < chickens.Count; i++)
@@ -130,9 +130,12 @@ namespace CluckWars.Diagnostics
                 fails.Add(new InvariantFailure("timer", F(configuredDuration) + "s", F(timeRemaining) + "s", "match"));
 
             n++;
-            // Shared: CPU FILL (host-only flag the probe cannot see on a joiner) may fill the corners no human took.
+            // Shared: CPU FILL may fill the corners no human took. Only the original host knows the flag (cpuFill); a
+            // joiner passes null and gets the loose bound. CPU FILL off means no bot at all (BL-262).
             int humans = chickens.Count - bots;
-            int maxBots = singleMode ? ExpectedSoloBots : Mathf.Max(0, CluckWars.Gameplay.CornerAssignment.Corners - humans);
+            int maxBots = singleMode ? ExpectedSoloBots
+                : cpuFill == false ? 0
+                : Mathf.Max(0, CluckWars.Gameplay.CornerAssignment.Corners - humans);
             if (singleMode ? bots != ExpectedSoloBots : bots > maxBots)
                 fails.Add(new InvariantFailure("bots", singleMode ? ExpectedSoloBots.ToString() : "0.." + maxBots, bots.ToString(), singleMode ? "solo" : "shared"));
 

@@ -62,6 +62,18 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void RoundStart_TheHostWithCpuFillOff_AllowsNoBot()
+        {
+            var birds = new List<InvariantChicken> { Bird("P2", 1, new Vector2(-21.8f, 21.8f)), Bird("B0", 0, new Vector2(21.8f, 21.8f), true) };
+            var off = new List<InvariantFailure>();
+            RoundInvariants.CheckRoundStart(birds, Spawns, Bases(0, 0, 0, 0), new List<(float, float)>(), 45f, 45f, false, off, cpuFill: false);
+            Assert.AreEqual(1, off.FindAll(f => f.Name == "bots").Count, "BL-262: the host knows CPU FILL is off");
+            var unknown = new List<InvariantFailure>();
+            RoundInvariants.CheckRoundStart(birds, Spawns, Bases(0, 0, 0, 0), new List<(float, float)>(), 45f, 45f, false, unknown);
+            Assert.IsEmpty(unknown.FindAll(f => f.Name == "bots"), "a joiner cannot know, so it keeps the loose bound");
+        }
+
+        [Test]
         public void RoundStart_SharedCpuFill_AllowsBotsOnTheFreeCorners()
         {
             var fails = SharedStart(Bird("P2", 1, new Vector2(-21.8f, 21.8f)), Bird("P3", 2, new Vector2(-21.8f, -21.8f)),

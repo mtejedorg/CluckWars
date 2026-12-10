@@ -436,6 +436,7 @@ namespace CluckWars.Gameplay
             }
             ScreenPlayer = info.Source;
             _log?.Info(Source, $"TV SCREEN: {info.Source} joined as the shared screen (no chicken, no base, not waited for).");
+            MatchSignals.RaiseScreenClaimed(info.Source.PlayerId, _log);
         }
 
         /// <summary>Peer -> state authority: "my own world is up and rendering smoothly" for GET READY

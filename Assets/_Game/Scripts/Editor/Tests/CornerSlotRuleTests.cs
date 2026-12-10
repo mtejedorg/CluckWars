@@ -173,6 +173,25 @@ namespace CluckWars.Tests
             int mask = CornerSlotRules.ReservedMask(new[] { 1, 2, 3 }, perm, 0);
             Assert.AreEqual(0b1101, mask, "corners 0, 2, 3");
             Assert.AreEqual(1, ScreenSeatRules.BotCorners(perm, mask, 3).Length, "one fewer bot until the claim lands");
+            // BL-262: once the claim lands the TV is no longer waiting, and the top-up gets its corner.
+            int after = CornerSlotRules.ReservedMask(new[] { 2, 3 }, perm, 1 << 1 /* the first bot */);
+            CollectionAssert.AreEqual(new[] { 0 }, ScreenSeatRules.BotCorners(perm, after, 3 - 1), "the top-up fills corner 0, the one kept for the TV");
+        }
+
+        [Test]
+        public void ScreenClaim_TopsUpCpuFill_OnTheHost()
+        {
+            string boot = System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(UnityEngine.Application.dataPath),
+                "Assets/_Game/Scripts/Gameplay/MatchBootstrapper.cs"));
+            StringAssert.Contains("MatchSignals.ScreenClaimed += HandleScreenClaimed;", boot);
+            StringAssert.Contains("MatchSignals.ScreenClaimed -= HandleScreenClaimed;", boot);
+            StringAssert.Contains("if (!_reservedAtStart.Remove(screenPlayerId)) return;", boot, "only a TV that START took for a player");
+            StringAssert.Contains("ScreenSeatRules.BotCorners(_cornerPermutation, ReservedCornerMask(runner, null), 3 - bots)", boot);
+            string gm = System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(UnityEngine.Application.dataPath),
+                "Assets/_Game/Scripts/Gameplay/GameManager.cs"));
+            int claim = gm.IndexOf("ScreenPlayer = info.Source;", System.StringComparison.Ordinal);
+            int raise = gm.IndexOf("MatchSignals.RaiseScreenClaimed(info.Source.PlayerId, _log);", System.StringComparison.Ordinal);
+            Assert.IsTrue(claim >= 0 && raise > claim, "the signal follows an accepted claim only");
         }
 
         [Test]
@@ -201,7 +220,7 @@ namespace CluckWars.Tests
         public void HandleHostStarting_ReservesThePlayersCorners_NotJustTheReplicatedChickens()
         {
             string body = AssassinExecuteCreditTests.MethodBody(BootstrapperPath, "private void HandleHostStarting(");
-            StringAssert.Contains("ReservedCornerMask(runner)", body);
+            StringAssert.Contains("ReservedCornerMask(runner, _reservedAtStart)", body);
             StringAssert.DoesNotContain("OccupiedCornerMask()", body);
         }
     }
