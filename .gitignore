@@ -129,6 +129,7 @@ InitTestScene*.unity*
 /[Aa]ssets/[Ss]ceneDependencyCache*
 /.claude/*
 !/.claude/architect.md
+!/.claude/agents/
 .vsconfig
 
 # MemPalace per-project files (issue #185)
