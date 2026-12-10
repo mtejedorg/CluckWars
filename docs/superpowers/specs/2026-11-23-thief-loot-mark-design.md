@@ -155,7 +155,7 @@ may mark the same bird; each pays once to its own Thief. A same-corner ally and 
 
 **Cycle arithmetic (estimate).** Mark 1 at GO; the Assassin's first contact has a median of 3.2 s (report, "Time to first
 contact"), the marked bird is not always the nearest, so say 4 to 5 s. Mark 2 appears 3 s after the steal; a walk of 3
-to 4 s (Assassin 11.1 m/s). With a trip home after each (3 s walk plus 14 / 9 = 1.6 s to deposit at
+to 4 s (Assassin 11.4 m/s). With a trip home after each (3 s walk plus 14 / 9 = 1.6 s to deposit at
 `DepositRatePerSecond` 9), a cycle is about 8 to 10 s, so three banked marks land at about 26 to 32 s. Matches end at
 31.7 to 35.6 s on average. Three marks per match is therefore a good game, not a given; expect about 2 to 2.5 on
 average once shells, walls, stuns and Hide cost time.
@@ -690,5 +690,5 @@ Maestro's rulings (commits bf549e36, aafa14de): `MatchConfig.asset` `ExecuteBoun
 - *Last resort:* when nobody carries `LootMinCargo` (6) and Steal is ready, any rival carrying at least `LootFallbackMinCargo` (1) can take the mark; the other filters stay. The closer-candidate switch still uses `LootMinCargo` only.
 - *Reach check (bot):* `BotLootRules.CanIntercept` decides whether the Thief can catch a marked bird before he is home; if not, it uses Steal on another bird and trusts the mark to move once the bird banks. The marked bird's speed in that check includes its slow (BL-287, develop BL-252, 2026-12-02): its exact `SlowMultiplier` where the bot's peer has authority over it, else an estimate from the replicated flags (`BotLootRules.EstimatedSlowFactor`: snared = the shipped Slow's factor after the bird's passive, slowed only = the pile slow).
 - *Stalled draw:* `LootStallSeconds` (5 s, same as the opening). The clock runs only while a draw is allowed and finds no candidate, even at the fallback floor; after it, with Steal ready, the mark lands on a uniformly random eligible rival (never the last-marked unless he is the only one). That mark is speculative: an empty beak does not end it, it clears once the bird carries food, it ends as empty if a real candidate appears elsewhere, and going home still ends it. The bounty is paid even on an empty victim, which is what breaks the four-Thief stall.
-- *Class speeds flattened (same day):* Fatty 10.9, Warrior 11.3, Sneaky 11.4, Speedy 12.15 unchanged (it is a reference constant for anti-cheat caps and jump tiers). The Oracle measured it as neutral to slightly helpful.
+- *Class speeds flattened (same day):* Fatty 10.9, Warrior 11.3, Sneaky 11.4, Speedy 12.15 unchanged (jump tiers are authored distances in `JumpResolver`; 12.15 appears only in drift and anti-cheat comments (`ControlClaimRules`)). The Oracle measured it as neutral to slightly helpful.
 - *Measured (Oracle, uncalibrated simulator):* Thief wins 13 to 17 % against a 20 % floor, 1.6 to 1.9 marks paid per match. Bounty 10 is the best lever and was declined for now.

@@ -166,7 +166,7 @@ namespace CluckWars.UI
         // and the deck is hidden by USS (.cw-gear-body--fixed). A malformed kit leaves all of this off: the Free picker
         // comes back, matching the Free path the spawner falls to.
 
-        private LoadoutMode LoadoutModeNow => _matchConfig != null ? _matchConfig.LoadoutMode : LoadoutMode.Free;
+        private LoadoutMode LoadoutModeNow => _matchConfig != null ? _matchConfig.LoadoutMode : LoadoutMode.Fixed;   // as MatchBootstrapper.ActiveLoadoutMode (BL-153)
 
         private bool TryGetKit(out AbilityBaseSO[] kit) =>
             FixedKit.TryResolve(LoadoutModeNow, _selection?.Passive, out kit, out _);

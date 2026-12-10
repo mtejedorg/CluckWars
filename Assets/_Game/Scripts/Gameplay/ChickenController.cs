@@ -1372,10 +1372,9 @@ namespace CluckWars.Gameplay
         /// </remarks>
         private float ApplyPassiveControlDuration(float seconds, ControlKind kind)
         {
-            if (IsControlImmune) return 0f;
-
+            // slowImmune stays false: the Shield's walk refuses timed slows only (the timed-slow RPC passes the slow immunity itself).
             var p = _abilities != null ? _abilities.Passive : null;
-            return p != null ? p.ModifyControlDuration(seconds, kind, this) : seconds;
+            return ControlLanding.IncomingSeconds(seconds, kind, IsControlImmune, slowImmune: false, p, this);
         }
 
         // ---- Networking helpers ----------------------------------------------
@@ -1677,16 +1676,16 @@ namespace CluckWars.Gameplay
         {
             if (!AcceptControlClaim(nameof(RPC_ApplyAbilitySlow), ControlKind.Slow, duration, factor, caster, info)) return;
 
-            // The Shield's walk refuses slows only; stun and root still land through ApplyPassiveControlDuration.
-            duration = IsSlowImmune ? 0f : ApplyPassiveControlDuration(duration, ControlKind.Slow);
+            // The Shield's walk refuses slows only (IsSlowImmune); stun and root still land through ApplyPassiveControlDuration.
+            // The decision itself is Runner-free and lives in ControlLanding (BL-161), so EditMode runs the same code.
             double now = Runner.SimulationTime;
-            var merged = ControlReapplyRules.MergeSlow(
-                new ControlReapplyRules.TimedSlow(_abilitySlowFactor, _abilitySlowUntil),
-                new ControlReapplyRules.TimedSlow(factor, now + duration), now);
-            _abilitySlowUntil  = merged.Until;
-            _abilitySlowFactor = merged.Factor;
-            _log?.Debug(Source, $"RPC_ApplyAbilitySlow: incoming factor={factor:P0} for {duration:0.0}s -> " +
-                                $"factor={merged.Factor:P0} for {(merged.Until - now):0.0}s.");
+            var landed = ControlLanding.LandAbilitySlow(
+                new ControlReapplyRules.TimedSlow(_abilitySlowFactor, _abilitySlowUntil), duration, factor, now,
+                IsControlImmune, IsSlowImmune, _abilities != null ? _abilities.Passive : null, this);
+            _abilitySlowUntil  = landed.Next.Until;
+            _abilitySlowFactor = landed.Next.Factor;
+            _log?.Debug(Source, $"RPC_ApplyAbilitySlow: incoming factor={factor:P0} for {landed.Seconds:0.0}s -> " +
+                                $"factor={landed.Next.Factor:P0} for {(landed.Next.Until - now):0.0}s.");
         }
 
         /// <summary>
@@ -1800,28 +1799,36 @@ namespace CluckWars.Gameplay
             bool knockback = false, Vector3 impulse = default)
         {
             caster = null;
-            var claim = new ControlClaimRules.Claim { Kind = kind, Seconds = seconds, SlowFactor = factor };
             _lastRootScan = default;
+            var obs = default(ControlClaimRules.Observation);
 
             if (Runner != null && Runner.TryFindBehaviour(casterId, out caster) &&
                 caster != null && caster.Object != null && caster.Object.IsValid)
             {
-                claim.CasterResolved = true;
-                claim.CasterIsVictim = caster == this;
-                claim.CasterIsDecoy = caster.IsDecoy;
-                claim.SenderSpeaksForCaster = RpcClaim.SenderSpeaksFor(caster, info);
+                obs.CasterResolved = true;
+                obs.CasterIsVictim = caster == this;
+                obs.CasterIsDecoy = caster.IsDecoy;
+                // The three facts behind RpcClaim.SenderSpeaksFor(caster, info), which adds only the null / IsValid
+                // checks the condition above has already made.
+                obs.IsInvokeLocal = info.IsInvokeLocal;
+                obs.CasterSimulatedHere = caster.Object.HasStateAuthority;
+                obs.SenderIsCasterAuthority = RpcClaim.SenderIsStateAuthority(caster.Object, info);
+                obs.CasterDrift = ChickenCargo.DriftSpeed(caster);
+                obs.VictimDrift = ChickenCargo.DriftSpeed(this);
+                obs.SenderLatency = ChickenCombat.SenderLatency(Runner, info);
+                obs.TickSeconds = Runner.DeltaTime;
+                obs.CasterPosition = caster.transform.position;
+                obs.VictimPosition = transform.position;
+            }
 
-                // A local invoke has no wire time; a remote one is floored and capped (ExecuteRules).
-                // Two ticks cover the cast resolving a tick before the RPC is applied.
-                float latency = ChickenCombat.SenderLatency(Runner, info);
-                claim.RangeMargin = StealRules.RangeMargin(
-                    ChickenCargo.DriftSpeed(caster) + ChickenCargo.DriftSpeed(this), latency + 2f * Runner.DeltaTime);
-                Vector3 c = caster.transform.position, v = transform.position;
-                claim.PlanarDistance = Planar.Distance(c, v);
+            var claim = ControlClaimRules.BuildClaim(kind, seconds, factor, obs);
+            if (obs.CasterResolved)
+            {
                 // Now, or anywhere this chicken stood within the window the RPC could have been in flight: the zone's
                 // authority judged a lagged copy of us, and a jump right after stepping in (Doppelganger blink, session
                 // 20261023-173009) moved us out before its RPC landed. The zone itself must still vouch either way.
                 float zoneMargin = claim.RangeMargin + ControlClaimRules.RangeSlackMeters;
+                Vector3 v = obs.VictimPosition;
                 if (kind == ControlKind.Root) _lastRootScan = ScanRootZones(caster, v, zoneMargin, ceiling);
                 claim.InsideCastersRootZone = _lastRootScan.Vouched;
             }

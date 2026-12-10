@@ -446,6 +446,27 @@ namespace CluckWars.UI
             if (goal != null) goal.text = MatchSettingsText.Goal(_matchConfig.FoodTargetToWin);
         }
 
+        private bool _rosterMissingLogged;
+
+        /// <summary>True when MatchConfig is injected (roster size known); logs the gap once when it is not.</summary>
+        private bool RosterKnown()
+        {
+            if (_matchConfig != null) return true;
+            if (!_rosterMissingLogged)
+            {
+                _rosterMissingLogged = true;
+                _log?.Error(Source, "MatchConfig not injected: roster-size texts (player and CPU counts) render as #placeholder# markers.");
+            }
+            return false;
+        }
+
+        /// <summary>Seats in the room (MatchConfig.MaxPlayers). Without MatchConfig the value is the visible
+        /// marker <c>#name#</c> (the one UiText prints for a missing argument), never a made-up number.</summary>
+        private object Seats(string placeholder) => RosterKnown() ? _matchConfig.MaxPlayers : "#" + placeholder + "#";
+
+        /// <summary>CPU rivals in a solo match: every seat but the player's.</summary>
+        private object CpuCount => RosterKnown() ? _matchConfig.MaxPlayers - 1 : "#cpu#";
+
         private void UpdateLobbyStatus(bool isSolo, bool isHost, bool isJoin)
         {
             var dot   = _lobby.Q<VisualElement>("StatusDot");
@@ -454,11 +475,10 @@ namespace CluckWars.UI
             var start = _lobby.Q<Button>("StartBtn");
 
             string c, t; Color dotColor; bool readyish;
-            int seats = 4;
             var codeState = isJoin ? JoinCodeEntry.StateOf(_lobby.Q<TextField>("LobbyJoinField")?.value) : JoinCodeState.Empty;
             bool codeComplete = codeState == JoinCodeState.Complete;
-            if (isSolo)      { c = UiText.Format(UiKeys.LobbyCount, ("n", seats), ("max", seats)); t = UiText.Get(UiKeys.LobbyStatusSolo);    dotColor = UiGfx.Hex32("4ae66a"); readyish = true;  }
-            else if (isHost) { c = UiText.Format(UiKeys.LobbyCount, ("n", 1),     ("max", seats)); t = UiText.Get(UiKeys.LobbyStatusWaiting); dotColor = UiGfx.Gold;             readyish = false; }
+            if (isSolo)      { c = UiText.Format(UiKeys.LobbyCount, ("n", Seats("n")), ("max", Seats("max"))); t = UiText.Format(UiKeys.LobbyStatusSolo, ("cpu", CpuCount));    dotColor = UiGfx.Hex32("4ae66a"); readyish = true;  }
+            else if (isHost) { c = UiText.Format(UiKeys.LobbyCount, ("n", 1),     ("max", Seats("max"))); t = UiText.Get(UiKeys.LobbyStatusWaiting); dotColor = UiGfx.Gold;             readyish = false; }
             // Join: the seat count is unknown until the lobby answers, so the pill shows no count
             // at all (it used to print a bare "-") - just what the player has to do.
             else             { c = string.Empty; t = UiText.Get(JoinCodeEntry.PillKey(codeState)); dotColor = codeComplete ? UiGfx.Hex32("4ae66a") : UiGfx.Gold; readyish = codeComplete; }

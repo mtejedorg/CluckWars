@@ -264,57 +264,49 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void PassiveDescriptions_ThatQuoteNumbers_QuoteTheCurrentOnes()
+        public void EveryRegisteredPassive_HasALineTemplate_AndItsDescriptionsAreTheTemplates()
         {
-            // Relentless, Bulwark and Slippery descriptions were inaccurate ("Combat abilities",
-            // "shrugs off", "far faster"); Bully, Thief, Hoarder and Spoiler were vague ("noticeably
-            // more", "bonus food"). They now state the real numbers. Pin those numbers to the fields
-            // so a later balance edit cannot leave the asset's own description stale.
+            // BL-167: a generic check over the registry, so a new passive cannot slip past a per-class switch.
+            // (a) the passive names a line template; (b) the player-facing DescriptionText IS the rendered line;
+            // (c) the stored Description (tools/balance/export_kitlab_data.py reads it for the Kit Lab) is the
+            // rendered line or detail, so it cannot drift from the numbers. The numbers themselves are pinned
+            // to the fields by PerkLines_CarryTheNumbersTheAssetFieldsHold (via Expected).
+            foreach (var p in ShippedPassives(out var cfg))
+            {
+                Assert.IsNotNull(p.PerkLineKey, $"{p.name}: no PerkLineKey, so DescriptionText would fall back to the hand-typed Description.");
+                string line = p.PerkLine(cfg), detail = p.PerkDetail(cfg);
+                Assert.AreEqual(line, p.DescriptionText, $"{p.name}: DescriptionText must be the rendered perk line.");
+                Assert.IsTrue(p.Description == line || p.Description == detail,
+                    $"{p.name}: the stored Description must equal the perk line or the perk detail.\nstored: {p.Description}\nline:   {line}\ndetail: {detail}");
+            }
+        }
+
+        [Test]
+        public void PassiveWording_KeepsItsClaimsHonest()
+        {
+            // Wording that is not a number: these perks once promised things they did not do ("Combat abilities",
+            // "bonus food", a bigger steal). The numbers are covered by the generic test above.
             foreach (var p in ShippedPassives(out _))
             {
                 switch (p)
                 {
-                    case RelentlessPassiveSO r:
-                        StringAssert.Contains($"{Pct(r.OutgoingDurationMultiplier - 1.0)}% longer", r.Description);
-                        StringAssert.Contains($"{Pct(1.0 - r.DurationMultiplier)}% sooner", r.Description);
-                        AssertNoBlanketSlowClaim(r.Description, r.name);
-                        break;
-                    case EnforcerPassiveSO e:
-                        StringAssert.Contains($"{N(e.DebtSteal)} more food", e.Description);
-                        break;
                     case SlipperyPassiveSO s:
-                        StringAssert.Contains($"{Pct(1.0 - s.Resist)}%", s.Description);
                         AssertNoBlanketSlowClaim(s.Description, s.name);
-                        Assert.AreEqual(s.PerkLine(null), s.Description, "the stored text is the line template");
                         break;
                     case BulwarkPassiveSO w:
-                        StringAssert.Contains($"{Pct(1.0 - w.KnockbackMultiplier)}%", w.Description);
-                        StringAssert.Contains($"{Pct(1.0 - w.DurationMultiplier)}%", w.Description);
                         AssertNoBlanketSlowClaim(w.Description, w.name);
                         break;
                     case BullyPassiveSO b:
-                        StringAssert.Contains($"{Pct(1.0 - b.CooldownMultiplier)}%", b.Description);
                         StringAssert.Contains("except Peck", b.Description);
-                        StringAssert.Contains($"{Pct(b.PeckCooldownMultiplier - 1.0)}% slower", b.Description);
-                        StringAssert.Contains($"takes {N(b.HitStealStun)} food", b.Description);
                         break;
                     case ThiefPassiveSO t:
-                        StringAssert.Contains($"for {t.LootBounty} extra food", t.Description);
-                        StringAssert.Contains($"{t.ClockPrize} extra food if time runs out", t.Description);
-                        StringAssert.Contains($"Carry {(int)Math.Round(t.MinimumCapacity, MidpointRounding.AwayFromZero)} food", t.Description);
                         StringAssert.DoesNotContain("more", t.Description, "the 1.6x on every steal is gone: no text may still promise a bigger steal");
-                        break;
-                    case HoarderPassiveSO h:
-                        StringAssert.Contains($"{(int)Math.Round(h.MinimumCapacity, MidpointRounding.AwayFromZero)} food", h.Description);
                         break;
                     case SpoilerPassiveSO sp:
                         StringAssert.DoesNotContain("bonus food", sp.Description, "the Spoiler's end-of-clock prize is gone: no text may still promise it");
-                        StringAssert.Contains($"carry up to {(int)Math.Round(sp.MinimumCapacity, MidpointRounding.AwayFromZero)} food", sp.Description);
                         break;
                     case FeatherfootPassiveSO f:
                         StringAssert.Contains("never slow", f.Description);
-                        StringAssert.Contains($"bank food {Pct(f.DepositRateMultiplier - 1.0)}% faster", f.Description);
-                        Assert.AreEqual(f.PerkDetail(null), f.Description, "the stored text is the detail template");
                         // A6: the text must name both slows the passive ignores.
                         Assert.IsTrue(f.IgnoresPileSlow(null) && f.IgnoresCollisionSlow(null),
                             "Featherfoot ignores the pile slow and the collision slow (A6).");
@@ -323,6 +315,14 @@ namespace CluckWars.Tests
                         break;
                 }
             }
+        }
+
+        [Test]
+        public void RelentlessAsset_Wording_NeverClaimsEverySlow()
+        {
+            // Relentless is shelved (out of the registry) so the registry loop above no longer reaches it.
+            var r = (RelentlessPassiveSO)WarriorPassiveDataTests.ShelvedRelentless();
+            AssertNoBlanketSlowClaim(r.Description, r.name);
         }
     }
 }

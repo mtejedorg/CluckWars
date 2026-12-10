@@ -18,8 +18,8 @@ namespace CluckWars.Localization
     {
         // ---- Main menu ----
         public const string MainTitle = "main.title";
-        public const string MainSubtitle = "main.subtitle";
-        public const string MainSoloHint = "main.soloHint";
+        [UiArgs("players")] public const string MainSubtitle = "main.subtitle";
+        [UiArgs("cpu")] public const string MainSoloHint = "main.soloHint";
         [UiArgs("version")] public const string MainBuild = "main.build";
         /// <summary>Dev-tools builds only: the full version at the bottom of every screen (<c>DevBuildStamp</c>).</summary>
         [UiArgs("version", "build")] public const string DevBuildStamp = "dev.buildStamp";
@@ -194,9 +194,9 @@ namespace CluckWars.Localization
         public const string LobbyValueMode = "lobby.value.mode";
         [UiArgs("n")] public const string LobbyValueGoal = "lobby.value.goal";
         [UiArgs("n", "max")] public const string LobbyCount = "lobby.count";
-        public const string LobbyStatusSolo = "lobby.status.solo";
+        [UiArgs("cpu")] public const string LobbyStatusSolo = "lobby.status.solo";
         public const string LobbyStatusWaiting = "lobby.status.waiting";
-        public const string LobbyHintSolo = "lobby.hint.solo";
+        [UiArgs("cpu")] public const string LobbyHintSolo = "lobby.hint.solo";
         public const string LobbyStatusEnterCode = "lobby.status.enterCode";
         [UiArgs("n")] public const string LobbyWaitingFor = "lobby.waitingFor";
         /// <summary>An open seat whose corner is not known yet (a guest before joining).</summary>
@@ -265,6 +265,12 @@ namespace CluckWars.Localization
         public const string HudEventGoldenPile = "hud.event.goldenPile";
         public const string HudEventUnderdogSurge = "hud.event.underdogSurge";
         public const string HudEventRestock = "hud.event.restock";
+        /// <summary>The top-centre banner when one bird takes the leader crown (LeaderFeedback; Maestro 2026-12-04).</summary>
+        public const string HudBannerLeaderNew = "hud.banner.leaderNew";
+        /// <summary>The same banner when several birds share the top and all wear the crown.</summary>
+        public const string HudBannerLeaderTied = "hud.banner.leaderTied";
+        /// <summary>Joins two names on the tied-leaders line ("You & DashFox"); folded left for three or four.</summary>
+        [UiArgs("a", "b")] public const string HudBannerLeaderPair = "hud.banner.leaderPair";
         /// <summary>Grey floating pop over a victim whose steal was refused by the steal-proof state.</summary>
         public const string HudPopSafe = "hud.pop.safe";
         public const string HudPopStun = "hud.pop.stun";
