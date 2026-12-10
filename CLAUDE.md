@@ -206,6 +206,7 @@ Limits (name 30, short description 80, full description 4000, release notes 500 
 ## Build + test
 
 - `Cluck Wars / Build / Windows + Android` (`Ctrl+Shift+B`) in the Unity Editor builds both targets to `Builds/`.
+- **Keep only the latest build of each type** (Maestro, 2026-12-10). Whenever you generate a build, once the new one has succeeded, delete the previous one of the same type (same platform, format and variant: Windows, Windows-dev, Android APK, Play AAB, each map variant). Ask Maestro about the old symbols (`*.symbols.zip`, `*_mapping.txt`, `*_BackUpThisFolder_*`); **by default keep them** (no answer means keep), moved to `Builds/symbols/` named by version.
 - F1 in-game toggles the Debug HUD.
 - `adb logcat -s Unity:* CluckWars:*` for Android device logs.
 - **Unity MCP** (Open-source `IvanMurzak/Unity-MCP`) is configured — agents can call Unity Editor APIs directly (scene inspection, asset queries, etc.). See `docs/UNITY_MCP_GUIDE.md` for setup and architecture details.
