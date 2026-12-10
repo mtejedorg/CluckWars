@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-04 - Loot mark decisions and bot fixes (BL-240, 244, 245, 255, 256; PR 6, branch `claude/project-thread-xrcmvs`)
+
+- **Maestro's answers (2026-12-04, cards):** BL-240 the Thief bot spends Steal on any rival in reach once its loot mark is Overdue and it does not pursue it (`BotLootRules.SpendStealToMoveMark`, `BotController.TrySpendStealToMoveMark`, P0 `ScriptedPolicy.SpendStealToMoveMark`; new `SeatView.LootOverdue`, own seat only); the loot rule is unchanged for humans. BL-244 "only rival in the match" is meant (no change). BL-245 two Thieves may mark the same bird (no change). BL-255 a stunned or rooted mark counts as standing still in the catch check (`BotLootRules.MarkSpeedFactor`, game bot and the shared `MarkPursuable`, so P0 and P1; the simulator reads stun only); the multi-client check stays open. BL-256 compendium prose only, the cause of the seconds-to-40 jump is not measured.
+- **Also:** the serialized-field regex in `ThiefLootGameTests` carries `\r?` again (the literal CR byte was lost on both branches). BL-176, 239, 241, 242, 247 and 248 were done on `develop` in parallel; this PR's copies were dropped in the merge.
+- **Not verified:** written in a cloud session, not compiled or run. The simulator changed for Thief seats, so `OracleReferenceTests` and the match records may move: re-record with `OracleMenu.RecordBatch` if they fail. Not played.
+
 ## 2026-12-07 - BL-161: control-RPC test seam (branch `claude/project-thread-nq4zzi`)
 
 - **Done:** `RPC_ApplyAbilitySlow` now runs its Runner-free decision through pure code (`ControlClaimRules.BuildClaim`, `Gameplay/ControlLanding.cs`), and `Editor/Tests/ControlRpcHarness.cs` drives that same code as the victim's authority receiving the RPC; `SlowImmunityRpcTests` (14) covers Shield walk, egg, Slippery/Bulwark/Relentless, forged senders, reach, base wall (`148940c4`). No live `NetworkRunner` harness: Shared Mode needs the cloud relay and Single Mode cannot deliver a remote sender (`docs/TESTING.md` "The control-RPC seam"). Stun and root are not on the seam yet.
