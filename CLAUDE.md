@@ -73,11 +73,12 @@ skill (commit, MemPalace wing `cluckwars`, graphify flag).
 **Every agent brief is built with the `prompt-master` skill** before the `Agent` call
 (CODE-PROC-07), and an implementation brief follows CODE-PROC-08.
 
-**Models: Fable plans and reviews; otherwise it is an escalation** (Maestro, 2026-12-10). The
+**Models: Fable plans and reviews the architecture; otherwise it is an escalation** (Maestro, 2026-12-10). The
 policy has one home, the "Model policy" paragraph of `~/.claude/CLAUDE.md` (tracked copy of the
 rule: CODE-PROC-03). In short: every agent here has its model in its frontmatter (`fable` for
-`code-architect` and `qa-reviewer`, the planning and review agents; `opus` for `oracle` and
-`mechanics-designer`; `sonnet` for the rest). Elsewhere `fable` is passed per call only for (1) a
+`code-architect`, which plans and reviews every diff against the architecture; `opus` for
+`qa-reviewer` (code-level review), `oracle` and `mechanics-designer`, and for the audit lenses;
+`sonnet` for the rest, the librarian included). Elsewhere `fable` is passed per call only for (1) a
 problem `opus` already got wrong or stuck on, (2) a cross-system decision that is costly to
 reverse, or (3) the final verdict of a high-stakes synthesis, with a brief that starts with
 "Fable because: ...". Never for implementation, lookups, docs upkeep, art or capture batches,
