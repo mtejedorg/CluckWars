@@ -73,6 +73,10 @@ namespace CluckWars.UI
             Bind<Button>(_lobby, "StartBtn", b => { b.clicked += OnStartMatch; OwnCue(b); });
             Bind<Button>(_lobby, "CopyBtn",  b => b.clicked += CopyJoinCode);
             Bind<Button>(_lobby, "ShareBtn", b => b.clicked += CopyJoinCode);
+            Bind<Button>(_lobby, "TvSwitchBtn", b => b.clicked += ToggleTvSessionMode);
+            Bind<Button>(_lobby, "CpuFillBtn", b => b.clicked += () => { if (_selection == null) return; _audio.Tap(); _selection.FillWithBots = !_selection.FillWithBots; RefreshHostOptions(true); });
+            Bind<Button>(_lobby, "OpenOnlineBtn", b => b.clicked += () => { if (_selection == null) return; _audio.Tap(); _selection.OpenToOnline = !_selection.OpenToOnline; RefreshHostOptions(true); });
+            Bind<Button>(_lobby, "FindGameBtn", b => b.clicked += OnFindGame);
             _readyBanner = _lobby.Q<VisualElement>("ReadyBanner");
             _getReadyCard = _lobby.Q<VisualElement>("GetReadyCard");
             if (_getReadyCard == null)
@@ -260,6 +264,8 @@ namespace CluckWars.UI
             }
             else _lobbyPermutation = null;
 
+            RefreshTvSwitch(isHost);
+            RefreshHostOptions(isHost);
             bool allReady = RefreshLineup(isSolo, isHost);
             RevealReadyBanner(allReady);
             UpdateLobbyStatus(isSolo, isHost, isJoin);
@@ -272,7 +278,8 @@ namespace CluckWars.UI
                 SetCodeTiles(UiText.Get(UiKeys.LobbyCodePlaceholder));
                 try
                 {
-                    var info = await _ugs.CreateLobbyAsync("CluckWars Match", 4);
+                    // Couch mode: every online lobby keeps a seat a TV SCREEN can take, so the four players still fit.
+                    var info = await _ugs.CreateLobbyAsync("CluckWars Match", ScreenSeatRules.SessionSeats(4, online: true));
                     _joinCode = info.JoinCode;
                     _selection.SessionName = info.JoinCode;
                     SetCodeTiles(info.JoinCode);
@@ -293,14 +300,64 @@ namespace CluckWars.UI
             }
         }
 
+        /// <summary>Couch mode A3: a host's CPU FILL and FRIENDS ONLY / OPEN TO ALL switches; hidden unless hosting.</summary>
+        private void RefreshHostOptions(bool isHost)
+        {
+            var row = _lobby.Q<VisualElement>("HostOptions");
+            if (row == null) return;
+            UiElements.SetShown(row, isHost);
+            if (!isHost || _selection == null) return;
+            var cpu = _lobby.Q<Button>("CpuFillBtn");
+            var open = _lobby.Q<Button>("OpenOnlineBtn");
+            if (cpu != null) cpu.text = UiText.Get(_selection.FillWithBots ? UiKeys.LobbyCpuFillOn : UiKeys.LobbyCpuFillOff);
+            if (open != null) open.text = UiText.Get(_selection.OpenToOnline ? UiKeys.LobbyOpenToAll : UiKeys.LobbyFriendsOnly);
+        }
+
+        /// <summary>
+        /// Couch mode A3, FIND A GAME: no code, so no lobby call; the match scene joins a random open game of this version,
+        /// or opens a new open one (<c>MatchBootstrapper</c>, an empty session name).
+        /// </summary>
+        private void OnFindGame()
+        {
+            if (_isBusy || _selection == null || _selection.Mode != SessionMode.Join) return;
+            _audio.Tap();
+            _selection.SessionName = string.Empty;
+            _log?.Info(Source, "FIND A GAME: joining any open game.");
+            LoadMatchScene();
+        }
+
+        /// <summary>Couch mode: the TV SCREEN's switch between hosting a new game and joining one; hidden for players.</summary>
+        private void RefreshTvSwitch(bool isHost)
+        {
+            var b = _lobby.Q<Button>("TvSwitchBtn");
+            if (b == null) return;
+            UiElements.SetShown(b, IsTvScreen);
+            b.text = UiText.Get(isHost ? UiKeys.LobbyTvJoinInstead : UiKeys.LobbyTvHostInstead);
+        }
+
+        /// <summary>Couch mode: the TV SCREEN hosts a new game, or joins an existing one with its code (any online game
+        /// keeps a seat for a screen).</summary>
+        private void ToggleTvSessionMode()
+        {
+            if (!IsTvScreen) return;
+            _audio.Tap();
+            _selection.Mode = _selection.Mode == SessionMode.Host ? SessionMode.Join : SessionMode.Host;
+            _log?.Info(Source, $"TV SCREEN switched to {_selection.Mode}.");
+            RefreshLobby();
+        }
+
         /// <summary>Fills the four seats; returns true when every seat is taken and ready.</summary>
         private bool RefreshLineup(bool isSolo, bool isHost)
         {
             var mine = new List<AbilityBaseSO>();
             for (int i = 0; i < ActiveSlotsForClass; i++) { var a = GetEquipped(i); if (a != null) mine.Add(a); }
             var mode = _selection != null ? _selection.Mode : SessionMode.Solo;
-            SetSeat(0, CornerAssignment.LobbySeatCorner(mode, 0, _lobbyPermutation), Cls, UiText.Get(UiKeys.LabelYou), isHost, false, ready: true, mine,
-                showState: WaitingRoomRules.ShowsStatePill(mode, seat: 0));
+            // Couch mode: the TV SCREEN plays no bird, so seat 0 waits for a phone like every other seat.
+            if (IsTvScreen)
+                SetSeat(0, CornerAssignment.LobbySeatCorner(mode, 0, _lobbyPermutation), ChickenClass.Warrior, null, false, false, ready: false, null);
+            else
+                SetSeat(0, CornerAssignment.LobbySeatCorner(mode, 0, _lobbyPermutation), Cls, UiText.Get(UiKeys.LabelYou), isHost, false, ready: true, mine,
+                    showState: WaitingRoomRules.ShowsStatePill(mode, seat: 0));
 
             // Fixed: the lineup the spawner will roll from the same seed (FixedKit.RollBotLineup), kits and all.
             var lineup = isSolo && LoadoutModeNow == LoadoutMode.Fixed
@@ -477,6 +534,7 @@ namespace CluckWars.UI
             var codeState = isJoin ? JoinCodeEntry.StateOf(_lobby.Q<TextField>("LobbyJoinField")?.value) : JoinCodeState.Empty;
             bool codeComplete = codeState == JoinCodeState.Complete;
             if (isSolo)      { c = UiText.Format(UiKeys.LobbyCount, ("n", Seats("n")), ("max", Seats("max"))); t = UiText.Format(UiKeys.LobbyStatusSolo, ("cpu", CpuCount));    dotColor = UiGfx.Hex32("4ae66a"); readyish = true;  }
+            else if (isHost && IsTvScreen) { c = UiText.Format(UiKeys.LobbyCount, ("n", 0), ("max", Seats("max"))); t = UiText.Get(UiKeys.LobbyStatusTvScreen); dotColor = UiGfx.Gold; readyish = false; }
             else if (isHost) { c = UiText.Format(UiKeys.LobbyCount, ("n", 1),     ("max", Seats("max"))); t = UiText.Get(UiKeys.LobbyStatusWaiting); dotColor = UiGfx.Gold;             readyish = false; }
             // Join: the seat count is unknown until the lobby answers, so the pill shows no count
             // at all (it used to print a bare "-") - just what the player has to do.

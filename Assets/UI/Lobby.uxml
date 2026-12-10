@@ -64,7 +64,19 @@
                         <ui:Button name="ShareBtn" text="@btn.share" class="cw-mini-btn" />
                         <ui:Button name="CopyBtn" text="@btn.copy" class="cw-mini-btn" />
                     </ui:VisualElement>
+
+                    <!-- Couch mode A3, hosts only (same audience as this card): CPU birds fill the empty corners at START; the
+                         game is friends-only (code) or open to FIND A GAME. Its own row under the code, so it can never
+                         share a line with the code tiles. Text written by MenuUiController.RefreshHostOptions. -->
+                    <ui:VisualElement name="HostOptions" class="cw-host-options" style="display: none;">
+                        <ui:Button name="CpuFillBtn" text="" class="cw-mini-btn cw-host-option" />
+                        <ui:Button name="OpenOnlineBtn" text="" class="cw-mini-btn cw-host-option" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
+
+                <!-- Couch mode (feature/couch-tv), TV SCREEN only: switch between hosting a new game and joining one
+                     with its code. Hidden for players (MenuUiController.RefreshTvSwitch). -->
+                <ui:Button name="TvSwitchBtn" text="@lobby.tv.joinInstead" class="cw-mini-btn" style="display: none;" />
 
             </ui:VisualElement>
 
@@ -79,6 +91,8 @@
                 <ui:VisualElement name="JoinCard" class="cw-raised cw-lobby-card cw-join-card cw-hidden">
                     <ui:Label text="@lobby.join.label" class="cw-lobby-cardlabel" />
                     <ui:TextField name="LobbyJoinField" class="cw-input" />
+                    <!-- Couch mode A3: no code? Join any open game online (or open a new one). -->
+                    <ui:Button name="FindGameBtn" text="@lobby.findGame" class="cw-mini-btn" />
                 </ui:VisualElement>
             </ui:VisualElement>
 

@@ -77,6 +77,8 @@
                 <ui:Button name="HostBtn" text="@btn.host" class="cw-btn cw-btn--wood cw-menu-secondary" />
                 <ui:Button name="JoinBtn" text="@btn.join" class="cw-btn cw-btn--wood cw-menu-secondary" />
             </ui:VisualElement>
+            <!-- Couch mode (feature/couch-tv): this device hosts as the shared TV screen; the players join from their phones. -->
+            <ui:Button name="TvScreenBtn" text="@btn.tvScreen" class="cw-btn cw-btn--wood cw-menu-secondary cw-menu-tv" />
             <ui:Label name="MainMenuHint" class="cw-body cw-on-art cw-art-plate cw-menu-hint" />
 
             <!-- Developer tools. Hidden unless PlayerPreferences.DeveloperModeEnabled,

@@ -222,6 +222,14 @@
             <ui:Label name="HoldHint" text="" class="cw-hold-hint" picking-mode="Ignore" />
         </ui:VisualElement>
 
+        <!-- Couch mode (feature/couch-tv): in a game with a TV SCREEN, the phone's view switch and, while the phone shows
+             the controller only, the "look at the TV" line. Hidden in every other game. Text from UiText (hud.couch.*),
+             written by TouchControlsController.UpdateCouchPad. Only the switch takes a tap. -->
+        <ui:VisualElement name="CouchPadBar" class="cw-couchpad" picking-mode="Ignore" style="display: none;">
+            <ui:Label name="CouchPadLook" text="" class="cw-couchpad__look" picking-mode="Ignore" />
+            <ui:Button name="CouchPadSwitch" text="" class="cw-couchpad__switch" />
+        </ui:VisualElement>
+
         </ui:VisualElement>
 
         <!-- Phase 6 chunk 2: the edge-band cancel strips. One per PHYSICAL screen edge (TouchRoot is the whole panel,
