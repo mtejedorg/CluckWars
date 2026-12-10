@@ -108,7 +108,7 @@ namespace CluckWars.UI
         private const string SettlingClass = "cw-me--settling";
 
         // When this panel first saw Ended (unscaled time), or -1 while it is not up. The panel fills EndSettleSeconds
-        // after this, the same moment RoundAnnouncer takes the journal's snapshot, so panel and journal agree (BL-240).
+        // after this, the same moment RoundAnnouncer takes the journal's snapshot, so panel and journal agree (BL-272).
         private float _matchEndEdgeAt = -1f;
 
         // The podium step's title line (D5b), one per step, created on first use under the step's name.
@@ -130,7 +130,7 @@ namespace CluckWars.UI
             }
 
             // A base's total is another object than the GameManager: a deposit settle in flight can land a few frames
-            // after Ended (BL-240). The panel therefore waits RoundAnnouncer.EndSettleSeconds from the edge it sees, the
+            // after Ended (BL-272). The panel therefore waits RoundAnnouncer.EndSettleSeconds from the edge it sees, the
             // very moment the journal takes its snapshot, and shows its ribbon only until then.
             if (_matchEndEdgeAt < 0f) _matchEndEdgeAt = Time.unscaledTime;
 
@@ -143,7 +143,7 @@ namespace CluckWars.UI
             }
             _matchEndOverlay?.EnableInClassList(SettlingClass, !_matchEndPopulated);
 
-            // BL-249: timed from the Ended edge, like the fade-out it follows, not from the populated panel. The bed reads no
+            // BL-281: timed from the Ended edge, like the fade-out it follows, not from the populated panel. The bed reads no
             // totals, and 0.6 s is later than the 0.5 s settle window, so it never starts over an empty panel.
             // The match loop fades out at the round's end (GameManager); the menu loop comes in under the podium
             // and stays through the solo PLAY AGAIN countdown (the match loop replaces it at GO).

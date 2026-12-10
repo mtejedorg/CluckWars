@@ -16,7 +16,7 @@ namespace CluckWars.UI
     }
 
     /// <summary>
-    /// The corner rule of a class tile (BL-238). The top-right corner belongs to the selected check alone, so the
+    /// The corner rule of a class tile (BL-270). The top-right corner belongs to the selected check alone, so the
     /// ring that used to sit under it moves to the top-left, which is shared by the three marks below in a fixed
     /// order of importance. Pure: no Unity objects.
     /// </summary>

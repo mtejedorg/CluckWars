@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   AcceptedOn: 2026-12-02
   Note: 'Merge develop e891c29b into feature/progression 2026-12-02: speed flatten
-    and Thief mark v2 (BL-270, develop BL-235)'
+    and Thief mark v2 (BL-235)'
   MapFingerprint: be5e5449aca95e44
   Origin: 1
   Entries:

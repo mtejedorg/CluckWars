@@ -150,7 +150,7 @@ namespace CluckWars.Tests
 
             string refuse = Body(src, "private void RefuseLockedKit(");
             StringAssert.Contains("_perkDetail.text", refuse, "the reason lands on PICK YOUR BIRD itself");
-            StringAssert.DoesNotContain("_abilityDetail", refuse, "never in GEAR UP's labels (BL-238)");
+            StringAssert.DoesNotContain("_abilityDetail", refuse, "never in GEAR UP's labels (BL-270)");
         }
 
         [Test]
@@ -160,7 +160,7 @@ namespace CluckWars.Tests
 
             string refuse = Body(src, "private void RefuseLockedClass(");
             StringAssert.Contains("_classLockMessage", refuse);
-            StringAssert.DoesNotContain("_abilityDetail", refuse, "BL-238: the refusal must not write into GEAR UP's labels");
+            StringAssert.DoesNotContain("_abilityDetail", refuse, "BL-270: the refusal must not write into GEAR UP's labels");
 
             string tapped = Body(src, "private void OnClassTileTapped(");
             StringAssert.Contains("RefuseLockedClass(", tapped);
@@ -199,7 +199,7 @@ namespace CluckWars.Tests
                 StringAssert.DoesNotContain(gone, src, $"{gone} belonged to the one-kit-at-a-time queue (D7a)");
         }
 
-        // ---- NEW marks and the tile's corners (D7a, BL-238) ----------------------------------------------
+        // ---- NEW marks and the tile's corners (D7a, BL-270) ----------------------------------------------
 
         [Test]
         public void TheNewMarks_AreDrawnOnlyWhileTheRampGates_SoTheDevBypassHidesThem()

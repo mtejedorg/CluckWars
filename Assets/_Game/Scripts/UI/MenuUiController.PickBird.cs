@@ -112,7 +112,7 @@ namespace CluckWars.UI
                 root.clicked += () =>
                 {
                     if (view.Passive == null) return;
-                    // A kit the ramp has not opened refuses the tap and says why in #PerkDetail (BL-238).
+                    // A kit the ramp has not opened refuses the tap and says why in #PerkDetail (BL-270).
                     if (IsVariantLocked(view.Passive)) { RefuseLockedKit(view); return; }
                     bool changed = view.Passive != _selection?.Passive;
                     if (changed) _audio.SelectPerk(); else _audio.Tap();

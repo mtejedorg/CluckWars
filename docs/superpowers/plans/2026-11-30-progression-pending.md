@@ -1,7 +1,7 @@
 # Progression: pending items after batches A to C (plan, 2026-11-30)
 
 Branch `feature/progression`, HEAD `f28c6275`. Follows `docs/superpowers/plans/2026-11-30-progression-fixed-kits.md`.
-Inputs: Maestro's answers D7a, D8a, D9a (2026-11-30); `docs/STATE.md` "Progression on develop"; BL-236, 238, 240, 241, 244 to 249.
+Inputs: Maestro's answers D7a, D8a, D9a (2026-11-30); `docs/STATE.md` "Progression on develop"; BL-268, 270, 272, 273, 276 to 281.
 Nothing here was run: no Unity, no tests. Every code claim carries its file and line as read at `f28c6275`.
 Paths are relative to `Assets/_Game/` unless they start with `docs/` or `Assets/UI/`.
 
@@ -108,7 +108,7 @@ page, no dialog. GEAR UP shows the fixed kit of what was picked and needs no cha
 
 `Data/Progression/Ramp/OtherChickens.asset`: only `ObjectiveDescription` (editor label and fallback prose). Grant order stays.
 
-### 1.4 The tile's corners (this also closes BL-238 and BL-105)
+### 1.4 The tile's corners (this also closes BL-270 and BL-105)
 
 Today the mastery ring sits at top 6 / right 6, 72 px (`MenuUiController.Progression.cs:185-187`,
 `Assets/UI/Styles/Profile.uss:104`), exactly over the selected check at top 10 / right 10, 60 px
@@ -121,7 +121,7 @@ offer), else the mastery ring when the level is above 0, else nothing. The ring'
 lock label with the modifier `cw-chip-lock--new`. `RefreshClassLocks` (`:214-223`) and `RefreshClassMastery` (`:197-211`) apply the rule.
 
 Without a capture this guarantees no two marks share a corner. It does not show whether a 72 px ring at top-left
-covers the bird's head on a narrow tile (BL-105 reports that for the old corner). That stays on the BL-244 screenshot pass.
+covers the bird's head on a narrow tile (BL-105 reports that for the old corner). That stays on the BL-276 screenshot pass.
 
 ### 1.5 Text rows (drafts; `narrative-designer` gives the final wording, batch 0)
 
@@ -190,11 +190,11 @@ Shortest path: 3 Warrior rounds plus 6, nine in all, as today.
   nobody can look at while the bridge is down, and a downgraded build re-locks the kit. Keep it as the fallback if
   Maestro wants an explicit "I chose this" moment (question Q1).
 - **C. Always exactly two offers.** Needs an arbitrary rule for which class is left out at the start. One per class is simpler and gives more choice.
-- **D. Open each class's second kit freely** (BL-246 option). Maestro kept one round per kit.
+- **D. Open each class's second kit freely** (BL-278 option). Maestro kept one round per kit.
 - **E. Random or seeded offers.** Not explainable to a child, and a seed is one more stored fact.
 - **F. Strict claims** (a round counts only if its kit was on offer then). See 1.2.
 
-BL-246 (ramp length) is answered by D7a: close it.
+BL-278 (ramp length) is answered by D7a: close it.
 
 ---
 
@@ -202,16 +202,16 @@ BL-246 (ramp length) is answered by D7a: close it.
 
 | Item | Verdict | Batch |
 |---|---|---|
-| BL-236 record group and banner names | Do now | 1 |
-| BL-238 mastery ring over the check | Do now (logic); the look waits for the bridge | 1, then BL-244 |
-| BL-248 scan the overlay partials | Do now | 2 |
-| BL-249 podium bed 0.5 s late | Do now (code); listening needs a human | 2 |
-| BL-245 moves and hits tiers | Do now in two steps (counter, then measurement) | 3 |
-| BL-241 oracle baseline | Do now: diagnose, then record (Q3) | 3 |
-| BL-240, BL-244 manual checks | Wait for a human and the bridge | 5 |
-| BL-247 stricter win criterion | Later | none |
+| BL-268 record group and banner names | Do now | 1 |
+| BL-270 mastery ring over the check | Do now (logic); the look waits for the bridge | 1, then BL-276 |
+| BL-280 scan the overlay partials | Do now | 2 |
+| BL-281 podium bed 0.5 s late | Do now (code); listening needs a human | 2 |
+| BL-277 moves and hits tiers | Do now in two steps (counter, then measurement) | 3 |
+| BL-273 oracle baseline | Do now: diagnose, then record (Q3) | 3 |
+| BL-272, BL-276 manual checks | Wait for a human and the bridge | 5 |
+| BL-279 stricter win criterion | Later | none |
 
-### BL-236: record group names and banner names to UiText
+### BL-268: record group names and banner names to UiText
 
 - Sites: banner names `Scripts/UI/ProfileController.cs:254` (`banner.DisplayName.ToUpperInvariant()`); record group
   filter chips `:288-291` (`group.ToUpperInvariant()` from `Enum.GetNames(typeof(RecordGroup))`,
@@ -222,11 +222,11 @@ BL-246 (ramp length) is answered by D7a: close it.
   beside `KitName` (`Scripts/UI/ProgressionText.cs:132-136`), with the same loud fallback; the three call sites use them.
 - Tests: `ProgressionTextTests` gains "every `RecordGroup` member and every shipped banner key has a row"; `UiTextTests` rows-and-constants tests cover the rest.
 - Left as is, on purpose: the asset prose (`DisplayName`, descriptions) stays as editor label and fallback. After this
-  BL-236 can close; G-23 narrows to "asset prose is the fallback".
+  BL-268 can close; G-23 narrows to "asset prose is the fallback".
 - Not included (wording gaps from STATE, optional): records that say "Assassin" where the game says SNEAKY, the missing
   "{class} only" row, five defined and unused rows. List under pending.
 
-### BL-248: `UiTextTests` scan the overlay partials
+### BL-280: `UiTextTests` scan the overlay partials
 
 - Read with the test's own patterns (`Scripts/Editor/Tests/UiTextTests.cs:224`, `:232-233`): `MatchOverlaysController.cs`,
   `.Lobby.cs`, `.MatchEnd.cs` and `.Intro.cs` have **no hit today**. The quoted words in them are log reasons
@@ -236,9 +236,9 @@ BL-246 (ramp length) is answered by D7a: close it.
   `MatchEnd.cs:100` (`n`), `:102-103` (`n`, `bonus`), `:253-254` (`n`, both keys). So the list of literals to fix is empty.
 - Work: add the three partials to `CodeFiles` (`UiTextTests.cs:194-212`) and a new test
   `MatchOverlaysCode_HasNoPlayerFacingStringLiterals` over the four files. If the run shows a hit this reading missed, move it to a row.
-- Closes BL-248 and the `.Lobby.cs` / `.MatchEnd.cs` part of G-01 and G-23. The wider G-01 fix (scan every file under `UI/`) is not in scope.
+- Closes BL-280 and the `.Lobby.cs` / `.MatchEnd.cs` part of G-01 and G-23. The wider G-01 fix (scan every file under `UI/`) is not in scope.
 
-### BL-249: podium bed at the Ended edge again
+### BL-281: podium bed at the Ended edge again
 
 - The bed (`_audio.StartMenuBed()`) starts when `StartsPodiumBed(true, started, now - _podiumShownAt)` holds and only
   once the panel is populated (`Scripts/UI/MatchOverlaysController.MatchEnd.cs:149`); `_podiumShownAt` is set at populate,
@@ -249,9 +249,9 @@ BL-246 (ramp length) is answered by D7a: close it.
   then has no reader and goes. 0.6 s is still after the 0.5 s populate, so the bed never starts over an empty panel.
 - The end stinger and the fade already fire at the edge (`Scripts/Gameplay/GameManager.cs:592-598`): nothing to do there.
 - Tests: `Phase6Chunk7bTests.cs:166-190` stay; add a source guard that the bed is timed from `_matchEndEdgeAt` and is not gated on `_matchEndPopulated`.
-- Human: listen once (BL-244 session). No pre-roll needed if this lands.
+- Human: listen once (BL-276 session). No pre-roll needed if this lands.
 
-### BL-245: measure the moves and hits goal tiers
+### BL-277: measure the moves and hits goal tiers
 
 - The goals are weekly: Use Moves 150 / 250, Land Hits 40 / 70 (`Data/Progression/Goals/UseMoves.asset`, `LandHits.asset`);
   Play Rounds asks 20 / 30. So the tiers assume about 7.5 moves and 2 hits per round.
@@ -273,7 +273,7 @@ BL-246 (ramp length) is answered by D7a: close it.
 - Changing a threshold on a dated catalogue entry: confirm with `ProgressionCatalogueTests` whether a tier change needs a
   new `ActiveFromDay`; nothing is live, so an in-place edit is the default.
 
-### BL-241: the two failing oracle tests
+### BL-273: the two failing oracle tests
 
 - It is develop's baseline, not progression. `Data/Balance/OracleReference.asset` was last recorded on 2026-11-25
   (`0a93a40e`, `AcceptedOn: 2026-11-25`); the speed flatten `d052ff55` (2026-11-27: Fatty 10.9, Warrior 11.3, Sneaky 11.4) changed
@@ -290,15 +290,15 @@ BL-246 (ramp length) is answered by D7a: close it.
   batch mode, Editor closed); anything else moved: stop and report. For CentreFirst, `oracle` says whether it is a tie
   shift (then `senior-dev` adjusts the test with the reason in a comment) or a real divergence between the simulators (a bug, new backlog item).
 
-### BL-238: see 1.4. BL-246: closed by D7a.
+### BL-270: see 1.4. BL-278: closed by D7a.
 
-### BL-247: stricter win criterion (D6b, not now)
+### BL-279: stricter win criterion (D6b, not now)
 
 Later. Ready: every round line carries `GameWinner` and `HumanCount`, every standing `IsGameWinner` and `IsAutomated`
 (batch A). Missing when it is wanted: the rule itself in one place (`Placement == 1` is the rule today), a decision on
 old rounds without those fields (default: they keep counting), and the text of the win records. No work now.
 
-### BL-240 and BL-244: wait
+### BL-272 and BL-276: wait
 
 Both need dev-tools builds and people: the 4-client journal-versus-panel check and the 2-client plate check, plus the
 screenshot pass. Add to the pass: the NEW marks, the top-left slot on all four tiles at PC and phone size, the ring
@@ -312,20 +312,20 @@ Every brief is built with `prompt-master` (CODE-PROC-07, CODE-PROC-08). No two b
 `feature/progression`. Other sessions share the tree: git by explicit path only.
 
 **Gate for every code batch:** Editor closed, `unity test --mode EditMode` (about 5 minutes). Check the log for a
-compile failure first (a failed compile passes on stale assemblies). Baseline: 5032 tests, 2 known failures (BL-241)
+compile failure first (a failed compile passes on stale assemblies). Baseline: 5032 tests, 2 known failures (BL-273)
 until batch 3 lands; any other failure blocks the commit. One suite run at a time: batches run one after another.
 
 | # | What | Who | Unattended | Depends on |
 |---|---|---|---|---|
-| 0 | Final wording of the rows in 1.5 and the seven BL-236 rows | `narrative-designer` (returns text, edits nothing) | yes | none |
-| 2 | BL-248, BL-249 | `senior-dev` (sonnet) | yes, code only | none |
-| 1 | D7a ramp, tile corners (BL-238), BL-236 | `senior-dev` (sonnet); `qa-reviewer` (opus) on the fold | yes, code only | 0 |
-| 3 | BL-245 counter, then measurement; BL-241 | `senior-dev` (sonnet), then `oracle` (opus) | yes; the baseline record follows Q3 | none (after 1 for the suite baseline) |
+| 0 | Final wording of the rows in 1.5 and the seven BL-268 rows | `narrative-designer` (returns text, edits nothing) | yes | none |
+| 2 | BL-280, BL-281 | `senior-dev` (sonnet) | yes, code only | none |
+| 1 | D7a ramp, tile corners (BL-270), BL-268 | `senior-dev` (sonnet); `qa-reviewer` (opus) on the fold | yes, code only | 0 |
+| 3 | BL-277 counter, then measurement; BL-273 | `senior-dev` (sonnet), then `oracle` (opus) | yes; the baseline record follows Q3 | none (after 1 for the suite baseline) |
 | 4 | ARCH-PRG-06, G-01 / G-23 status, FILE_STRUCTURE, TESTING "Progression checks" | `librarian` (sonnet) | yes | 1, 2, 3 |
-| 5 | BL-244, BL-240, listening | Maestro plus the bridge | no | 1, 2 |
+| 5 | BL-276, BL-272, listening | Maestro plus the bridge | no | 1, 2 |
 
 Order: 0, 2, 1, 3, 4, then 5 when the bridge and testers are there. Batch 2 goes first because it is small and proves the gate.
-`code-architect` reviews each diff, then updates `docs/STATE.md` and `docs/BACKLOG.md` (close BL-236, 238 as "look unseen",
+`code-architect` reviews each diff, then updates `docs/STATE.md` and `docs/BACKLOG.md` (close BL-268, 270 as "look unseen",
 246, 248, 249 as "to listen", 245, 241 as they land) and runs housekeeping.
 
 **File ownership.**
@@ -338,7 +338,7 @@ Order: 0, 2, 1, 3, 4, then 5 when the bridge and testers are there. Batch 2 goes
      `ProgressionDisplayTests.cs`. To keep this commit compiling, the menu's three `Pending*` reads are switched in the same commit.
   2. Menu: `Scripts/UI/MenuUiController.Progression.cs`, `MenuUiController.PickBird.cs`, new `Scripts/UI/RampTileRules.cs`,
      `Assets/UI/Styles/CluckWarsTheme.uss`, `Scripts/Localization/UiKeys.cs`, `Resources/Text/UiText.csv`, test `RampDeckLockTests.cs`.
-  3. BL-236: `Scripts/UI/ProfileController.cs`, `Scripts/UI/ProgressionText.cs`, `UiKeys.cs`, `UiText.csv`, test `ProgressionTextTests.cs`.
+  3. BL-268: `Scripts/UI/ProfileController.cs`, `Scripts/UI/ProgressionText.cs`, `UiKeys.cs`, `UiText.csv`, test `ProgressionTextTests.cs`.
 - Batch 3: `Scripts/Balance/MatchCombat.cs`, `MatchSim.cs`, `MatchReport.cs`, `Scripts/Editor/Tests/MatchReportTests.cs`,
   `Data/Balance/OracleReference.asset`, `Data/Progression/Goals/UseMoves.asset`, `LandHits.asset`, and
   `Scripts/Editor/Tests/MatchSimFarmTests.cs` only if the oracle's diagnosis says so.
@@ -364,7 +364,7 @@ Questions (the default is what gets built if there is no answer)
   a journal line, a confirm dialog, and it should wait until the menu can be looked at.
 - **Q2.** At the start of step 4, offer all three classes or only two? Default: all three.
 - **Q3.** Oracle baseline: record it if only the flattened classes and the Thief moved? Default: yes, after the oracle's list.
-- **Q4.** BL-241 on `feature/progression` (no branch switch in a shared tree; reaches `develop` with the merge) or on `develop` first? Default: on `feature/progression`.
+- **Q4.** BL-273 on `feature/progression` (no branch switch in a shared tree; reaches `develop` with the merge) or on `develop` first? Default: on `feature/progression`.
 - **Q5.** A "NEW BIRD" line on the results screen when a kit is claimed? Default: no, left out; listed as optional.
 
 Pending, optional, not planned: the STATE wording gaps (SNEAKY in records, "{class} only", five unused rows); the wider

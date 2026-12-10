@@ -98,7 +98,7 @@ namespace CluckWars.UI
 
         private void ShowProfile()
         {
-            // The page shows this week's goals: re-derive them first if midnight passed since the journal loaded (BL-239).
+            // The page shows this week's goals: re-derive them first if midnight passed since the journal loaded (BL-271).
             _progression?.RefreshIfDayChanged();
             SetPage(_profile);
             _profileController?.Refresh();
@@ -502,7 +502,7 @@ namespace CluckWars.UI
         /// </summary>
         private void RefreshDailyTaskCard()
         {
-            // Re-derive today's task and the week if midnight passed since the journal loaded (BL-239).
+            // Re-derive today's task and the week if midnight passed since the journal loaded (BL-271).
             _progression?.RefreshIfDayChanged();
 
             var card = UiElements.Query<VisualElement>(_lobby, "DailyTaskCard", _log, Source);

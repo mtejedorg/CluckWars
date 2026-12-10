@@ -188,7 +188,7 @@ This replaces emulator-based testing entirely; for real-device checks use the Pi
 
 ### Progression checks (manual, not automated)
 
-Both need dev-tools Windows builds. Neither has been run yet (BL-244, BL-240). The screenshot pass below belongs to BL-244 and has not been looked at either. Plan: `docs/superpowers/plans/2026-11-30-progression-fixed-kits.md` sections 1.3 and 5.4.
+Both need dev-tools Windows builds. Neither has been run yet (BL-276, BL-272). The screenshot pass below belongs to BL-276 and has not been looked at either. Plan: `docs/superpowers/plans/2026-11-30-progression-fixed-kits.md` sections 1.3 and 5.4.
 
 **Two-client plate check (protocol 4).** `tools/run-clients.ps1 -Count 2` with two `-progressionDir` profiles: one with a rolled name and an earned title, one fresh; add solo bots on the host.
 1. F1 HUD (`proto=p4` on the Session line) on both clients.
@@ -198,15 +198,15 @@ Both need dev-tools Windows builds. Neither has been run yet (BL-244, BL-240). T
 5. A client started with an unreadable progression directory shows as "P{n}" to the other.
 6. A third client joining mid-round sees both names.
 
-**Four-client journal check (BL-240).** `tools/test-session/scenario-4seat.ps1 -Rounds 3` (a Windows host, a Pixel and two more EXE clients; each EXE has its own `Captures/session-*/progression-<name>/journal.jsonl`). After the loop, for every client and every round, the last `journal.jsonl` line (placement, banked, Grain) must equal the results panel in that client's screenshot (`shot.ps1` pairs, `findings.txt`). A client above about 400 ms RTT can still differ (pending P1, docs/STATE.md).
+**Four-client journal check (BL-272).** `tools/test-session/scenario-4seat.ps1 -Rounds 3` (a Windows host, a Pixel and two more EXE clients; each EXE has its own `Captures/session-*/progression-<name>/journal.jsonl`). After the loop, for every client and every round, the last `journal.jsonl` line (placement, banked, Grain) must equal the results panel in that client's screenshot (`shot.ps1` pairs, `findings.txt`). A client above about 400 ms RTT can still differ (pending P1, docs/STATE.md).
 
-**Screenshot pass (BL-244; layouts never seen, logic is tested).** At PC size and at phone size (about 360 dp wide, landscape), on a fresh profile and a mid-ramp one:
+**Screenshot pass (BL-276; layouts never seen, logic is tested).** At PC size and at phone size (about 360 dp wide, landscape), on a fresh profile and a mid-ramp one:
 1. The NEW marks and the top-left corner slot on all four class tiles: exactly one mark (LOCKED, NEW or the mastery ring), the ring over the bird's head, none hidden by the tile art.
 2. The one-line ramp objective at phone width (no wrap, no clipping).
 3. The goals block (Good Rounds and its bar text) on the profile page.
 4. Title rows at 28 px (no clipping, no overlap with the name).
 5. The win banner with a long generated name.
-6. Listen once to the podium bed: it starts at the Ended edge, not when the panel fills (BL-249).
+6. Listen once to the podium bed: it starts at the Ended edge, not when the panel fills (BL-281).
 
 ---
 

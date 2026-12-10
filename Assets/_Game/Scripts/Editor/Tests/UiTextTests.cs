@@ -234,7 +234,7 @@ namespace CluckWars.Tests
 
         private static readonly string[] CodeFiles =
         {
-            // Progression text (BL-236 on feature/progression, now develop BL-268): MenuUiController partials are
+            // Progression text (BL-268): MenuUiController partials are
             // covered by MenuControllerFiles() (BL-176); these are the other files batch B moved onto UiKeys.
             "Assets/_Game/Scripts/UI/ProfileController.cs",
             "Assets/_Game/Scripts/UI/ProgressionText.cs",
@@ -314,7 +314,7 @@ namespace CluckWars.Tests
         [Test]
         public void MatchOverlaysCode_HasNoPlayerFacingStringLiterals()
         {
-            // BL-248: the overlay controller's partials (lobby, match end, intro) were outside the scan; the quoted words
+            // BL-280: the overlay controller's partials (lobby, match end, intro) were outside the scan; the quoted words
             // left in them are log reasons and USS class names, which LiteralText does not match.
             var hits = new[]
                 {

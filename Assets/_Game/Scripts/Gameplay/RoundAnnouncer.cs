@@ -42,7 +42,7 @@ namespace CluckWars.Gameplay
     /// round's elapsed time, not how long it watched.
     /// <para><b>Settle window.</b> On a remote peer a base's total is another object than the
     /// <c>GameManager</c>, and a deposit settle already in flight can land a few frames after
-    /// <c>State</c> turns Ended (BL-240). The Ended edge therefore only <i>arms</i> the end:
+    /// <c>State</c> turns Ended (BL-272). The Ended edge therefore only <i>arms</i> the end:
     /// the snapshot is taken and <c>RoundEnded</c> emitted on the first tick at or after
     /// <see cref="EndSettleSeconds"/>, or earlier on the first tick whose state is no longer
     /// Ended, or when <see cref="FlushPendingEnd"/> is called (the GameManager despawning). The
