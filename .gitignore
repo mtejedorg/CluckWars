@@ -127,7 +127,8 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
-/.claude
+/.claude/*
+!/.claude/architect.md
 .vsconfig
 
 # MemPalace per-project files (issue #185)
