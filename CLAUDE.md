@@ -56,7 +56,7 @@ When you begin a session:
 
 ## Agent routing
 
-`code-architect` (runs on `opus`) is the default entry point for any non-trivial task —
+`code-architect` (runs on `fable`) is the default entry point for any non-trivial task —
 it owns project structure and architecture, decomposes the request into a high-level task,
 delegates execution to the right specialist below, and reviews the specialist's diff
 before signoff. Only skip it for a trivial single-file fix or doc-only change. Don't
@@ -73,16 +73,16 @@ skill (commit, MemPalace wing `cluckwars`, graphify flag).
 **Every agent brief is built with the `prompt-master` skill** before the `Agent` call
 (CODE-PROC-07), and an implementation brief follows CODE-PROC-08.
 
-**Models: Fable is an escalation, never a default.** The policy has one home, the "Model
-policy" paragraph of `~/.claude/CLAUDE.md` (tracked copy of the rule: CODE-PROC-03). In short:
-every agent here has its model in its frontmatter (`opus` for `code-architect`, `qa-reviewer`, `oracle`,
-`mechanics-designer`; `sonnet` for the rest), and `fable` is passed per call only for (1) a
+**Models: Fable plans and reviews the architecture; otherwise it is an escalation** (Maestro, 2026-12-10). The
+policy has one home, the "Model policy" paragraph of `~/.claude/CLAUDE.md` (tracked copy of the
+rule: CODE-PROC-03). In short: every agent here has its model in its frontmatter (`fable` for
+`code-architect`, which plans and reviews every diff against the architecture; `opus` for
+`qa-reviewer` (code-level review), `oracle` and `mechanics-designer`, and for the audit lenses;
+`sonnet` for the rest, the librarian included). Elsewhere `fable` is passed per call only for (1) a
 problem `opus` already got wrong or stuck on, (2) a cross-system decision that is costly to
-reverse, or (3) the final verdict of a high-stakes synthesis. Never for implementation, lookups,
-docs upkeep, art or capture batches, slow batches or scheduled runs. One Fable agent at a time,
-its brief starts with "Fable because: ...", and its sub-agents get an explicit model. On this
-project the usual cases are: a networking or authority bug that survived one `opus` hunt, an
-assembly or Fusion-layout decision, the verdict of a full game audit before a release.
+reverse, or (3) the final verdict of a high-stakes synthesis, with a brief that starts with
+"Fable because: ...". Never for implementation, lookups, docs upkeep, art or capture batches,
+slow batches or scheduled runs. Every agent a Fable agent spawns gets an explicit model.
 
 **Routine work runs on haiku** (same policy paragraph). Git handling (status, diffs, staging by
 explicit path, commits whose grouping and message are decided, tags), batches of renames and
