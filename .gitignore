@@ -130,6 +130,7 @@ InitTestScene*.unity*
 /.claude/*
 !/.claude/facts/
 !/.claude/agents/
+!/.claude/skills/
 .vsconfig
 
 # MemPalace per-project files (issue #185)

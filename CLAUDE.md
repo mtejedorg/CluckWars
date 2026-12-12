@@ -74,7 +74,7 @@ skill (commit, MemPalace wing `cluckwars`, graphify flag).
 (CODE-PROC-07), and an implementation brief follows CODE-PROC-08.
 
 **Models: Fable plans and reviews the architecture; otherwise it is an escalation** (Maestro, 2026-12-10). The
-policy has one home, the "Model policy" paragraph of `~/.claude/CLAUDE.md` (tracked copy of the
+policy has one home, the "Model policy" paragraph of `~/.claude/rules/agents.md` (tracked copy of the
 rule: CODE-PROC-03). In short: every agent here has its model in its frontmatter (`fable` for
 `code-architect`, which plans and reviews every diff against the architecture; `opus` for
 `qa-reviewer` (code-level review), `oracle` and `mechanics-designer`, and for the audit lenses;
@@ -187,7 +187,7 @@ etc.) aren't relevant to this Unity/C# project and aren't routed to.
 
 Numbers can change without an app update. `BalanceBook` (`Assets/_Game/Scripts/Balance/BalanceBook.cs`, ARCH-DATA-14) applies a schema-1 JSON **delta** from UGS Remote Config key `balance` over the shipped ScriptableObjects at runtime. No delta, or an empty one, plays the shipped numbers (`bal=5465b825`); `bal=<hash>` shows in the Session log line and the F1 HUD, so a build proves which delta it runs.
 
-- **Driver:** the user-level `/balance` skill (`~/.claude/skills/balance/SKILL.md`): `kitlab` (build/refresh the Kit Lab artifact `https://claude.ai/artifact/BfxAferJSCtfC7qPi6Gagb`, capabilities `db` + `user`, never change them), `publish [dev|production]`, `reset`, `read`, `apply`. All logic is in `tools/balance/` (scripts table: `docs/TESTING.md` "Publishing a balance delta"); never reimplement a script.
+- **Driver:** this repo's `/balance` skill (`.claude/skills/balance/SKILL.md`): `kitlab` (build/refresh the Kit Lab artifact `https://claude.ai/artifact/BfxAferJSCtfC7qPi6Gagb`, capabilities `db` + `user`, never change them), `publish [dev|production]`, `reset`, `read`, `apply`. All logic is in `tools/balance/` (scripts table: `docs/TESTING.md` "Publishing a balance delta"); never reimplement a script.
 - **Flow:** Kit Lab database → `kitlab_to_proposal.py` → `make_delta.py` (validates type, whole numbers, `[Range]`/`[Min]`, sign, magnitude, deny list, kit legality; only values that differ from the shipped assets survive) → `publish_delta.py` dry run → `--apply` to **dev** → start a build and compare `bal=` → production only as its own deliberate step. Every publish writes `tools/balance/history/<UTC>-<env>.json` plus `latest-<env>.json`; rollback restores from a history file. History files are not committed unless Maestro asks.
 - **Production** needs Maestro's explicit ask in that same message, a second "publish this to PRODUCTION: yes?" confirmation and the human flag `--confirm-production`. An agent never passes the flag on its own.
 - **Credentials** are the user's environment variables only: `UGS_SERVICE_KEY_ID`, `UGS_SERVICE_SECRET`, `UGS_PROJECT_ID` (the `cloudProjectId` in `ProjectSettings/ProjectSettings.asset`), optional `UGS_ENV_DEV_ID` / `UGS_ENV_PRODUCTION_ID`. Never ask for, print or store them. Gotcha (2026-11-18): the two `UGS_ENV_*_ID` variables must be environment **UUIDs**; set to the names `dev` / `production` they give HTTP 403 "Not authorized". Leave them unset and the tool looks the ids up by name. The service account is created at organization level (Account, Manage organization, Administration, Service Accounts) and given a Remote Config role per project (Admin, Editor, Viewer).
