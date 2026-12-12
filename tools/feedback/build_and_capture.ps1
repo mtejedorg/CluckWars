@@ -5,9 +5,9 @@
 
 .EXAMPLE
   # the acting player's side (here: the Assassin hunting), phone-style HUD
-  powershell -File ".claude/skills/audit-feedback/scripts/build_and_capture.ps1" -Tag k13 -Perk Assassin_Spoiler -Driver '-cw_markshots -cw_touchhud'
+  powershell -File "tools/feedback/build_and_capture.ps1" -Tag k13 -Perk Assassin_Spoiler -Driver '-cw_markshots -cw_touchhud'
   # the affected player's side on the SAME build: a Warrior against three Spoiler bots
-  powershell -File ".claude/skills/audit-feedback/scripts/build_and_capture.ps1" -Tag k13v -NoBuild -Rounds 3 -Perk Warrior_Bully -BotPerks 'Assassin_Spoiler,Assassin_Spoiler,Assassin_Spoiler' -Driver '-cw_markshots -cw_touchhud'
+  powershell -File "tools/feedback/build_and_capture.ps1" -Tag k13v -NoBuild -Rounds 3 -Perk Warrior_Bully -BotPerks 'Assassin_Spoiler,Assassin_Spoiler,Assassin_Spoiler' -Driver '-cw_markshots -cw_touchhud'
 
 .NOTES
   Takes 6 to 9 minutes with a build. Run it in the background and wait for the notification.

@@ -4,8 +4,8 @@
   One call replaces the "start Unity, poll for the XML, grep the log" dance every agent used to rewrite.
 
 .EXAMPLE
-  powershell -File ".claude/skills/audit-feedback/scripts/batch_tests.ps1" -Tag k10 -MinTotal 3850
-  powershell -File ".claude/skills/audit-feedback/scripts/batch_tests.ps1" -Tag k10 -Filter MarkScreenEffectTests
+  powershell -File "tools/feedback/batch_tests.ps1" -Tag k10 -MinTotal 3850
+  powershell -File "tools/feedback/batch_tests.ps1" -Tag k10 -Filter MarkScreenEffectTests
 
 .NOTES
   Exit codes: 0 green, 1 red (failed tests, compile errors, too few tests), 2 could not run (Unity or a client is open).
