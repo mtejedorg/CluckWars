@@ -1,0 +1,25 @@
+{
+  "commit": "a269472b",
+  "note": "counts recorded by mechanical_checks.py --save-baseline",
+  "counts": {
+    "inject_helper": 0,
+    "debug_log": 0,
+    "player_rtt": 2,
+    "mutable_public_registry": 0,
+    "ability_type_checks": 1,
+    "raw_device_input": 3,
+    "ugs_outside_service": 5,
+    "audio_outside_service": 0,
+    "inline_display_style": 63,
+    "find_by_type": 21,
+    "static_instance": 11,
+    "wallclock_in_gameplay": 29,
+    "literal_colours": 133,
+    "networked_members": 111,
+    "rpc_methods": 26,
+    "rpc_without_rpcinfo": 26,
+    "fixedupdate_authority_gate": 13,
+    "largest_runtime_files": 2163,
+    "test_methods": 4843
+  }
+}
