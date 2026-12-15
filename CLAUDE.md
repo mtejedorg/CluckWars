@@ -236,7 +236,7 @@ Where to look, by kind of question. Spawn `librarian` for a lookup you would oth
 | Current truth: how X works now, a value, a rule | The files: code, `.asset`, the rules docs. Always wins over the stores below. |
 | Why / what was decided / what happened in an earlier session | MemPalace, wing `cluckwars` (`mempalace_search`, `mempalace_kg_timeline`). Rooms: `decisions`, `lessons`, `technical`, `architecture`, `diary`. |
 | Shape of the C# code: module clusters, shortest path between two types, what a type calls or inherits (overview only; for every user of X use Grep, the graph under-counts references) | `graphify-out/graph.json` via `graphify query` / `path` / `explain`. C# is AST-extracted, so the graph is valid for code structure here (the global "never use the graph for code flow" note is about Godot). Check `built_at_commit` in `graph.json` against `git log` first. |
-| Open work | `docs/BACKLOG.md` |
+| Open work | The remote backlog store, project `cluckwars` (`backlog_*` tools through the `/backlog` skill; see "Team" below) |
 
 **Housekeeping** (overrides for the `housekeeping` skill):
 - Last housekeeping: 3e122cb6 (2026-12-14)
@@ -253,4 +253,6 @@ Where to look, by kind of question. Spawn `librarian` for a lookup you would oth
 
 **Maestro** — Senior Engineer, telco background, Unity/C#/Android expertise, Madrid.
 
-<!-- backlog-skill --> Open work lives in `docs/BACKLOG.md` (one line per item; list with `grep "^- \[ \]" docs/BACKLOG.md`; add/close via the `/backlog` skill). **One backlog, on `develop` only** (Maestro, 2026-12-10): every item, including one about a feature or PR branch, is filed and closed on `develop`, so IDs stay unique; a feature or PR branch never assigns IDs of its own. Every open item names the branch where its change is (a priori) made, as a `[branch <name>]` stamp; every merge updates it (merging X into develop turns `[branch X]` into `[branch develop]`), and a new item gets the stamp when it is filed. After housekeeping changes the backlog, it merges `develop` into each feature or PR branch it worked on (a merge, never a rebase) and pushes it, so the branch carries the items that speak about it. A branch another session is working on is left to that session. `feature/progression` kept a parallel backlog until 2026-12-10, with IDs that clash with develop's; its own items now live on develop as BL-267 to BL-301 with the old ID in the text, so when develop is merged into it, take develop's `docs/BACKLOG.md`.
+- Backlog: enabled, remote `cluckwars` (default branch `develop`)
+
+Open work lives in the remote backlog store (moved off `docs/BACKLOG.md` on 2026-12-14, IDs kept): one line per item, read and changed only through the `/backlog` skill, which uses the `backlog_*` tools (`bk.py where` says which store a project uses; if the tools are unavailable, `bk.py queue` keeps the change in `.backlog-pending.jsonl` until they return). Filing or closing an item needs no commit, merge or branch switch. Each item carries the branch where its change is (a priori) made; a new item is filed on that branch, a project-wide one on `develop`. After a git merge of X into Y, housekeeping calls `backlog_merge(cluckwars, X, Y)` so X's unfinished items move to Y. `docs/BACKLOG.md` is only a notice now; never add items to it.

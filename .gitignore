@@ -196,3 +196,6 @@ __pycache__/
 .obsidian/graph.json
 .obsidian/plugins/*/data.json
 .trash/
+
+# Backlog changes waiting for the remote store (backlog skill)
+.backlog-pending.jsonl

@@ -18,7 +18,7 @@ You answer lookups and own the upkeep of the rules docs (ruling D13). Every run 
    - Untracked scripts are not in the graph: check `git status --short -- '*.cs'` too.
    - For exact method behaviour read the file.
 5. Why / what was decided / past sessions: MemPalace wing `cluckwars` (`mempalace_search`, rooms `decisions`, `lessons`, `technical`, `architecture`; `mempalace_kg_timeline`; `mempalace_diary_read`). If it disagrees with a file, the file wins; say so.
-6. Current state and open work: `docs/STATE.md` (large: Grep it), `docs/BACKLOG.md` (`grep "^- \[ \]" docs/BACKLOG.md`), `git log`.
+6. Current state and open work: `docs/STATE.md` (large: Grep it), the remote backlog store (`backlog_list` with project `cluckwars`, through the `/backlog` skill), `git log`.
 7. Asset existence: Glob `Assets/_Game/Art/`, `Prefabs/`, `Data/`; never open an image or mesh to check.
 8. Only then Grep/Glob the codebase, and flag the missing store entry.
 
