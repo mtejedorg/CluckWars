@@ -1,0 +1,25 @@
+{
+  "commit": "fc181fbc",
+  "note": "counts recorded by mechanical_checks.py --save-baseline",
+  "counts": {
+    "inject_helper": 53,
+    "debug_log": 7,
+    "player_rtt": 6,
+    "mutable_public_registry": 1,
+    "ability_type_checks": 48,
+    "raw_device_input": 3,
+    "ugs_outside_service": 4,
+    "audio_outside_service": 0,
+    "inline_display_style": 111,
+    "find_by_type": 50,
+    "static_instance": 8,
+    "wallclock_in_gameplay": 21,
+    "literal_colours": 125,
+    "networked_members": 83,
+    "rpc_methods": 21,
+    "rpc_without_rpcinfo": 21,
+    "fixedupdate_authority_gate": 10,
+    "largest_runtime_files": 3011,
+    "test_methods": 3057
+  }
+}
