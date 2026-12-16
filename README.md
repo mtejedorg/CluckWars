@@ -1,147 +1,101 @@
 # 🐔 Cluck Wars
 
-A 4-player free-for-all arena game. Collect food, bank it at your base, steal from your rivals. Matches last 45 seconds and nobody has hit points.
+**Four chickens, one farm, forty-five seconds.** A fast four-player free-for-all for PC and mobile: collect food, bank it at your base, and rob everyone else blind before the clock runs out. No health bars, no grinding a rival down: every fight is about taking their food and buying time.
 
-**Status:** In development. The first human playtest is the next step.
+![Mid-match capture with the touch layout](docs/site/assets/hero.jpg)
 
-**Site:** <https://mtejedorg.github.io/CluckWars/> (mechanics and tech pages, built from the docs below)
-
----
-
-## Quick Links
-
-- **[Game Design Document (GDD v0.4)](./docs/GDD.md)** — control and steal model, Solo Clear Time axiom, tiered map, class specializations, abilities. This is the authority when documents disagree.
-- **[Technical Design Document (TDD v0.1)](./docs/TDD.md)** — Fusion 2, Zenject, UGS, architecture. Written in May 2026; where it disagrees with the GDD (hit points, tick rate), the GDD wins.
-- **[Art Direction](./docs/ART.md)** — visual style, characters, UI, colors
-- **[Development Roadmap](./docs/ROADMAP.md)** — milestones from bootstrap to demo
+**Play-ready alpha** on Windows and Android (Google Play internal testing) · **Site:** <https://mtejedorg.github.io/CluckWars/> · [Mechanics](https://mtejedorg.github.io/CluckWars/mechanics.html) · [Tech](https://mtejedorg.github.io/CluckWars/tech.html)
 
 ---
 
-## Game Overview
+## Why it is worth a look
 
-### The Pitch
-Four chickens, one farm, forty-five seconds. Collect food, bank it at your base, and rob everyone else blind before the clock runs out. No health bars, no grinding a rival down: every fight is about taking their food and buying time.
-
-### Core Loop
-1. Pick a class, a specialization and abilities
-2. Spawn at your base corner
-3. Farm the tiered food piles (stand on a pile and Peck)
-4. Carry the food home and deposit it at your base
-5. Steal from loaded rivals, control them, defend your haul
-6. First to bank **40 food** wins. If nobody does, the most food banked at **45 seconds** wins. A tie at the top that KOs do not settle crowns every tied bird.
-
-### The map
-80 food in total (twice the win target): four 5-food piles at the doorsteps, four 10-food piles at the contested edges, one 20-food pile in the centre. Piles do not respawn. Eight radial walls with one opening each make a safe lap and a risky lap.
-
-### The last 10 seconds
-Once per round, with 10 seconds left, one of four events fires: Golden Pile, Underdog Surge, Bounty on the Leader or Restock.
-
-### Platforms
-- **Windows** (primary dev target)
-- **Android** (mobile target, also a valid host)
-- **iOS** (after the demo)
-
-### Rendering
-- **2.5D** — real 3D meshes, orthographic isometric camera
-- **Pipeline** — Universal Render Pipeline (URP)
-- **Characters** — chunky, exaggerated proportions
-- **Map** — dark, desaturated tones; characters pop with bright, warm colors
+- **A match a minute.** 45-second rounds, first to bank 40 food wins. Short enough for a bus stop, dense enough that every second is a decision: farm, carry, steal or defend.
+- **Combat that is about the economy, not hit points.** There is no basic attack and no health. Every interaction is a steal or a control effect (slow, stuck, stun), so a won fight turns straight into food.
+- **Readable on a phone, deep on a PC.** One stick and four ability buttons. Eight specializations with fixed four-ability kits give each bird a clear identity that reads at a glance.
+- **Balanced by measurement, not by feel alone.** Every class stat is solved against a Solo Clear Time target and checked by the Balance Oracle, a pure-C# match simulator that plays thousands of four-chicken matches on the real map with the shipped data.
+- **Built to grow.** Networking, backend, audio, input and logging sit behind interfaces, so the jump from the current peer-hosted mode to dedicated servers, live services and progression is a planned path, not a rewrite.
 
 ---
 
-## Character Classes
+## The game
 
-Every stat is solved against a Solo Clear Time target: a naked chicken, alone on the map, banks the win target in a fixed time over a fixed number of base trips. A pure-C# simulator, the Balance Oracle, checks it.
-
-| Class | Cargo | Solo Clear Time | Trips | Role |
-|---|---|---|---|---|
-| **Fatty** | 35 | 30 s | 2 | Payload: one huge sweep, barely returns |
-| **Speedy** | 10 | 30 s | 4 | Throughput: many small loads, roams wide |
-| **Warrior** | 14 | 35 s | 3 | The ability class: mid stats, leans on the kit |
-| **Assassin** | 10 | 40 s | 4 | Denial: cannot forage, robs and executes |
-
-### Specializations
-Each class offers two, chosen once at character select. A specialization grants a passive and, for five of the eight, a signature ability.
-
-| Class | Specializations |
+| | |
 |---|---|
-| **Warrior** | The Brute (steals 40% more; signature Scrap), The Relentless (every move except Peck recharges 25% faster; signature Headbutt) |
-| **Speedy** | The Agile (stuns, getting stuck and timed slows end 40% sooner), The Anxious (immune to pile and collision slows) |
-| **Fatty** | The Hauler (carries at least a full win's worth), The Boulder (knockback cut by 75%; signature Ground Quake) |
-| **Assassin** | The Reaper (banks a bonus if the clock expires with no winner; signature Death Mark), The Burglar (steals 1.6× more; signature Sneaky Steal) |
+| Players | 4, free-for-all, any mix of humans and CPU birds |
+| Match | 45 s, or until someone banks 40 food |
+| Map | 140 food in tiered piles that never respawn; radial walls with one opening each make a safe lap and a risky lap |
+| Last 10 seconds | One comeback event per round: Golden Pile, Underdog Surge or Restock |
+| Ties | Food, then KOs; a true tie crowns every bird at the top |
 
-Three signatures (Agile, Anxious, Hauler) are not assigned yet.
+### Four classes, eight specializations
 
----
+| Class | Fantasy | Specializations |
+|---|---|---|
+| **Fatty** | "Slow, but it all fits in the beak." One huge sweep, barely returns. | Bulwark, Hoarder |
+| **Speedy** | "If you can't catch me, you can't rob me." Many small loads, roams wide. | Featherfoot, Slippery |
+| **Warrior** | "The farm is a battlefield." Mid stats, leans on the kit. | Bully, Enforcer |
+| **Sneaky** | "Blink and your food is gone." Never farms: robs, hunts and executes. | Spoiler, Thief |
 
-## Abilities
+Each specialization grants a passive and a fixed kit of four abilities in a fixed slot order (income, movement, flex, main attack). Exact numbers, read from the shipped game data, are on the [mechanics page](https://mtejedorg.github.io/CluckWars/mechanics.html).
 
-29 abilities. Egg Shell is the one ability every class can equip. Peck is pre-equipped for the three forager classes (the Assassin cannot forage). Every other ability belongs to one class. Every player has four active slots. Moves fire on release, with an instant preview while the button is held.
-
-- **Shared (2):** Peck, Egg Shell
-- **Warrior (6):** Cluck Shock, Dive Bomb, Headbutt, Ruffle, Scrap, Wing Slam
-- **Speedy (6):** Dust Kick, Feather Aura, Feather Trap, Feint, Quick Drop, Speed Burst
-- **Fatty (7):** Belly Flop, Ground Quake, Immovable, Roll & Push, Sticky Egg, Spine Coat, Turtle Mode
-- **Assassin (8):** Ambush, Doppelganger, Invisibility, Death Mark, Shadowstep, Smoke Roost, Snatch, Sneaky Steal
-
-**Steal** is capped three ways: `min(steal value, free space, defender cargo)`. **Control** is a ladder: Slowed, Stuck, Stunned. **Death Mark** is the Assassin's execute, one button pressed twice: mark an isolated rival, wait for a stun, press again to take everything they carry.
-
-Full tables, cooldown tiers and the exact values are on the [mechanics page](https://mtejedorg.github.io/CluckWars/mechanics.html) and in [the GDD](./docs/GDD.md).
+![Gear Up screen](docs/site/assets/loadout.jpg)
 
 ---
 
-## Tech Stack
+## What is built
 
-- **Engine:** Unity 6000.3 LTS (Unity 6)
-- **Render Pipeline:** Universal Render Pipeline (URP)
-- **Networking:** Photon Fusion 2, Shared Mode now, Server Mode after funding
-- **DI Framework:** Zenject (Extenject)
-- **Backend:** Unity Gaming Services behind `IUGSService` (a null implementation can be forced with `UGS_DISABLED`)
-- **Audio:** Unity Audio behind `IAudioService`
-- **Architecture:** MonoBehaviour (no ECS/DOTS)
+- **Full match loop** online and offline: lobby, character select, 3-2-1 intro, HUD, end screen, play again.
+- **Online multiplayer** with Photon Fusion 2 in Shared Mode (any device can host), plus solo games against CPU birds that play every kit.
+- **Eleven abilities and eight specialization passives**, all data-driven ScriptableObjects, with instant preview on hold, fire on release, touch and gamepad input.
+- **Feedback layer**: floating pops, steal kernels, rival tags and status badges, each tested and documented.
+- **Balance tooling**: the Balance Oracle, a match simulator, a delta format for balance proposals and a Kit Lab page to tune kits.
+- **One-button builds** for Windows, Android APK and the Play Store bundle, with build numbers and release-candidate tags.
+- **4,600+ automated EditMode tests** plus Python tests for the balance tools.
 
-Networking, UGS, audio, input and logging all sit behind interfaces. See the [tech page](https://mtejedorg.github.io/CluckWars/tech.html).
+## Where it goes next
 
----
+The demo is a base, not the full game. The planned paths are documented in the repository:
 
-## Project Structure
-
-```
-/Assets
-├── _Game/
-│   ├── Scripts/
-│   │   ├── Networking/
-│   │   ├── Gameplay/
-│   │   ├── Abilities/
-│   │   ├── Input/
-│   │   ├── Audio/
-│   │   ├── Services/
-│   │   ├── Visuals/
-│   │   ├── Installers/
-│   │   └── UI/
-│   ├── Data/
-│   ├── Prefabs/
-│   ├── Scenes/
-│   └── Art/
-└── Plugins/
-```
+1. **Playtesting** with humans to tune the feel and the arena size ([roadmap](docs/ROADMAP.md)).
+2. **Progression and onboarding**: a progression system (ramp, identity, journal, weekly goals) already exists on its own branch and returns after the alpha.
+3. **Dedicated servers**: Photon Fusion Server Mode for authoritative online play ([ADR 0002](docs/adr/0002-server-mode-migration-plan.md)).
+4. **Live services**: Unity Gaming Services behind `IUGSService` for accounts, economy and remote config.
+5. **iOS**: the Xcode export is supported and switched off until a Mac build is set up.
 
 ---
 
-## Where it stands
+## Tech
 
-**Shipped (GDD §13):** Balance Oracle, tiered 80-food map with walls, control and steal combat, the 29-ability pool, ability input rework (instant preview, fizzle, cancel, gamepad), steal-proof state, ties at the top.
+| Layer | Choice |
+|---|---|
+| Engine | Unity 6 (6000.3 LTS), C#, URP, orthographic isometric camera |
+| Networking | Photon Fusion 2: Shared Mode now, Server Mode after funding |
+| Architecture | MonoBehaviour, Zenject (Extenject) dependency injection, UI Toolkit menus |
+| Backend | Unity Gaming Services behind `IUGSService` |
+| Platforms | Windows and Android; iOS export ready |
 
-**Known gaps:** three specialization signatures are unassigned, the endgame rule beyond the last-10-seconds event is deferred, and the arena is probably too big for four players in 45 seconds. A human playtest is the next step and has to answer the last one.
+Gameplay code never calls Fusion, UGS, Unity input or audio directly; each sits behind an interface bound in one installer. More on the [tech page](https://mtejedorg.github.io/CluckWars/tech.html).
+
+## How it is made
+
+Cluck Wars is designed and built solo by Maestro with AI coding agents (Claude Code). The agents plan, implement, review and test under written rules (`docs/CONVENTIONS.md`), drive the Unity Editor through a Unity MCP bridge, and keep the design, state and backlog documents current after every change. The repository is the record of that workflow: about 700 commits in under two months, with every decision traceable in `docs/`.
 
 ---
+
+## Documentation
+
+| If you want… | Read |
+|---|---|
+| The design and its reasoning | [GDD](docs/GDD.md) · [Art direction](docs/ART.md) |
+| The technical design | [TDD](docs/TDD.md) · [Architecture](docs/ARCHITECTURE.md) · [ADRs](docs/adr/) |
+| Where the project stands today | [State](docs/STATE.md) · [Roadmap](docs/ROADMAP.md) · [Backlog](docs/BACKLOG.md) |
+| How to build and test | [Testing](docs/TESTING.md) |
 
 ## Team
 
-**Maestro** — Senior Engineer, telco background, Unity/C#/Android expertise, Madrid
-
----
+**Maestro**: game designer and developer. Senior engineer with a telco background; Unity, C# and Android. Madrid.
 
 ## License
 
-(TBD)
+All rights reserved (license to be decided).
