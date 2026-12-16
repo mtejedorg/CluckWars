@@ -19,4 +19,4 @@ Scope: chicken models, arena props, food pile models, ability meshes.
 - LOD0 full, LOD1 50% triangles, LOD2 25% triangles; LOD Group settings go in the prefab.
 
 ## Unity import settings to specify
-- Scale Factor, Mesh Compression, Generate Lightmap UVs, Animation Type (Humanoid for chickens).
+- Scale Factor, Mesh Compression, Generate Lightmap UVs, Animation Type (Generic for chickens, never Humanoid: docs/STATE.md).
