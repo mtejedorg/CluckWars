@@ -143,6 +143,7 @@ namespace CluckWars.Balance
 
             // Priority 2b: THE LOOT MARK. Walk to the marked rival at any distance and keep Steal for it.
             if (lootThief && ChaseMarked(v, me, abilities, arrival, out var lootIntent)) return lootIntent;
+            if (lootThief) SpendStealToMoveMark(v, me, abilities);   // BL-240, the game bot's TrySpendStealToMoveMark; no return
 
             // Priority 3: HUNT / STALK.
             if (_prey >= 0 && Engage(v, me, abilities, arrival, out var engageIntent)) return engageIntent;
@@ -638,7 +639,8 @@ namespace CluckWars.Balance
             for (int a = 0; a < abilities.Length; a++)
                 if (abilities[a].Job == AbilityJob.Steal) { reach = abilities[a].Reach * BotTactics.CommitReachFraction; break; }
             bool catchable = BotLootRules.CanIntercept(Vector2.Distance(me.Pos, baseCentre), Vector2.Distance(m.Pos, baseCentre), v.Rules.KeepOutRadius,
-                reach, v.Kits[seat].Farm.MoveSpeed, v.Kits[mark].Farm.MoveSpeed * (1f - m.Slowdown), Vector2.Distance(me.Pos, m.Pos));
+                reach, v.Kits[seat].Farm.MoveSpeed, v.Kits[mark].Farm.MoveSpeed * BotLootRules.MarkSpeedFactor(m.Stunned ? ControlVfx.Stunned : ControlVfx.None, 1f - m.Slowdown),
+                Vector2.Distance(me.Pos, m.Pos));
             return BotLootRules.Pursue(m.Present && !m.Removed, m.Known, m.Shelled, behind, catchable);
         }
 
@@ -666,6 +668,18 @@ namespace CluckWars.Balance
             _state = State.Hunt;
             intent = Finish(v, Reach(me.Pos, m.Pos, arrival), -1);
             return true;
+        }
+
+        // BL-240: an Overdue mark the bot does not pursue moves only once Steal is on cooldown, so Steal goes on any rival in reach.
+        private void SpendStealToMoveMark(MatchView v, in SeatView me, MatchAbility[] abilities)
+        {
+            if (me.Stunned || _cast >= 0) return;
+            int slot = -1;
+            for (int a = 0; a < abilities.Length; a++) if (abilities[a].Job == AbilityJob.Steal) { slot = a; break; }
+            if (slot < 0) return;
+            if (BotLootRules.SpendStealToMoveMark(me.LootOverdue, IsPursuingMark(v, me, abilities), Ready(me, slot))
+                && AnyRivalInRange(v, me, abilities[slot]))
+                _cast = slot;
         }
 
         // ---- hunting ----

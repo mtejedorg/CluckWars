@@ -322,6 +322,7 @@ namespace CluckWars.Gameplay
             // Priority 2b: THE LOOT MARK — walk to the marked rival at any distance and keep Steal for it (BotLootRules).
             if (lootThief && TryChaseMarked())
                 return;
+            if (lootThief) TrySpendStealToMoveMark();   // no return: the ordinary rules still choose where to walk
 
             // Priority 3: HUNT / STALK — the most VALUABLE rival in reach, which is very
             // often not the nearest one. Empty-handed rivals are only worth attacking
@@ -718,7 +719,7 @@ namespace CluckWars.Gameplay
             }
             Vector3 me = _controller.transform.position;
             return BotLootRules.CanIntercept(Vector2.Distance(new Vector2(me.x, me.z), centre), Vector2.Distance(new Vector2(markPos.x, markPos.z), centre),
-                config.BaseKeepOutRadius, reach, EstimateMoveSpeed(), mark.Stats.MoveSpeed * SlowFactorOf(mark), Planar.Distance(me, markPos));
+                config.BaseKeepOutRadius, reach, EstimateMoveSpeed(), mark.Stats.MoveSpeed * BotLootRules.MarkSpeedFactor(mark.ControlFlags, SlowFactorOf(mark)), Planar.Distance(me, markPos));
         }
 
         // The marked bird's slow: exact where this peer simulates it, else estimated from the replicated flags (BL-252).
@@ -758,6 +759,43 @@ namespace CluckWars.Gameplay
             if (_state != _prevState)
                 _log?.Debug(Source, $"{Who} → Hunt (loot mark on {mark.name}, {dist:0.0} m).");
             return true;
+        }
+
+        /// <summary>
+        /// BL-240: the loot mark is Overdue and the bot does not pursue it (uncatchable, shelled, behind its wall, given up): cast Steal on the nearest rival
+        /// in reach, whatever it carries, so Steal goes on cooldown and the mark moves (<see cref="BotLootRules.SpendStealToMoveMark"/>). Nobody in reach:
+        /// nothing this think.
+        /// </summary>
+        private void TrySpendStealToMoveMark()
+        {
+            if (_abilities == null || _loot == null || _loot.State != LootState.Overdue) return;
+            int slot = AbilityController.InvalidSlot;
+            for (int i = 0; i < _abilities.EquippedSlotCount; i++)
+                if (_abilities.GetSlot(i).Is(AbilityJob.Steal)) { slot = i; break; }
+            if (slot == AbilityController.InvalidSlot) return;
+            var steal = _abilities.GetSlot(slot);
+            if (!BotLootRules.SpendStealToMoveMark(true, TryGetPursuedMark(out _, out _), _abilities.IsReady(slot) && steal.IsUsable(_controller))) return;
+
+            float reach = BotTactics.EffectiveReach(steal);
+            ChickenController best = null;
+            float bestDist = float.MaxValue;
+            var all = ChickenController.ActiveControllers;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var rival = all[i];
+                if (rival == null || rival == _controller || rival.Cargo == null) continue;
+                if (rival.Combat != null && rival.Combat.IsRemoved) continue;
+                var sight = Sight(rival);
+                if (sight.GivenUp || sight.Hidden) continue;
+                float dist = Planar.Distance(_controller.transform.position, sight.Position);
+                if (dist > reach || dist >= bestDist) continue;
+                if (!steal.WouldAffect(_controller, rival)) continue;
+                if (steal.IsDirectionalAim && !BotTactics.IsAimedWellEnough(steal, _controller.transform.forward, sight.Position - _controller.transform.position)) continue;
+                best = rival;
+                bestDist = dist;
+            }
+            if (best != null && _abilities.BotTryActivate(slot))
+                _log?.Debug(Source, $"{Who} cast Steal (slot {slot}) on {best.name} ({bestDist:0.0} m) to move an overdue loot mark it does not pursue (BL-240).");
         }
 
         /// <summary>

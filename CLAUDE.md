@@ -68,13 +68,13 @@ writes the spec, naming the covering rule IDs. (3) *Build*: the specialist imple
 its report with a "Docs upkeep" line. (4) *Review*: `code-architect`, or `qa-reviewer` for
 risky diffs. (5) *Docs*: `librarian` brings `docs/FILE_STRUCTURE.md` and the rules docs in line
 (it is the only agent that edits them). (6) *Close*: `docs/STATE.md`, then the `housekeeping`
-skill (commit, MemPalace wing `cluckwars`, graphify flag).
+skill (commit, backlog, MemPalace wing `cluckwars`).
 
 **Every agent brief is built with the `prompt-master` skill** before the `Agent` call
 (CODE-PROC-07), and an implementation brief follows CODE-PROC-08.
 
 **Models: Fable plans and reviews the architecture; otherwise it is an escalation** (Maestro, 2026-12-10). The
-policy has one home, the "Model policy" paragraph of `~/.claude/CLAUDE.md` (tracked copy of the
+policy has one home, the "Model policy" paragraph of `~/.claude/rules/agents.md` (tracked copy of the
 rule: CODE-PROC-03). In short: every agent here has its model in its frontmatter (`fable` for
 `code-architect`, which plans and reviews every diff against the architecture; `opus` for
 `qa-reviewer` (code-level review), `oracle` and `mechanics-designer`, and for the audit lenses;
@@ -178,8 +178,8 @@ etc.) aren't relevant to this Unity/C# project and aren't routed to.
 - **Blender MCP** (`mcp__blender__*`) — 3D mesh work, rigging, LOD reduction.
 - **assetforge skill** — 2D/3D art generation via ComfyUI (Flux, SDXL, TripoSR).
 - **cravify skill** — hybrid Claude+Antigravity. **Only when Maestro asks for it by name** (its usage limit is exhausted since 2026-09-24); otherwise implement via `senior-dev` and the `developer-sonnet` / `developer-haiku` implementers.
-- **housekeeping skill** — end-of-session sync (commit, MemPalace, graphify flag). Wing, rooms and what counts as structural: "Knowledge routing and housekeeping" below.
-- **MemPalace** (`mcp__mempalace__*`, wing `cluckwars`) for decisions and history; **graphify** (`graphify-out/graph.json`) for C# structure. Routing table: "Knowledge routing and housekeeping" below.
+- **housekeeping skill** — end-of-session sync (commit, backlog, MemPalace). Wing, rooms and what counts as structural: "Knowledge routing and housekeeping" below.
+- **MemPalace** (the `mempalace` skill and tools, wing `cluckwars`) for decisions and history; the **code graph** (the `graphify` skill and `graph` tools, built on the brain server from pushed commits) for C# structure. Neither is installed locally. Routing table: "Knowledge routing and housekeeping" below.
 
 ---
 
@@ -187,7 +187,7 @@ etc.) aren't relevant to this Unity/C# project and aren't routed to.
 
 Numbers can change without an app update. `BalanceBook` (`Assets/_Game/Scripts/Balance/BalanceBook.cs`, ARCH-DATA-14) applies a schema-1 JSON **delta** from UGS Remote Config key `balance` over the shipped ScriptableObjects at runtime. No delta, or an empty one, plays the shipped numbers (`bal=5465b825`); `bal=<hash>` shows in the Session log line and the F1 HUD, so a build proves which delta it runs.
 
-- **Driver:** the user-level `/balance` skill (`~/.claude/skills/balance/SKILL.md`): `kitlab` (build/refresh the Kit Lab artifact `https://claude.ai/artifact/BfxAferJSCtfC7qPi6Gagb`, capabilities `db` + `user`, never change them), `publish [dev|production]`, `reset`, `read`, `apply`. All logic is in `tools/balance/` (scripts table: `docs/TESTING.md` "Publishing a balance delta"); never reimplement a script.
+- **Driver:** the shared `/balance` skill, with this project's facts in `.claude/facts/balance.md` (scripts, page, environments, deny list, one-time setup): `page` or `kitlab` (build/refresh the Kit Lab artifact `https://claude.ai/artifact/BfxAferJSCtfC7qPi6Gagb`, capabilities `db` + `user`, never change them), `publish [dev|production]`, `reset`, `read`, `apply`. All logic is in `tools/balance/` (scripts table: `docs/TESTING.md` "Publishing a balance delta"); never reimplement a script.
 - **Flow:** Kit Lab database → `kitlab_to_proposal.py` → `make_delta.py` (validates type, whole numbers, `[Range]`/`[Min]`, sign, magnitude, deny list, kit legality; only values that differ from the shipped assets survive) → `publish_delta.py` dry run → `--apply` to **dev** → start a build and compare `bal=` → production only as its own deliberate step. Every publish writes `tools/balance/history/<UTC>-<env>.json` plus `latest-<env>.json`; rollback restores from a history file. History files are not committed unless Maestro asks.
 - **Production** needs Maestro's explicit ask in that same message, a second "publish this to PRODUCTION: yes?" confirmation and the human flag `--confirm-production`. An agent never passes the flag on its own.
 - **Credentials** are the user's environment variables only: `UGS_SERVICE_KEY_ID`, `UGS_SERVICE_SECRET`, `UGS_PROJECT_ID` (the `cloudProjectId` in `ProjectSettings/ProjectSettings.asset`), optional `UGS_ENV_DEV_ID` / `UGS_ENV_PRODUCTION_ID`. Never ask for, print or store them. Gotcha (2026-11-18): the two `UGS_ENV_*_ID` variables must be environment **UUIDs**; set to the names `dev` / `production` they give HTTP 403 "Not authorized". Leave them unset and the tool looks the ids up by name. The service account is created at organization level (Account, Manage organization, Administration, Service Accounts) and given a Remote Config role per project (Admin, Editor, Viewer).
@@ -206,6 +206,7 @@ Limits (name 30, short description 80, full description 4000, release notes 500 
 ## Build + test
 
 - `Cluck Wars / Build / Windows + Android` (`Ctrl+Shift+B`) in the Unity Editor builds both targets to `Builds/`.
+- **Keep only the latest build of each type** (Maestro, 2026-12-10). Whenever you generate a build, once the new one has succeeded, delete the previous one of the same type (same platform, format and variant: Windows, Windows-dev, Android APK, Play AAB, each map variant). Ask Maestro about the old symbols (`*.symbols.zip`, `*_mapping.txt`, `*_BackUpThisFolder_*`); **by default keep them** (no answer means keep), moved to `Builds/symbols/` named by version.
 - F1 in-game toggles the Debug HUD.
 - `adb logcat -s Unity:* CluckWars:*` for Android device logs.
 - **Unity MCP** (Open-source `IvanMurzak/Unity-MCP`) is configured — agents can call Unity Editor APIs directly (scene inspection, asset queries, etc.). See `docs/UNITY_MCP_GUIDE.md` for setup and architecture details.
@@ -228,22 +229,24 @@ Full diagnostic playbook: `docs/TESTING.md`.
 
 ## Knowledge routing and housekeeping
 
-Where to look, by kind of question. Spawn `librarian` for a lookup you would otherwise re-derive.
+Where to look, by kind of question. Ask the graph and MemPalace before grepping the repository; spawn `librarian` for a lookup you would otherwise re-derive.
 
 | Question | Source |
 |---|---|
 | Current truth: how X works now, a value, a rule | The files: code, `.asset`, the rules docs. Always wins over the stores below. |
 | Why / what was decided / what happened in an earlier session | MemPalace, wing `cluckwars` (`mempalace_search`, `mempalace_kg_timeline`). Rooms: `decisions`, `lessons`, `technical`, `architecture`, `diary`. |
-| Shape of the C# code: module clusters, shortest path between two types, what a type calls or inherits (overview only; for every user of X use Grep, the graph under-counts references) | `graphify-out/graph.json` via `graphify query` / `path` / `explain`. C# is AST-extracted, so the graph is valid for code structure here (the global "never use the graph for code flow" note is about Godot). Check `built_at_commit` in `graph.json` against `git log` first. |
-| Open work | `docs/BACKLOG.md` |
+| Shape of the C# code: where a type lives, module clusters, shortest path between two types, what a type calls or inherits (overview only; for every user of X use Grep, the graph under-counts references) | The code graph on the brain server, through the `graph` tools (the `graphify` skill gives the project path; one graph per pushed branch). C# is AST-extracted, so the graph is valid for code structure here. It lags the session: check the commit `graph_stats` names against `git log` and read the code for anything newer. |
+| Does this asset exist already? | The folder's `MANIFEST.md` (`Assets/_Game/Art/UI/Frames`, `Assets/_Game/Audio/*`) and the data map in `docs/FILE_STRUCTURE.md`, before generating anything new. |
+| Open work | The remote backlog store, project `cluckwars` (`backlog_*` tools through the `/backlog` skill; see "Team" below) |
 
 **Housekeeping** (overrides for the `housekeeping` skill):
-- Last housekeeping: ca2ff41c (2026-12-10)
+- Last housekeeping: 3e122cb6 (2026-12-14)
+- MemPalace: enabled, wing `cluckwars`
+- graphify: enabled (server)
 - MemPalace: file into wing `cluckwars` (lower case, never `CluckWars`), one drawer per decision or lesson, `[LOCKED YYYY-MM-DD] title` format. Rationale and pointers only; never copy file content, never run `mempalace mine` here, never file anything containing a key or token.
-- **Filing knowledge (Maestro, 2026-11-20): the agent decides and runs `/housekeeping` itself, no hooks, no schedules.** Run the `housekeeping` skill without being asked when a natural milestone is reached: the final commit of a piece of work, a merge (including a fast-forward of `develop`), a release or tag, a finished audit or decision round, or when the big work of the session is done. Skip it, and say so, when the session made no decision or lesson. Housekeeping's goal is a clean tree with every change stored where it belongs ("guardar cada cosa en su sitio"). It sorts the uncommitted changes by the branch each belongs to, not by the branch that happens to be checked out: project-wide config, rules and docs (CLAUDE.md, the rules docs, BACKLOG) go to `develop`; a feature's or PR's work goes to that feature or PR branch; a fix to the released build goes to a branch from `main`. It commits each group on its branch (switching branch only with a clean tree, never stashing or resetting other sessions' work), pushes each of those branches to its own upstream (`git push origin <local>:<upstream>` when the names differ), and returns to the branch it started on. Never a force-push, never a direct push to `main` (Maestro, 2026-11-23, "el push debería hacerlo el housekeeping"; 2026-12-10, "no debería pushear siempre a develop, sino a la que proceda ... dejar el árbol limpio"). This overrides the skill's "never push". MemPalace's own Claude Code hooks are NOT installed (they mine the whole transcript folder into one wing and mis-derive the wing on Windows), and the automatic raw sweep and curation agent that were built are paused (BL-198, both scheduled tasks disabled). `cleanupPeriodDays` is 3650 in `~/.claude/settings.json` (default 30).
-- **Usage rules:** every curated MemPalace lookup passes `wing=cluckwars` (an unfiltered search is allowed only for a deliberate cross-project question). Raw captures live only in the raw palace; read them only when asked "what happened in session N", never as a source of decisions. A drawer holds a rationale plus a pointer (path, commit hash), never structure ("X calls Y"), state or values: the files, `git log` and `docs/STATE.md` answer those, and the graph is rebuilt on every commit. Never write MemPalace exports or session captures into the repo or `docs/` (graphify would ingest them). Never run `mempalace mine`, `sync` or `repair` without Maestro asking. Drawers are never linked to graph node ids. Review `~/.mempalace/curation/proposals-*.md` when `/housekeeping` runs and file the approved ones.
-- The graph updates itself: graphify's git hooks (`python -m graphify hook install`, in `.git/hooks`, per clone) re-extract changed code after every commit and checkout, detached, no LLM. If `graph_state.py` still says stale, run `python -m graphify update .` (about 2 minutes).
-- Structural change (what makes the graph stale if the hook did not run): a `.cs` file added, deleted or moved, an `.asmdef`/`.asmref` change, a new `Scripts/` folder. Flag the token-costing `/graphify . --update` only when docs the graph reads changed a lot.
+- **Filing knowledge: the agent runs `/housekeeping` itself at natural milestones, no hooks, no schedules** (the milestones are in the global rules, `rules/core.md`, moved there on 2026-12-15). Housekeeping's goal is a clean tree with every change stored where it belongs ("guardar cada cosa en su sitio"). It sorts the uncommitted changes by the branch each belongs to, not by the branch that happens to be checked out: project-wide config, rules and docs (CLAUDE.md, the rules docs, BACKLOG) go to `develop`; a feature's or PR's work goes to that feature or PR branch; a fix to the released build goes to a branch from `main`. It commits each group on its branch (switching branch only with a clean tree, never stashing or resetting other sessions' work), pushes each of those branches to its own upstream (`git push origin <local>:<upstream>` when the names differ), and returns to the branch it started on. Never a force-push, never a direct push to `main` (Maestro, 2026-11-23, "el push debería hacerlo el housekeeping"; 2026-12-10, "no debería pushear siempre a develop, sino a la que proceda ... dejar el árbol limpio"). This overrides the skill's "never push". MemPalace lives on the brain server; nothing of it is installed here, and housekeeping files its drawers without asking (Maestro, 2026-12-15: "es un housekeeping automático"); closing backlog items and merges still need his words.
+- **Usage rules:** every curated MemPalace lookup passes `wing=cluckwars` (an unfiltered search is allowed only for a deliberate cross-project question). Raw captures live only in the raw palace; read them only when asked "what happened in session N", never as a source of decisions. A drawer holds a rationale plus a pointer (path, commit hash), never structure ("X calls Y"), state or values: the files, `git log` and `docs/STATE.md` answer those, and the graph is rebuilt on every push. Never write MemPalace exports or session captures into the repo or `docs/` (the graph would ingest them). Never run `mempalace mine`, `sync` or `repair` without Maestro asking. Drawers are never linked to graph node ids.
+- The graph updates itself on the server after every push (no local `graphify-out/`, no git hooks, no local `graphify` run). Unpushed commits are never in it. A structural change is a `.cs` file added, deleted or moved, an `.asmdef`/`.asmref` change or a new `Scripts/` folder: until it is pushed and rebuilt, read the code instead of the graph.
 - Test command: the EditMode suite through `TestRunnerApi` from `script-execute` (polled result file); the MCP `tests-run` times out on the full suite.
 
 ---
@@ -252,4 +255,6 @@ Where to look, by kind of question. Spawn `librarian` for a lookup you would oth
 
 **Maestro** — Senior Engineer, telco background, Unity/C#/Android expertise, Madrid.
 
-<!-- backlog-skill --> Open work lives in `docs/BACKLOG.md` (one line per item; list with `grep "^- \[ \]" docs/BACKLOG.md`; add/close via the `/backlog` skill). **One backlog, on `develop` only** (Maestro, 2026-12-10): every item, including one about a feature or PR branch, is filed and closed on `develop`, so IDs stay unique; a feature or PR branch never assigns IDs of its own. Every open item names the branch where its change is (a priori) made, as a `[branch <name>]` stamp; every merge updates it (merging X into develop turns `[branch X]` into `[branch develop]`), and a new item gets the stamp when it is filed. After housekeeping changes the backlog, it merges `develop` into each feature or PR branch it worked on (a merge, never a rebase) and pushes it, so the branch carries the items that speak about it. A branch another session is working on is left to that session. `feature/progression` kept a parallel backlog until 2026-12-10, with IDs that clash with develop's; its own items now live on develop as BL-267 to BL-301 with the old ID in the text, so when develop is merged into it, take develop's `docs/BACKLOG.md`.
+- Backlog: enabled, remote `cluckwars` (default branch `develop`)
+
+Open work lives in the remote backlog store (moved off `docs/BACKLOG.md` on 2026-12-14, IDs kept): one line per item, read and changed only through the `/backlog` skill, which uses the `backlog_*` tools (`bk.py where` says which store a project uses; if the tools are unavailable, `bk.py queue` keeps the change in `.backlog-pending.jsonl` until they return). Filing or closing an item needs no commit, merge or branch switch. Each item carries the branch where its change is (a priori) made; a new item is filed on that branch, a project-wide one on `develop`. After a git merge of X into Y, housekeeping calls `backlog_merge(cluckwars, X, Y)` so X's unfinished items move to Y. `docs/BACKLOG.md` is only a notice now; never add items to it.
