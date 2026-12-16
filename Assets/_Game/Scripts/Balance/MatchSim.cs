@@ -845,6 +845,7 @@ namespace CluckWars.Balance
                     v.Slowdown = ch.Present ? 1f - SlowFactorOf(s) : 0f;
                     v.MarkTarget = ch.MarkTarget;
                     v.LootTarget = ch.LootTarget;
+                    v.LootOverdue = s == self && ch.LootState == LootState.Overdue;   // own seat only: only the Thief knows its mark is overdue
                     v.LootMarkedBy = -1;
                     for (int m = 0; m < Seats; m++)
                         if (m != s && _c[m].LootTarget == s) { v.LootMarkedBy = m; break; }
