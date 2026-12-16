@@ -919,3 +919,33 @@
     top: auto; bottom: 12px; height: 40px;
     font-size: 36px;
 }
+
+/* ============================================================================
+   COUCH MODE (feature/couch-tv): the phone's controller view in a game with a TV SCREEN. The bar sits in the middle of
+   the screen, which shows no world while the controller-only view is on (MatchCamera culls it).
+   ============================================================================ */
+.cw-couchpad {
+    position: absolute;
+    left: 0; right: 0; top: 30%;
+    align-items: center;
+}
+.cw-couchpad__look {
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/LilitaOne-Regular.ttf");
+    font-size: 72px;
+    color: rgb(254, 245, 224);
+    -unity-text-align: middle-center;
+    margin-bottom: 24px;
+}
+.cw-couchpad__switch {
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/LilitaOne-Regular.ttf");
+    min-height: 116px; min-width: 360px;
+    font-size: 32px; letter-spacing: 1px; color: rgb(254, 245, 224);
+    -unity-text-align: middle-center;
+    background-color: rgba(0, 0, 0, 0);
+    background-image: url("project://database/Assets/_Game/Art/UI/Frames/Frame_WoodPanel.png");
+    -unity-background-scale-mode: stretch-to-fill;
+    -unity-slice-left: 40; -unity-slice-right: 40; -unity-slice-top: 40; -unity-slice-bottom: 40;
+    -unity-slice-scale: 0.6px;
+    border-left-width: 0; border-right-width: 0; border-top-width: 0; border-bottom-width: 0;
+    padding-left: 28px; padding-right: 28px;
+}

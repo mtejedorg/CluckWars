@@ -182,6 +182,18 @@ namespace CluckWars.Diagnostics
             }
             yield return new WaitForSecondsRealtime(1f);   // the first page's slide-in
 
+            if (_cfg.Tv)
+            {
+                // Couch mode: the TV SCREEN plays no bird, so there is no class, loadout or READY to press.
+                _log.Info(Source, $"AutoTest {role}: TV SCREEN button ({(_cfg.AutoHost ? "hosts" : "joins")}).");
+                if (!menu.AutoTestChooseTvScreen(join: _cfg.AutoJoin != null)) yield break;
+                yield return new WaitForSecondsRealtime(StepSeconds);
+                ApplyHostOptions(menu, role);
+                if (_cfg.AutoHost) yield return HostFlow(menu);
+                else yield return JoinFlow(menu, _cfg.AutoJoin);
+                yield break;
+            }
+
             var mode = _cfg.AutoHost ? SessionMode.Host : _cfg.AutoJoin != null ? SessionMode.Join : SessionMode.Solo;
             _log.Info(Source, $"AutoTest {role}: {mode} button, class {_cfg.Class}.");
             if (!menu.AutoTestChooseMode(mode)) yield break;
@@ -224,6 +236,7 @@ namespace CluckWars.Diagnostics
             }
             yield return new WaitForSecondsRealtime(1f);
 
+            ApplyHostOptions(menu, role);
             if (_cfg.AutoHost) yield return HostFlow(menu);
             else if (_cfg.AutoJoin != null) yield return JoinFlow(menu, _cfg.AutoJoin);
             else
@@ -232,6 +245,15 @@ namespace CluckWars.Diagnostics
                 _log.Info(Source, "AutoTest solo: START (loading the match scene vs 3 bots).");
                 menu.AutoTestPressStartOrJoin(null);
             }
+        }
+
+        /// <summary>Couch mode: <c>cw_cpufill</c> / <c>cw_open</c> set THE COOP's two host switches (the config keeps them
+        /// off unless this peer hosts).</summary>
+        private void ApplyHostOptions(MenuUiController menu, string role)
+        {
+            if (!_cfg.CpuFill && !_cfg.OpenToAll) return;
+            menu.AutoTestHostOptions(_cfg.CpuFill, _cfg.OpenToAll);
+            _log.Info(Source, $"AutoTest {role}: CPU FILL {(_cfg.CpuFill ? "on" : "off")}, {(_cfg.OpenToAll ? "OPEN TO ALL" : "FRIENDS ONLY")}.");
         }
 
         private IEnumerator HostFlow(MenuUiController menu)
@@ -361,7 +383,7 @@ namespace CluckWars.Diagnostics
                 return;
             }
 
-            TickAutoStart(gm, runner);
+            TickAutoStart(gm);
             TickAutoLoop(gm);
         }
 
@@ -671,7 +693,7 @@ namespace CluckWars.Diagnostics
         private AutoPlayState _lastAutoPlayState;
         private float _lastBanked = -1f;
 
-        private void TickAutoStart(GameManager gm, NetworkRunner runner)
+        private void TickAutoStart(GameManager gm)
         {
             if (gm.State != MatchState.WaitingForPlayers)
             {
@@ -684,7 +706,7 @@ namespace CluckWars.Diagnostics
 
             float now = Time.realtimeSinceStartup;
             if (_waitingSince < 0f) _waitingSince = now;
-            int humans = CountHumans(runner);
+            int humans = CountHumans(gm);
             float waited = now - _waitingSince;
             string reason;
             if (looped)
@@ -704,10 +726,20 @@ namespace CluckWars.Diagnostics
 
         private int _humansAtRoundEnd;
 
-        private static int CountHumans(NetworkRunner runner)
+        /// <summary>The birds in play: live, non-bot, non-decoy chickens whose input authority is a real player other than
+        /// the couch-mode TV SCREEN. Counted from the birds, not from <c>ActivePlayers</c>, because the screen flag arrives
+        /// by RPC after the player joins (tvjoin 2026-12-09: "2/2 humans in" counted the TV and the round started short).</summary>
+        private static int CountHumans(GameManager gm)
         {
             int n = 0;
-            foreach (var p in runner.ActivePlayers) if (p.IsRealPlayer) n++;
+            var chickens = ChickenController.ActiveControllers;
+            for (int i = 0; i < chickens.Count; i++)
+            {
+                var c = chickens[i];
+                if (c == null || c.Object == null || !c.Object.IsValid || c.IsDecoy || c.IsBot) continue;
+                var owner = c.Object.InputAuthority;
+                if (owner.IsRealPlayer && !gm.IsScreen(owner)) n++;
+            }
             return n;
         }
 
@@ -730,8 +762,7 @@ namespace CluckWars.Diagnostics
                 var overlays = FindFirstObjectByType<MatchOverlaysController>();
                 if (overlays == null) { _loopHandled = false; return; }
                 _extraRounds++;
-                var loopRunner = gm.Runner;
-                _humansAtRoundEnd = loopRunner != null ? CountHumans(loopRunner) : 1;
+                _humansAtRoundEnd = CountHumans(gm);
                 _log.Info(Source, $"AutoTest loop round={_extraRounds}/{_cfg.AutoLoop} match={_extraRounds + 1}: PLAY AGAIN pressed (humans={_humansAtRoundEnd}).");
                 overlays.AutoTestPressPlayAgain();
                 _playAgainPressedAt = Time.realtimeSinceStartup;

@@ -707,7 +707,7 @@ namespace CluckWars.Visuals
             if (_input == null) return AbilityPreviewRules.NoSlot;
 
             // "Quick Moves" fires on the press tick: there is no hold to aim, so no preview.
-            if (CluckWars.Settings.PlayerPreferences.QuickMovesEnabled) return AbilityPreviewRules.NoSlot;
+            if (CluckWars.Settings.CouchPad.QuickMovesInEffect) return AbilityPreviewRules.NoSlot;
 
             for (int i = 0; i < _heldScratch.Length; i++)
             {

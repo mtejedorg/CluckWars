@@ -452,13 +452,18 @@
    One primary, two secondary. Three identical pills gave the eye no entry
    point; SOLO is the instant-play path a playtester takes almost every time. */
 .cw-menu-actions { align-items: center; flex-shrink: 0; }
+/* U2: no action row or button may be squeezed below its min size or margin (HOST / JOIN measured 114 tall); the column's spare space comes from the cast band's margins instead. */
+.cw-menu-actions > * { flex-shrink: 0; }
+.cw-menu-secondary-row > .cw-btn, .cw-menu-tv { flex-shrink: 0; }
 .cw-menu-primary {
     min-width: 620px; min-height: 148px;
     font-size: 58px; letter-spacing: 4px;
 }
 .cw-menu-secondary-row { flex-direction: row; justify-content: center; margin-top: 20px; }
+/* TV SCREEN (couch mode) sits alone under the HOST / JOIN row: U2 needs >= 19 px between adjacent targets (6 measured without it). The menu buttons no longer shrink (flex-shrink: 0 above), so 16 px gives 22; more pushes the title and hint off a 1080-high panel. Portrait's .cw-menu-secondary rule (10 + 10 px) wins there. */
+.cw-menu-tv { margin-top: 16px; }
 .cw-menu-secondary {
-    min-width: 300px;
+    min-width: 300px; min-height: 116px;   /* the U2 floor; it holds now that the menu column cannot shrink the buttons */
     font-size: 40px; letter-spacing: 2px;
     margin-left: 12px; margin-right: 12px;
 }
@@ -1562,7 +1567,19 @@
 }
 .cw-lobby-btnrow { align-items: center; margin-top: 4px; }
 .cw-lobby-btnrow .cw-code-tiles { margin-top: 0; margin-right: 8px; flex-wrap: nowrap; }
-.cw-lobby-btnrow .cw-mini-btn { flex-grow: 0; flex-basis: auto; min-width: 140px; margin-right: 0; margin-left: 20px; }   /* U2: SHARE / COPY >= 19 px apart */
+.cw-lobby-btnrow .cw-mini-btn { flex-grow: 0; flex-basis: auto; flex-shrink: 0; min-width: 140px; min-height: 120px; margin-right: 0; margin-left: 24px; }   /* U2: SHARE / COPY >= 19 px apart (24 = headroom, shrink 0 so it holds) */
+/* U1: when the code tiles + SHARE + COPY do not fit the card, SHARE / COPY drop to a second line instead of sitting on the tiles. */
+.cw-lobby-btnrow { flex-wrap: wrap; }
+/* Couch mode A3 host options: their own row inside the invite card, under the code row. Two big wood buttons that share the card's
+   width; smaller type and wrapping text so "FRIENDS ONLY" / "CPU FILL: OFF" fit whatever the card's width (U3). */
+.cw-host-options { flex-direction: row; align-self: stretch; flex-shrink: 0; margin-top: 28px; }   /* U2: >= 19 px under SHARE / COPY, with headroom */
+.cw-mini-btn.cw-host-option {
+    flex-grow: 1; flex-basis: 0; flex-shrink: 0; min-width: 0; min-height: 120px;
+    font-size: 30px; white-space: normal;   /* U4 font floor 30; the text wraps to two lines */
+    padding-left: 10px; padding-right: 10px;
+    margin-right: 0; margin-left: 24px;   /* >= 19 px between the two (headroom) */
+}
+.cw-host-options > .cw-host-option:first-child { margin-left: 0; }
 /* Join (Phase 4, re-audit item 9): the code entry is centred in the bottom bar under the open
    gate, big and centred; JOIN MATCH stays a disabled wood plank until the code is complete. */
 .cw-join-card { align-items: center; padding-top: 6px; padding-bottom: 10px; padding-left: 24px; padding-right: 24px; }
@@ -1608,6 +1625,8 @@
 .cw-status-text {
     -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/Nunito-Bold.ttf");
     font-size: 32px; color: rgb(42, 26, 12); flex-grow: 1; -unity-text-align: middle-right;
+    /* U3: a long line ("TV screen - join by code") wraps inside the pill and the pill grows, instead of overflowing the column. */
+    white-space: normal; flex-shrink: 1; min-width: 0;
 }
 .cw-coop-left .cw-status-pill { margin-top: 0; }
 .cw-lobby-error {

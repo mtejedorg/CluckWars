@@ -50,6 +50,12 @@ namespace CluckWars.Services
 
         public System.Collections.Generic.IReadOnlyList<ChickenSubclass> DevBotSubclasses { get; set; }
 
+        public bool TvScreen { get; set; }
+
+        public bool FillWithBots { get; set; }
+
+        public bool OpenToOnline { get; set; }
+
         public event Action<ChickenClass> OnSelectionChanged;
     }
 }

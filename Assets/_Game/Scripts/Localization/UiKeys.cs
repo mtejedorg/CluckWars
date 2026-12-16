@@ -26,6 +26,8 @@ namespace CluckWars.Localization
         public const string BtnPlaySolo = "btn.playSolo";
         public const string BtnHost = "btn.host";
         public const string BtnJoin = "btn.join";
+        /// <summary>Main menu: couch mode, this device hosts as the shared TV screen (feature/couch-tv).</summary>
+        public const string BtnTvScreen = "btn.tvScreen";
         public const string BtnAbilityLab = "btn.abilityLab";
         public const string BtnPlayAgain = "btn.playAgain";
         [UiArgs("cls", "role")] public const string BtnPlayAgainSub = "btn.playAgain.sub";
@@ -192,6 +194,26 @@ namespace CluckWars.Localization
         [UiArgs("n", "max")] public const string LobbyCount = "lobby.count";
         [UiArgs("cpu")] public const string LobbyStatusSolo = "lobby.status.solo";
         public const string LobbyStatusWaiting = "lobby.status.waiting";
+        /// <summary>THE COOP status pill when this device is the couch-mode TV screen.</summary>
+        public const string LobbyStatusTvScreen = "lobby.status.tvScreen";
+        /// <summary>THE COOP, TV SCREEN only: switch from hosting to joining a game with its code.</summary>
+        public const string LobbyTvJoinInstead = "lobby.tv.joinInstead";
+        /// <summary>THE COOP, TV SCREEN only: switch from joining back to hosting a new game.</summary>
+        public const string LobbyTvHostInstead = "lobby.tv.hostInstead";
+        /// <summary>THE COOP, hosts: CPU birds fill the empty corners at START (on / off).</summary>
+        public const string LobbyCpuFillOn = "lobby.cpuFill.on";
+        public const string LobbyCpuFillOff = "lobby.cpuFill.off";
+        /// <summary>THE COOP, hosts: only people with the code join / FIND A GAME can also bring online players.</summary>
+        public const string LobbyFriendsOnly = "lobby.online.friendsOnly";
+        public const string LobbyOpenToAll = "lobby.online.openToAll";
+        /// <summary>THE COOP, join: no code, join any open game.</summary>
+        public const string LobbyFindGame = "lobby.findGame";
+        /// <summary>Phone in a game with a TV SCREEN, controller-only view: where to look.</summary>
+        public const string HudCouchLookAtTv = "hud.couch.lookAtTv";
+        /// <summary>Phone in a TV game, controller-only view: the switch to the close-up view of its own bird.</summary>
+        public const string HudCouchShowMyBird = "hud.couch.showMyBird";
+        /// <summary>Phone in a TV game, close-up view: the switch back to the controller only.</summary>
+        public const string HudCouchPadOnly = "hud.couch.padOnly";
         [UiArgs("cpu")] public const string LobbyHintSolo = "lobby.hint.solo";
         public const string LobbyStatusEnterCode = "lobby.status.enterCode";
         [UiArgs("n")] public const string LobbyWaitingFor = "lobby.waitingFor";

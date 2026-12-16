@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using CluckWars.Gameplay;
 using CluckWars.Input;
 using CluckWars.Logging;
+using CluckWars.Services;
 using Fusion;
 using Fusion.Sockets;
 using UnityEngine;
@@ -66,10 +67,16 @@ namespace CluckWars.Networking
         }
 
         public Task StartSoloAsync() => StartAsync(GameMode.Single, "Solo");
-        public Task StartHostAsync(string sessionName) => StartAsync(GameMode.Shared, sessionName);
+        // A code game is private: Photon still joins it by name, but FIND A GAME never lands in it.
+        public Task StartHostAsync(string sessionName) => StartAsync(GameMode.Shared, sessionName, hosting: true, visible: false);
+        public Task StartHostAsync(string sessionName, bool openToOnline) =>
+            StartAsync(GameMode.Shared, sessionName, hosting: true, visible: openToOnline);
         public Task JoinSessionAsync(string sessionName) => StartAsync(GameMode.Shared, sessionName);
+        // FIND A GAME: no name joins a random open room of this app version or creates one, which is then open (and sized
+        // like a host's, since this peer may be the one that creates it).
+        public Task JoinRandomAsync() => StartAsync(GameMode.Shared, null, hosting: true, visible: true);
 
-        private async Task StartAsync(GameMode mode, string sessionName)
+        private async Task StartAsync(GameMode mode, string sessionName, bool hosting = false, bool? visible = null)
         {
             if (_runner != null)
             {
@@ -108,6 +115,9 @@ namespace CluckWars.Networking
             }
 
             int maxPlayers = _matchConfig != null ? Mathf.Clamp(_matchConfig.MaxPlayers, 1, 16) : 4;
+            // Couch mode: every online session this peer creates keeps one seat that a TV SCREEN can take (hosting or
+            // joining), so the players still get all of theirs. A joiner's count is not used by Photon.
+            if (hosting) maxPlayers = ScreenSeatRules.SessionSeats(maxPlayers, online: mode != GameMode.Single);
 
             // BL-218: Photon only matches clients with the same app version, so builds whose networked layouts differ (NetworkProtocol.Version) never share a
             // room. Everything else is the project's PhotonAppSettings asset, copied.
@@ -122,6 +132,7 @@ namespace CluckWars.Networking
                 SessionName = sessionName,
                 SceneManager = sceneManager,
                 PlayerCount = maxPlayers,
+                IsVisible = visible,
                 Config = runnerConfig,
             });
 
@@ -304,7 +315,7 @@ namespace CluckWars.Networking
 
             // Level-triggered preferences, re-sent every tick so the state authority decides on them (A6, A8).
             if (CluckWars.Settings.PlayerPreferences.AutoPeckEnabled) buttons.Set((int)InputButton.AutoPeck, true);
-            if (CluckWars.Settings.PlayerPreferences.QuickMovesEnabled) buttons.Set((int)InputButton.QuickMoves, true);
+            if (CluckWars.Settings.CouchPad.QuickMovesInEffect) buttons.Set((int)InputButton.QuickMoves, true);   // the TV controller view forces it
 
             // Which device the soft-lock magnetism should treat this input as. No device sends an aim: the Aim byte stays 0
             // ("use facing") on every client, exactly what a touch client has always sent.

@@ -54,6 +54,55 @@ namespace CluckWars.Tests
             StringAssert.EndsWith("who=P1", fails[0].Line());
         }
 
+        private static List<InvariantFailure> SharedStart(params InvariantChicken[] birds)
+        {
+            var fails = new List<InvariantFailure>();
+            RoundInvariants.CheckRoundStart(new List<InvariantChicken>(birds), Spawns, Bases(0, 0, 0, 0), new List<(float, float)>(), 45f, 45f, false, fails);
+            return fails;
+        }
+
+        [Test]
+        public void RoundStart_TheHostWithCpuFillOff_AllowsNoBot()
+        {
+            var birds = new List<InvariantChicken> { Bird("P2", 1, new Vector2(-21.8f, 21.8f)), Bird("B0", 0, new Vector2(21.8f, 21.8f), true) };
+            var off = new List<InvariantFailure>();
+            RoundInvariants.CheckRoundStart(birds, Spawns, Bases(0, 0, 0, 0), new List<(float, float)>(), 45f, 45f, false, off, cpuFill: false);
+            Assert.AreEqual(1, off.FindAll(f => f.Name == "bots").Count, "BL-262: the host knows CPU FILL is off");
+            var unknown = new List<InvariantFailure>();
+            RoundInvariants.CheckRoundStart(birds, Spawns, Bases(0, 0, 0, 0), new List<(float, float)>(), 45f, 45f, false, unknown);
+            Assert.IsEmpty(unknown.FindAll(f => f.Name == "bots"), "a joiner cannot know, so it keeps the loose bound");
+        }
+
+        [Test]
+        public void RoundStart_SharedCpuFill_AllowsBotsOnTheFreeCorners()
+        {
+            var fails = SharedStart(Bird("P2", 1, new Vector2(-21.8f, 21.8f)), Bird("P3", 2, new Vector2(-21.8f, -21.8f)),
+                Bird("B0", 0, new Vector2(21.8f, 21.8f), true), Bird("B3", 3, new Vector2(21.8f, -21.8f), true));
+            CollectionAssert.IsEmpty(fails, string.Join(" | ", fails.ConvertAll(f => f.Line())));
+            Assert.IsEmpty(SharedStart(Bird("P2", 1, new Vector2(-21.8f, 21.8f))).FindAll(f => f.Name == "bots"), "no bots is fine too");
+        }
+
+        [Test]
+        public void RoundStart_SharedMoreBirdsThanSeats_Fails()
+        {
+            // 1 human + 4 bots can only be a bug: 4 - 1 = 3 allowed.
+            var fails = SharedStart(Bird("P2", 1, new Vector2(-21.8f, 21.8f)), Bird("B0", 0, new Vector2(21.8f, 21.8f), true),
+                Bird("B2", 2, new Vector2(-21.8f, -21.8f), true), Bird("B3", 3, new Vector2(21.8f, -21.8f), true),
+                Bird("B1", 1, new Vector2(-21.8f, 21.8f), true));
+            Assert.IsTrue(fails.Exists(f => f.Name == "bots" && f.Expected == "0..3" && f.Actual == "4"));
+        }
+
+        [Test]
+        public void RoundStart_TwoBirdsOnOneHomeCorner_FailsHomeUnique()
+        {
+            // tvhost-cpufill 2026-12-09: B2/P2 and B3/P3 shared homes.
+            var fails = SharedStart(Bird("P2", 2, new Vector2(-21.8f, -21.8f)), Bird("P3", 3, new Vector2(21.8f, -21.8f)),
+                Bird("B2", 2, new Vector2(-21.8f, -21.8f), true), Bird("B3", 3, new Vector2(21.8f, -21.8f), true));
+            var f = fails.Find(x => x.Name == "home-unique");
+            Assert.AreEqual("unique", f.Expected);
+            Assert.AreEqual("2,3", f.Actual);
+        }
+
         [Test]
         public void RoundStart_LeftoversFromTheLastRound_AllReported()
         {

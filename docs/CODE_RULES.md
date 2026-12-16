@@ -710,7 +710,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 ### CODE-TEST-07 — Make round N start equal round 1 start, on every peer
 - Rule: Positions, cargo, bases, piles, cooldowns and timers at round N start equal round 1; every peer holds the same world (`Sync` heartbeats plus the `World` hash). A new state transition writes down its expected state and adds it to `RoundInvariants` / `merge.ps1` before the code is "done".
 - Why: catches every "state leaks across rounds" bug without knowing what to look for.
-- Enforced by: CONFIG (`RoundInvariants`, `merge.ps1`, 0 SYNC/GHOST and one SHA); rest CONVENTION
+- Enforced by: CONFIG (`RoundInvariants`, `merge.ps1`, 0 SYNC/GHOST and one SHA); TEST `RoundInvariantsTests.RoundStart_SharedCpuFill_AllowsBotsOnTheFreeCorners`, `RoundInvariantsTests.RoundStart_TwoBirdsOnOneHomeCorner_FailsHomeUnique` (one home corner per live bird, CW-233), `CornerSlotRuleTests.ReservedMask_*` (couch CPU FILL leaves every real player's corner free of bots); rest CONVENTION
 - Audit check: a commit adding a state transition also changes `RoundInvariants` or `tools/test-session/merge.ps1`.
 - Source: docs/TEST_STRATEGY.md:31-34, docs/TEST_STRATEGY.md:59-60
 - Status: PARTIAL

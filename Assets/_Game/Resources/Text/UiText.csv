@@ -7,6 +7,7 @@ dev.buildStamp,{version}+{build}
 btn.playSolo,PLAY SOLO
 btn.host,HOST GAME
 btn.join,JOIN GAME
+btn.tvScreen,TV SCREEN
 btn.abilityLab,ABILITY LAB
 btn.playAgain,PLAY AGAIN
 btn.playAgain.sub,{cls} · {role}
@@ -154,6 +155,17 @@ lobby.value.goal,{n} food
 lobby.count,{n}/{max}
 lobby.status.solo,Solo · {cpu} CPU
 lobby.status.waiting,Waiting…
+lobby.status.tvScreen,TV screen · join by code
+lobby.tv.joinInstead,JOIN A GAME
+lobby.tv.hostInstead,NEW GAME
+lobby.cpuFill.on,CPU FILL: ON
+lobby.cpuFill.off,CPU FILL: OFF
+lobby.online.friendsOnly,FRIENDS ONLY
+lobby.online.openToAll,OPEN TO ALL
+lobby.findGame,FIND A GAME
+hud.couch.lookAtTv,LOOK AT THE TV!
+hud.couch.showMyBird,SHOW MY BIRD
+hud.couch.padOnly,CONTROLLER ONLY
 lobby.hint.solo,Hit START MATCH — {cpu} CPU rivals are waiting.
 lobby.status.enterCode,Need a code
 lobby.waitingFor,WAITING FOR P{n}
