@@ -30,7 +30,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 
 | Term (index word) | Meaning |
 |---|---|
-| `TEST` (TEST) | An EditMode NUnit test fails when the rule is broken. **Caveat:** a TEST only bites when somebody runs the suite. There are no git hooks and no test CI; the only workflow deploys `docs/site`. See section 7. |
+| `TEST` (TEST) | An EditMode NUnit test fails when the rule is broken. **Caveat:** a TEST only bites when somebody runs the suite. There are no git hooks and no CI runs the EditMode suite; `.github/workflows/tests.yml` runs only the Unity-free `tools/ci/sanity.py` and the `tools/balance` unittests. See section 7. |
 | `COMPILER` (COMPILER) | The broken code does not compile, because an asmdef reference is missing or an access modifier forbids it. |
 | `ASSEMBLY CONFIG` (CONFIG) | A configuration file the toolchain obeys, such as asmdef settings or Fusion's `AssembliesToWeave`. |
 | `CONVENTION` (REVIEW) | The rule is written down, but only a human or agent review catches a violation. The entry's Audit check is that review step. |
@@ -149,14 +149,14 @@ Runtime code is five assemblies stacked bottom to top, and the compiler enforces
 ### ARCH-LAY-01 — Keep five runtime assemblies and never add an upward reference
 - Rule: Runtime code is `CluckWars.Core` < `Gameplay` < `Presentation` < `Diagnostics` < `App`, and each references only the ones to its left. "Never add an upward reference to make something compile." Move the type down, or put an interface in the lower layer and bind the implementation in an installer (ARCH-EVT-13).
 - Why: a lower layer that names an upper type no longer compiles, which keeps the simulation free of presentation.
-- Enforced by: COMPILER (asmdef references); TEST `AssemblyLayoutTests.EveryAsmdef_KeepsExactlyItsReferences` (Tests/AssemblyLayoutTests.cs:195), `AssemblyLayoutTests.TheCompiledAssemblies_ReferenceOnlyTheLayersBelow` (:239), `GameplayPresentationBoundaryTests.NoGameplayFile_ImportsVisualsOrUi` (Tests/GameplayPresentationBoundaryTests.cs:102)
+- Enforced by: COMPILER (asmdef references); TEST `AssemblyLayoutTests.EveryAsmdef_KeepsExactlyItsReferences` (Tests/AssemblyLayoutTests.cs:195), `AssemblyLayoutTests.TheCompiledAssemblies_ReferenceOnlyTheLayersBelow` (:239), `GameplayPresentationBoundaryTests.NoGameplayFile_ImportsVisualsOrUi` (Tests/GameplayPresentationBoundaryTests.cs:102); also checked without Unity in CI by `tools/ci/sanity.py` (check "assemblies")
 - Source: docs/CONVENTIONS.md:478-480, docs/CONVENTIONS.md:494, CLAUDE.md "Key constraints", docs/STATE.md:132; owner decision D5b 2026-11-12 (M/arch-audit-decisions-2026-11-12.md:18)
 - Status: CURRENT
 
 ### ARCH-LAY-02 — Give a new top-level Scripts folder an .asmref and a FolderAssembly row
 - Rule: A new top-level folder under `Scripts/` compiles into `Assembly-CSharp` until it gets a `<Assembly>.asmref` (`{ "reference": "CluckWars.<Layer>" }`). Add the file, then add the folder to `AssemblyLayoutTests.FolderAssembly`. A subfolder of an existing folder needs nothing.
 - Why: without the asmref, the folder falls outside the five assemblies and their reference rules.
-- Enforced by: TEST `AssemblyLayoutTests.EveryScript_CompilesIntoTheAssemblyOfItsFolder` (Tests/AssemblyLayoutTests.cs:132), `AssemblyLayoutTests.EveryFolder_HasExactlyTheAssemblyFileItShould` (:167)
+- Enforced by: TEST `AssemblyLayoutTests.EveryScript_CompilesIntoTheAssemblyOfItsFolder` (Tests/AssemblyLayoutTests.cs:132), `AssemblyLayoutTests.EveryFolder_HasExactlyTheAssemblyFileItShould` (:167); also checked without Unity in CI by `tools/ci/sanity.py` (check "assemblies": every runtime .cs under Assets/_Game/Scripts belongs to a CluckWars assembly)
 - Source: docs/CONVENTIONS.md:496, CLAUDE.md "Key constraints"
 - Status: CURRENT
 
@@ -184,7 +184,7 @@ Runtime code is five assemblies stacked bottom to top, and the compiler enforces
 ### ARCH-LAY-06 — List every assembly with network code in AssembliesToWeave, in the same commit
 - Rule: Fusion's IL weaver processes only the assemblies named in `AssembliesToWeave` of `Assets/Photon/Fusion/Resources/NetworkProjectConfig.fusion`. "Any new assembly that references Fusion goes into that list in the same commit as its `.asmdef`." In batch mode a config-only change does not re-weave an already-compiled assembly, so delete `Library/Bee` first.
 - Why: a NetworkBehaviour in an unlisted assembly compiles, passes most tests, and throws "has not been weaved" at spawn.
-- Enforced by: TEST `WeavingGuardTests.EveryAssemblyWithNetworkCode_IsStampedAndListed` (Tests/WeavingGuardTests.cs:117), `WeavingGuardTests.EveryNetworkBehaviour_IsWeaved` (:93), `AssemblyLayoutTests.TheWeaveList_NamesAllFiveAssemblies_AndTheNetworkTypesLiveWhereTheGuardLooks` (Tests/AssemblyLayoutTests.cs:255); ASSEMBLY CONFIG; CONVENTION for the same-commit and `Library/Bee` steps
+- Enforced by: TEST `WeavingGuardTests.EveryAssemblyWithNetworkCode_IsStampedAndListed` (Tests/WeavingGuardTests.cs:117), `WeavingGuardTests.EveryNetworkBehaviour_IsWeaved` (:93), `AssemblyLayoutTests.TheWeaveList_NamesAllFiveAssemblies_AndTheNetworkTypesLiveWhereTheGuardLooks` (Tests/AssemblyLayoutTests.cs:255); ASSEMBLY CONFIG; CONVENTION for the same-commit and `Library/Bee` steps; also checked without Unity in CI by `tools/ci/sanity.py` (check "assemblies": every Fusion-referencing assembly is in AssembliesToWeave)
 - Audit check: for each commit that adds or renames an `.asmdef`, run `git show --stat <sha>` and confirm it also touches `NetworkProjectConfig.fusion`. After a config-only weave edit, confirm `Library/Bee` was deleted before a green `WeavingGuardTests` is trusted.
 - Source: docs/CONVENTIONS.md:495, CLAUDE.md "Key constraints", docs/STATE.md:109
 - Status: PARTIAL (weaving is checked by reflection only on assemblies named `Assembly-CSharp` or `CluckWars.*`, Tests/WeavingGuardTests.cs:36-40; the process steps are review only)
@@ -1001,7 +1001,7 @@ The patterns the audit introduced or confirmed. Every identifier was checked at 
 
 This table lists every rule whose Enforced-by line includes CONVENTION or NONE, plus three blind spots that sit outside a single rule. Rows are ranked by regression risk, highest first: how likely the gap is to let a player-visible or multiplayer bug through, weighted by how often the code is touched. Effort: S = one source-scan or reflection test of about 50 lines; M = a new harness or several sites; L = needs code changes before a guard can pass.
 
-**Blind spot 0, above every row: nothing runs the suite automatically.** There are no git hooks (`.git/hooks` holds only `*.sample` files, `core.hooksPath` is unset) and no test CI. The only workflow, `.github/workflows/pages.yml`, deploys `docs/site/`. Every TEST in this document therefore bites only when someone runs EditMode by hand (the MCP bridge, `TestRunnerApi`, or `unity test`). Proposed guard: a pre-push hook, or a scheduled local job, that runs `unity test --mode EditMode` in batch and refuses on red or on a missing result XML. Effort: M (L if it must run in hosted CI with a Unity licence).
+**Blind spot 0, above every row: nothing runs the suite automatically.** There are no git hooks (`.git/hooks` holds only `*.sample` files, `core.hooksPath` is unset) and no CI runs the EditMode suite: `.github/workflows/pages.yml` deploys `docs/site/`, and `.github/workflows/tests.yml` (added 2026-12-17) runs only the Unity-free `tools/ci/sanity.py` and the `tools/balance` unittests on every push to `main` and `develop`. Every TEST in this document therefore bites only when someone runs EditMode by hand (the MCP bridge, `TestRunnerApi`, or `unity test`). Proposed guard: a pre-push hook, or a scheduled local job, that runs `unity test --mode EditMode` in batch and refuses on red or on a missing result XML. Effort: M (L if it must run in hosted CI with a Unity licence).
 
 | Rank | ID | What is not enforced | Proposed guard | Effort |
 |---|---|---|---|---|
