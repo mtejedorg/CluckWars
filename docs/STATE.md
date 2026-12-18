@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-17 - CI sanity checks on GitHub Actions (branch `claude/project-thread-yfp9jh`)
+
+- **Done:** `.github/workflows/tests.yml` calls the shared workflow `mtejedorg/claude-skills/.github/workflows/tests.yml@main` on push to `main` and `develop` (no pull_request trigger, Maestro's choice). It runs the `tools/balance` unittests and the new Unity-free `tools/ci/sanity.py` (metas, GUID references against `tools/ci/known_unresolved_guids.txt`, assembly layering and weaving, conflict markers, YAML scenes, FILE_STRUCTURE blocks). See `docs/TESTING.md` "CI sanity checks".
+- **Verified in the cloud:** 39/39 balance tests and every sanity check pass on Python 3.12 from a shallow clone; each check was seen failing on a staged breakage (removed meta, bogus GUID, conflict marker, upward asmdef reference, unwoven Gameplay). The first GitHub run happens at the merge.
+- **Not covered:** C# compilation and the EditMode suite still need the Editor on the PC.
+
 ## 2026-12-04 - Loot mark decisions and bot fixes (BL-240, 244, 245, 255, 256; PR 6, branch `claude/project-thread-xrcmvs`)
 
 - **Maestro's answers (2026-12-04, cards):** BL-240 the Thief bot spends Steal on any rival in reach once its loot mark is Overdue and it does not pursue it (`BotLootRules.SpendStealToMoveMark`, `BotController.TrySpendStealToMoveMark`, P0 `ScriptedPolicy.SpendStealToMoveMark`; new `SeatView.LootOverdue`, own seat only); the loot rule is unchanged for humans. BL-244 "only rival in the match" is meant (no change). BL-245 two Thieves may mark the same bird (no change). BL-255 a stunned or rooted mark counts as standing still in the catch check (`BotLootRules.MarkSpeedFactor`, game bot and the shared `MarkPursuable`, so P0 and P1; the simulator reads stun only); the multi-client check stays open. BL-256 compendium prose only, the cause of the seconds-to-40 jump is not measured.

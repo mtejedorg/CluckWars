@@ -1,0 +1,11 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, develop]
+
+jobs:
+  tests:
+    uses: mtejedorg/claude-skills/.github/workflows/tests.yml@main
+    with:
+      test: python -I -m unittest discover -s tools/balance/tests -t tools/balance/tests && python -I tools/ci/sanity.py
