@@ -13,7 +13,7 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ## 2026-12-17 - CI sanity checks on GitHub Actions (branch `claude/project-thread-yfp9jh`)
 
-- **Done:** `.github/workflows/tests.yml` calls the shared workflow `mtejedorg/claude-skills/.github/workflows/tests.yml@main` on push to `main` and `develop` (no pull_request trigger, Maestro's choice). It runs the `tools/balance` unittests and the new Unity-free `tools/ci/sanity.py` (metas, GUID references against `tools/ci/known_unresolved_guids.txt`, assembly layering and weaving, conflict markers, YAML scenes, FILE_STRUCTURE blocks). See `docs/TESTING.md` "CI sanity checks".
+- **Done:** `.github/workflows/tests.yml` calls the shared workflow `mtejedorg/claude-skills/.github/workflows/tests.yml@main` on a push to `main`, by hand and when a pull request is merged into `develop` (Maestro's rule of 2026-12-18; no push to `develop`, no run per opened or updated PR). It runs the `tools/balance` unittests and the new Unity-free `tools/ci/sanity.py` (metas, GUID references against `tools/ci/known_unresolved_guids.txt`, assembly layering and weaving, conflict markers, YAML scenes, FILE_STRUCTURE blocks). See `docs/TESTING.md` "CI sanity checks".
 - **Verified in the cloud:** 39/39 balance tests and every sanity check pass on Python 3.12 from a shallow clone; each check was seen failing on a staged breakage (removed meta, bogus GUID, conflict marker, upward asmdef reference, unwoven Gameplay). The first GitHub run happens at the merge.
 - **Not covered:** C# compilation and the EditMode suite still need the Editor on the PC.
 

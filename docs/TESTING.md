@@ -223,7 +223,7 @@ The current baseline is in `docs/STATE.md`, not here.
 
 ### CI sanity checks (GitHub Actions, no Unity)
 
-`.github/workflows/tests.yml` runs on every push to `main` and `develop` through the shared reusable workflow
+`.github/workflows/tests.yml` runs on a push to `main`, by hand (`workflow_dispatch`) and when a pull request is merged into `develop` (never on a push to `develop`) through the shared reusable workflow
 `mtejedorg/claude-skills/.github/workflows/tests.yml@main` (ubuntu, Python 3.12, no secrets). It runs the
 `tools/balance` unittests (the balance publishing tool, not the balance itself) and `tools/ci/sanity.py`, which
 needs no Editor and reads only git-tracked files: `.meta` pairs and unique GUIDs; no GUID reference that no
