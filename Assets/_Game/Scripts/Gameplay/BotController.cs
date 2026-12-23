@@ -134,6 +134,11 @@ namespace CluckWars.Gameplay
         private FoodPile _pileGoal;
 
         // ---- NavMesh path following (walls + solid piles are obstacles) ------
+        private readonly NavJumpTerrain _jumpTerrain = new NavJumpTerrain();
+        private JumpPlan _jumpPlan;
+        private Vector2  _jumpTakeoff;
+        private Vector3  _jumpPlanTarget;
+        private float    _jumpPlanAt;
         private NavMeshPath _navPath;
         private Vector3     _lastPathTarget = new Vector3(float.MinValue, 0f, float.MinValue);
         private int         _navCorner = -1;
@@ -993,6 +998,12 @@ namespace CluckWars.Gameplay
                 return;
             }
 
+            if (TryJumpSteer(selfPos, toTarget, out var leap))
+            {
+                _controller.BotTick(new Vector2(leap.x, leap.z), Runner.DeltaTime);
+                return;
+            }
+
             // Steer along the NavMesh path (walls + solid piles are obstacles);
             // fall back to the direct line when no path resolves.
             var steer = BaseKeepOutRules.SteerAround(selfPos, ResolveSteerPoint(selfPos), _keepOut, _keepOutCount,
@@ -1002,6 +1013,59 @@ namespace CluckWars.Gameplay
             if (dir.sqrMagnitude < 0.0001f) dir = toTarget;
             dir.Normalize();
             _controller.BotTick(new Vector2(dir.x, dir.z), Runner.DeltaTime);
+        }
+
+        /// <summary>A bot this near its takeoff point is on it.</summary>
+        private const float TakeoffReach = 0.4f;
+
+        /// <summary>
+        /// Jump (BL-344): <see cref="BotJumpRules"/>, the rule the match simulator walks by, casts the kit's Jump through the same
+        /// <see cref="AbilityController.BotTryActivate"/> as every other bot cast. True when <paramref name="dir"/> replaces the
+        /// NavMesh steering this tick: towards the takeoff point, or straight at the target while the dash runs.
+        /// </summary>
+        private bool TryJumpSteer(Vector3 selfPos, Vector3 toTarget, out Vector3 dir)
+        {
+            dir = default;
+            if (_abilities == null || toTarget.sqrMagnitude < 0.0001f) return false;
+            int slot = SlotOfJob(AbilityJob.Jump);
+            if (slot == AbilityController.InvalidSlot) return false;
+            if (_abilities.IsSlotActive(slot))
+            {
+                dir = toTarget.normalized;
+                return true;
+            }
+
+            var jump = _abilities.GetSlot(slot);
+            bool ready = _abilities.IsReady(slot) && jump.IsUsable(_controller) && ControlRules.CanMove(_controller.CurrentControlState)
+                         && (!_abilities.AnyAbilityActive || jump.BotIgnoresOneAtATime);
+            if (!ready) return false;
+
+            var from = new Vector2(selfPos.x, selfPos.z);
+            bool atTakeoff = _jumpPlan == JumpPlan.Approach && Vector2.Distance(from, _jumpTakeoff) <= TakeoffReach;
+            if (atTakeoff || Runner.SimulationTime >= _jumpPlanAt || (_moveTarget - _jumpPlanTarget).sqrMagnitude > 1f)
+            {
+                _jumpTerrain.SetRivalWalls(_keepOut, _keepOutCount, _controller.HomeCornerIndex);
+                _jumpPlan = BotJumpRules.Plan(_jumpTerrain, from, new Vector2(_moveTarget.x, _moveTarget.z),
+                    BotJumpRules.DashMetres(EstimateMoveSpeed(), jump.OracleFacts.SpeedMultiplier, jump.ResolveActiveDuration(_controller)),
+                    ready, out _jumpTakeoff);
+                _jumpPlanTarget = _moveTarget;
+                _jumpPlanAt = Runner.SimulationTime + BotJumpRules.ReplanSeconds;
+            }
+
+            if (_jumpPlan == JumpPlan.Approach)
+            {
+                var round = BaseKeepOutRules.SteerAround(selfPos, new Vector3(_jumpTakeoff.x, selfPos.y, _jumpTakeoff.y), _keepOut, _keepOutCount,
+                    _controller.HomeCornerIndex, PinwheelLayout.ArenaClampLimit(MapGenerator.ArenaHalfSize));
+                dir = Planar.Flat(round - selfPos).normalized;
+                return true;
+            }
+            if (_jumpPlan != JumpPlan.Jump || !_abilities.BotTryActivate(slot)) return false;
+            _jumpPlan = JumpPlan.Walk;
+
+            _lastPathTarget = Vector3.positiveInfinity;   // the path from the take-off side is stale once it lands
+            _log?.Debug(Source, $"{Who} cast slot {slot} ('{jump.name}') to jump towards its target.");
+            dir = toTarget.normalized;
+            return true;
         }
 
         /// <summary>

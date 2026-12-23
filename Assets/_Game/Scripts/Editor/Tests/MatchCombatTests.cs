@@ -408,24 +408,27 @@ namespace CluckWars.Tests
         // ---- jump ----
 
         [Test]
-        public void Jump_CrossingAWall_CostsOneJump_AndWaitsForTheCooldown()
+        public void Jump_CrossingAWall_CostsOneJump_AndWalksRoundWhileItRecharges()
         {
-            const float cooldown = 20f, speed = 4f;
+            const float cooldown = 100f, speed = 4f;
             // A wall across the x axis between seat 0's base (+x) and the goal on the far side.
             var map = MatchTestKit.OneWallMap(Half, new Vector2(0f, -10f), new Vector2(0f, 10f), 1f);
             bool goingWest = true;
+            float turnedBackTo = float.MinValue;
             var jumper = MatchTestKit.Policy((v, s) =>
             {
                 float x = v.Seats[s].Pos.x;
                 if (goingWest && x < -15f) goingWest = false;
+                if (!goingWest) turnedBackTo = Mathf.Max(turnedBackTo, x);
                 return new MatchIntent { Goal = new Vector2(goingWest ? -20f : 20f, 0f), PeckPile = -1, CastSlot = -1, CastTarget = -1 };
             });
             var kit = MatchTestKit.Fighter("jumper", speed, new[] { MatchTestKit.Jump(3f, 0.3f, cooldown) });
             var r = Duel(kit, Attacker(), jumper, MatchTestKit.Stand, 45f, map: map);
 
             var jumps = r.Events.Where(e => e.Kind == MatchEventKind.CastStart && e.Seat == 0 && e.Other == -1).Select(e => e.Time).ToList();
-            Assert.AreEqual(2, jumps.Count, "one Jump per crossing, none for the free walking in between");
-            Assert.GreaterOrEqual(jumps[1], jumps[0] + cooldown - 1e-3f, "the second crossing waits for the cooldown");
+            Assert.AreEqual(1, jumps.Count, "one Jump for the first crossing, none for the free walking in between");
+            Assert.IsFalse(goingWest, "it reached the far side");
+            Assert.Greater(turnedBackTo, 15f, "on cooldown it walked round the wall instead of waiting at it");
         }
 
         [Test]
