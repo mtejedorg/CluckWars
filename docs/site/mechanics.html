@@ -88,8 +88,8 @@
     </div>
     <!-- Source: docs/GDD.md §2.1 (trips formula, Balance Oracle v2); oracle column: Captures/oracle/report-20261202-090921.md (2026-12-02, bal=5465b825), Economy without a comeback event, "Seconds to goal (seat mean)" of the kits of each class, seat means of the kits of each class on their best route, each kit against three plain Warriors, nobody fighting -->
     <p>Trips are the win target divided by cargo capacity, rounded up. The design target is the original goal for each class. The Balance Oracle is a pure-C# simulator that plays four-chicken matches on the real map and reports, for every kit, how much food it banks and how fast it reaches 40. The column above is the run of 2026-12-02 with no comeback event; a time above the 45 s clock means the kit does not reach 40 inside a round, and the time is worked out from the food it did bank. It reports and proposes values; it never blocks a change. It is a guide, not a gate: the designer's own tuning is recorded and the oracle learns from it. A kit counts as balanced when it wins 20 to 30 % of mixed four-player matches and the same holds for its class. The match simulator that measures that comes later; today the oracle measures the food economy.</p>
-    <!-- Source: Assets/_Game/Data/MatchConfig.asset (PersonalPileFood 10, ContestedPileFood 12, CentrePileFood 52; 4 x 10 + 4 x 12 + 52 = 140) -->
-    <p>The map holds 140 food, three and a half times the win target, but your own pile plus one contested pile is not enough to win, and neither is your own pile plus two contested piles (34 food): the rest has to come from the centre or from a rival. Several players could in theory max out by farming alone. That is why combat exists: it buys time, and stealing is the only mechanic that turns a won fight directly into food.</p>
+    <!-- Source: Assets/_Game/Data/MatchConfig.asset (PersonalPileFood 10, ContestedPileFood 15, CentrePileFood 40; 4 x 10 + 4 x 15 + 40 = 140) -->
+    <p>The map holds 140 food, three and a half times the win target, but your own pile plus one contested pile is not enough to win and your own pile plus two contested piles is. Several players could in theory max out by farming alone. That is why combat exists: it buys time, and stealing is the only mechanic that turns a won fight directly into food.</p>
   </section>
 
   <section id="roster">
@@ -278,8 +278,8 @@
         <thead><tr><th>Tier</th><th class="num">Piles</th><th class="num">Food each</th><th class="num">Total</th><th>Role</th></tr></thead>
         <tbody>
           <tr><td>T1 doorstep</td><td class="num">4</td><td class="num">10</td><td class="num">40</td><td>Safe income near your base</td></tr>
-          <tr><td>T2 contested</td><td class="num">4</td><td class="num">12</td><td class="num">48</td><td>Equidistant from two bases</td></tr>
-          <tr><td>T3 centre</td><td class="num">1</td><td class="num">52</td><td class="num">52</td><td>The prize</td></tr>
+          <tr><td>T2 contested</td><td class="num">4</td><td class="num">15</td><td class="num">60</td><td>Equidistant from two bases</td></tr>
+          <tr><td>T3 centre</td><td class="num">1</td><td class="num">40</td><td class="num">40</td><td>The prize</td></tr>
         </tbody>
       </table>
     </div>

@@ -28,15 +28,6 @@ namespace CluckWars.Tests
             var food = FoodOf(cfg);
             Assert.IsTrue(FoodRules.OwnPlusOneIsNotEnough(food, cfg.FoodTargetToWin),
                 $"own pile {food.Personal} + one contested {food.Contested} must stay under the win target {cfg.FoodTargetToWin}");
-        }
-
-        [Test]
-        [Ignore("BL-342: the approved split 10 / 12 / 52 (2026-12-23) breaks Maestro's second D1b food rule of 2026-11-20 " +
-                "(own pile plus two contested piles reaches the target). Awaiting his decision: retire the rule or move the food.")]
-        public void ShippedFood_OwnPlusTwoContestedReachesTheTarget()
-        {
-            var cfg = Config;
-            var food = FoodOf(cfg);
             Assert.IsTrue(FoodRules.OwnPlusTwoIsEnough(food, cfg.FoodTargetToWin),
                 $"own pile {food.Personal} + two contested {food.Contested} must reach the win target {cfg.FoodTargetToWin}");
         }

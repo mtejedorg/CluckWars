@@ -21,8 +21,8 @@ MonoBehaviour:
   ComebackEventSecondsLeft: 10
   BaseKeepOutRadius: 2.5
   PersonalPileFood: 10
-  ContestedPileFood: 12
-  CentrePileFood: 52
+  ContestedPileFood: 15
+  CentrePileFood: 40
   RestockContestedFood: 10
   RestockCentreFood: 25
   LoadoutMode: 0

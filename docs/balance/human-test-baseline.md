@@ -60,7 +60,7 @@ and end 40% sooner (timed slows x0.6; a zone or aura has no duration, so it gets
 
 | Ability (short) | Asset | Cooldown | Numbers |
 |---|---|---|---|
-| Steal (ROB) | `Snatch.asset` | 4 s | robs 5 food from every rival carrier within 5.16 m, no knockback (Thief x1.6) |
+| Steal (ROB) | `Snatch.asset` | 4 s | robs 5 food from every rival carrier within 5.16 m, no knockback (Thief x1.6) (2.0 since 2026-12-23) |
 | Stun (STUN) | `WingSlam.asset` | 7 s | every rival within 5.4 m, 1.3 s (Slippery too; 0.845 s on Bulwark, 0.975 s on Relentless) |
 | Shove (PUSH) | `CluckShock.asset` | 5 s | every rival within 5.4 m, knockback force 16.2 |
 | Slow (SLOW) | `Slow.asset` | 6 s | instant: every rival within 6.48 m slowed to 55% for 3 s, kept after leaving the circle (Slippery: 73%, 1.8 s) |

@@ -183,14 +183,13 @@ they are `NetworkObject`s and Fusion must own their spawning.
 | Tier | Count | Food each | Σ | Role |
 |---|---|---|---|---|
 | **T1 — doorstep** | 4 (one per base) | 10 | 40 | Safe income, ~8 m off your mouth |
-| **T2 — contested** | 4 (edge midpoints) | 12 | 48 | Equidistant from two bases — contested arrival is the default |
-| **T3 — centre** | 1 | 52 | 52 | The prize, and the wall protecting it (§3.6) |
+| **T2 — contested** | 4 (edge midpoints) | 15 | 60 | Equidistant from two bases — contested arrival is the default |
+| **T3 — centre** | 1 | 40 | 40 | The prize, and the wall protecting it (§3.6) |
 
 Since 2026-11-20 the three amounts are fields of `MatchConfig.asset` (`PersonalPileFood`,
 `ContestedPileFood`, `CentrePileFood`), not constants of the map generator; a balance delta can move
 them. The rules they must keep (`FoodRules`): your own pile plus one contested pile is **not** enough
-to win (the old 5 / 10 / 20, total 80, broke the second rule, that your own pile plus two contested piles is). Since 2026-12-23 (BL-342:
-10 / 12 / 52, was 10 / 15 / 40) own plus two contested is 34, short of the target of 40: whether that second rule is retired is open.
+to win, your own pile plus two contested piles is. (The old 5 / 10 / 20, total 80, broke the second.)
 
 **Piles do not respawn or regenerate** — banked food leaves circulation, so the pot
 visibly shrinks and the late game gets desperate on its own. Fatty's winning route (a
