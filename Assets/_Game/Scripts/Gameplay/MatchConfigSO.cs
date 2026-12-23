@@ -51,14 +51,14 @@ namespace CluckWars.Gameplay
 
         [Header("Pile food")]
         [Tooltip("Food in each player's own pile next to their base. Keep it so that this plus ONE contested pile is " +
-                 "not enough to win, and this plus TWO contested piles is (FoodRules checks both).")]
+                 "not enough to win (FoodRules). Whether this plus TWO contested piles must be enough is open (BL-342).")]
         [Min(0)] public float PersonalPileFood = 10f;
 
         [Tooltip("Food in each of the four piles between two neighbouring players.")]
-        [Min(0)] public float ContestedPileFood = 15f;
+        [Min(0)] public float ContestedPileFood = 12f;
 
         [Tooltip("Food in the one pile in the middle of the arena. The prize worth fighting over.")]
-        [Min(0)] public float CentrePileFood = 40f;
+        [Min(0)] public float CentrePileFood = 52f;
 
         [Header("Loadouts")]
         [Tooltip("Fixed: every specialization plays its authored kit (the balance baseline; players and bots). " +

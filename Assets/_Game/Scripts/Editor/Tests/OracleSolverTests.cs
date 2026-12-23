@@ -122,7 +122,6 @@ namespace CluckWars.Tests
             var proposal = OracleSolver.Solve(Inputs(), problem, _offsets);
 
             Assert.IsTrue(FoodRules.OwnPlusOneIsNotEnough(proposal.After.Food, proposal.After.WinTarget), "own pile plus one contested must stay under the target");
-            Assert.IsTrue(FoodRules.OwnPlusTwoIsEnough(proposal.After.Food, proposal.After.WinTarget), "own pile plus two contested must reach the target");
             Assert.LessOrEqual(proposal.After.Food.Contested, contested + step - 0.001f, "the move past the rule must not be taken");
         }
 

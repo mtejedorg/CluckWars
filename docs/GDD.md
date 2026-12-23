@@ -183,13 +183,14 @@ they are `NetworkObject`s and Fusion must own their spawning.
 | Tier | Count | Food each | Σ | Role |
 |---|---|---|---|---|
 | **T1 — doorstep** | 4 (one per base) | 10 | 40 | Safe income, ~8 m off your mouth |
-| **T2 — contested** | 4 (edge midpoints) | 15 | 60 | Equidistant from two bases — contested arrival is the default |
-| **T3 — centre** | 1 | 40 | 40 | The prize, and the wall protecting it (§3.6) |
+| **T2 — contested** | 4 (edge midpoints) | 12 | 48 | Equidistant from two bases — contested arrival is the default |
+| **T3 — centre** | 1 | 52 | 52 | The prize, and the wall protecting it (§3.6) |
 
 Since 2026-11-20 the three amounts are fields of `MatchConfig.asset` (`PersonalPileFood`,
 `ContestedPileFood`, `CentrePileFood`), not constants of the map generator; a balance delta can move
 them. The rules they must keep (`FoodRules`): your own pile plus one contested pile is **not** enough
-to win, your own pile plus two contested piles is. (The old 5 / 10 / 20, total 80, broke the second.)
+to win (the old 5 / 10 / 20, total 80, broke the second rule, that your own pile plus two contested piles is). Since 2026-12-23 (BL-342:
+10 / 12 / 52, was 10 / 15 / 40) own plus two contested is 34, short of the target of 40: whether that second rule is retired is open.
 
 **Piles do not respawn or regenerate** — banked food leaves circulation, so the pot
 visibly shrinks and the late game gets desperate on its own. Fatty's winning route (a
@@ -594,7 +595,7 @@ steal outright: the thief is not credited, so the formula never runs.
 equip too (a Steal cast by any other kit is unchanged). While a round runs, one living rival of another corner carries the Thief's mark, drawn by a weighted
 lottery (`LootPickRules`: a base weight, more for food banked at home, somewhat less for food in the beak, a plus above 25 banked plus carried; never the last
 marked rival unless he is the only one; never a decoy or an ally). A Steal cast that reaches the marked rival is a **marked steal**: it takes what a Steal takes
-(5 food times `StealMultiplier`, now 1.6, so 8 food; 1 until 2026-11-25) and then adds `LootBounty` 8 (10 until 2026-11-25) of **new food**, both into the Thief's ordinary cargo, in that order, each held to its free room; what
+(5 food times `StealMultiplier`, now 2.0, so 10 food; 1.6 until 2026-12-23, 1 until 2026-11-25) and then adds `LootBounty` 8 (10 until 2026-11-25) of **new food**, both into the Thief's ordinary cargo, in that order, each held to its free room; what
 does not fit is lost, and an empty beak still pays the bounty. A full Thief gains nothing and the mark is still spent. The mark is spent only by a steal that really
 reached the rival: a shell (Egg Shell) or a base wall refuses it, nothing is paid and the mark stays. The next mark appears `LootLeadSeconds` (1 s) before Steal is
 ready again; a mark older than `LootSeconds` (12 s) moves to another rival only while Steal is on cooldown (with Steal ready it stays, "overdue", and moves the moment

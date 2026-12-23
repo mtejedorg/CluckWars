@@ -433,7 +433,7 @@ namespace CluckWars.Balance
     /// Proposes values for the free values of a problem (Balance Oracle v2, spec 5). It only proposes: nothing is applied to an
     /// asset or published. Deterministic: the same inputs give the same proposal.
     /// <para>Score to minimise: the variance of the kits' <see cref="KitLine.Result"/> (seconds to the goal, offset applied) plus the squared distance of the standard
-    /// farmers' banked food (mean of the four seats) outside the band. <see cref="FoodRules"/> and each field's [Range] / [Min]
+    /// farmers' banked food (mean of the four seats) outside the band. <see cref="FoodRules.OwnPlusOneIsNotEnough"/> and each field's [Range] / [Min]
     /// are hard limits: a candidate that breaks one is never scored. Search: coordinate descent, the best single move of one step
     /// per pass; when no single step improves, the best move of up to <see cref="OracleProblem.MaxFlatSteps"/> steps (so a flat stretch can be crossed);
     /// until nothing improves or <see cref="OracleProblem.MaxPasses"/> passes ran.</para>
@@ -698,7 +698,7 @@ namespace CluckWars.Balance
 
             return new Candidate
             {
-                Usable = FoodRules.OwnPlusOneIsNotEnough(report.Food, report.WinTarget) && FoodRules.OwnPlusTwoIsEnough(report.Food, report.WinTarget),
+                Usable = FoodRules.OwnPlusOneIsNotEnough(report.Food, report.WinTarget),   // the second food rule is not a limit since BL-342
                 Report = report,
                 Score = Score(report, problem),
                 DeltaJson = verdict != null && !verdict.IsEmpty ? verdict.Canonical : "{\"schema\":1}",

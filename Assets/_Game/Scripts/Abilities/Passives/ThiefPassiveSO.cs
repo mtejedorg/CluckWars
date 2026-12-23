@@ -13,7 +13,7 @@ namespace CluckWars.Abilities
     public sealed class ThiefPassiveSO : PassiveAbilitySO
     {
         [Tooltip("Multiplier on cargo taken per steal by the Thief.")]
-        [Min(1f)] public float StealMultiplier = 1.6f;
+        [Min(1f)] public float StealMultiplier = 2f;
 
         [Header("Loot mark (BL-217)")]
         [Tooltip("New food a marked steal adds to the Thief's cargo on top of what it takes, as far as it fits (the stolen food comes first). " +

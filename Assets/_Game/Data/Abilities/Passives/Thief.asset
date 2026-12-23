@@ -29,7 +29,7 @@ MonoBehaviour:
   CastMotion: 8
     serializedVersion: 2
     m_Bits: 256
-  StealMultiplier: 1.6
+  StealMultiplier: 2
   LootBounty: 8
   LootSeconds: 12
   LootLeadSeconds: 1
