@@ -11,6 +11,13 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-23 - Audit fixes (BL-312..319, BL-325; branch `fix/audit-2026-12-23`, awaiting a PR into `develop`)
+
+- **Fixed:** NaN and infinite deposits refused by the shared rule (BL-312); a multi-victim hit-steal pops the summed take (BL-313); the protocol fingerprint sees `[Networked, Capacity(n)]`, value changed, protocol version unchanged (BL-314); `SpoilerBounty` and `DeathStunSeconds` deny-listed (BL-316); the text key and format guards scan every script and `WarriorFeedback` uses `ChickenController.Local` (BL-317).
+- **Match end (BL-318, BL-325):** the bank closes 0.5 s after the end (Maestro: "dar como medio segundo extra") and late deposits bounce back to the cargo; the result screen waits for the grace plus 0.25 s; ties, crowns and first place come from the totals at the end moment, shown numbers are post-grace, the declared winner ranks first; the goal note follows why the match ended. No new networked property.
+- **Simulator (BL-319, short step):** the policies read `BotController`'s constants; `ScriptedPolicy`'s header lists the known differences.
+- **Verified:** batch EditMode 4727/4727 (2026-12-23). **Not played live:** a 4-client session should check the end-of-match grace, the result screen delay and the multi-victim pop.
+
 ## 2026-12-17 - CI sanity checks on GitHub Actions (branch `claude/project-thread-yfp9jh`)
 
 - **Done:** `.github/workflows/tests.yml` calls the shared workflow `mtejedorg/claude-skills/.github/workflows/tests.yml@main` on a push to `main`, by hand and when a pull request is merged into `develop` (Maestro's rule of 2026-12-18; no push to `develop`, no run per opened or updated PR). It runs the `tools/balance` unittests and the new Unity-free `tools/ci/sanity.py` (metas, GUID references against `tools/ci/known_unresolved_guids.txt`, assembly layering and weaving, conflict markers, YAML scenes, FILE_STRUCTURE blocks). See `docs/TESTING.md` "CI sanity checks".
