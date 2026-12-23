@@ -43,9 +43,15 @@ namespace CluckWars.Gameplay
         public static float MaxSingleDeposit(float depositRatePerSecond) =>
             Mathf.Max(0f, depositRatePerSecond) * FlushSeconds * MaxDepositRateMultiplier;
 
-        /// <summary>True when <paramref name="amount"/> could have come from one real flush.</summary>
-        public static bool IsPlausibleAmount(float amount, float depositRatePerSecond) =>
-            amount > 0f && amount <= MaxSingleDeposit(depositRatePerSecond);
+        /// <summary>
+        /// True when <paramref name="amount"/> could have come from one real flush: the rule <c>PlayerBase.RPC_AddFood</c>
+        /// runs. It is written as positive comparisons so NaN is refused (BL-312), and infinity is refused too. A null
+        /// <paramref name="depositRatePerSecond"/> (no <c>MatchConfigSO</c> resolved) skips only the upper bound, which
+        /// has nothing honest to be derived from.
+        /// </summary>
+        public static bool IsPlausibleAmount(float amount, float? depositRatePerSecond) =>
+            amount > 0f && amount < float.PositiveInfinity &&
+            (!depositRatePerSecond.HasValue || amount <= MaxSingleDeposit(depositRatePerSecond.Value));
 
         /// <summary>
         /// How far past <c>DepositRadius</c> a legitimate depositor may have drifted by the time

@@ -129,6 +129,35 @@ namespace CluckWars.Tests
                 $"An unbuffed full flush ({ordinary:0.000}) must always be accepted.");
         }
 
+        [Test]
+        public void IsPlausibleAmount_RejectsNonFiniteAndNonPositiveAmounts_WithAndWithoutARate()
+        {
+            // BL-312: NaN compares false to everything, so a "reject if <= 0 or > max" check let it into FoodTotal.
+            var cfg = Config();
+            foreach (var amount in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity, 0f, -cfg.DepositRatePerSecond })
+            {
+                Assert.IsFalse(BaseDepositRules.IsPlausibleAmount(amount, cfg.DepositRatePerSecond), $"{amount} with the shipped rate");
+                Assert.IsFalse(BaseDepositRules.IsPlausibleAmount(amount, null), $"{amount} with no MatchConfigSO");
+            }
+        }
+
+        [Test]
+        public void IsPlausibleAmount_WithNoRate_SkipsOnlyTheUpperBound()
+        {
+            var cfg = Config();
+            Assert.IsTrue(BaseDepositRules.IsPlausibleAmount(cfg.FoodTargetToWin, null));
+        }
+
+        [Test]
+        public void PlayerBase_ValidatesTheRpcWithTheSharedRule()
+        {
+            // The rule above only protects the game if the RPC runs it: PlayerBase once carried its own copy.
+            const string path = "Assets/_Game/Scripts/Gameplay/PlayerBase.cs";
+            string source = System.IO.File.ReadAllText(path);
+            StringAssert.Contains("BaseDepositRules.IsPlausibleAmount(amount", source);
+            StringAssert.DoesNotContain("bool IsPlausibleAmount(", source, "a second, private amount rule in PlayerBase");
+        }
+
         // ---- Proximity -----------------------------------------------------------
 
         [Test]
