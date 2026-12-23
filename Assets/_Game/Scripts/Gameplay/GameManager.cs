@@ -1108,8 +1108,6 @@ namespace CluckWars.Gameplay
 
         /// <summary>Food in the Golden Pile the comeback event spawns (read by the Balance Oracle).</summary>
         public const float GoldenPileFood = 25f;
-        /// <summary>Food the Restock event adds to every pile, up to its maximum (read by the Balance Oracle).</summary>
-        public const float RestockFood = 10f;
         /// <summary>Inner and outer radius, from the arena centre, of the ring the Golden Pile spawns on (read by the Balance Oracle).</summary>
         public const float GoldenPileRingMin = 4.5f;
         public const float GoldenPileRingMax = 6.5f;
@@ -1212,14 +1210,39 @@ namespace CluckWars.Gameplay
 
         private void RestockPiles()
         {
+            if (_config == null)
+            {
+                _log?.Error(Source, "Restock event: MatchConfigSO not injected; the amounts live there, so nothing is restocked.");
+                return;
+            }
+
             var piles = FoodPile.ActivePiles;
+            var bases = PlayerBase.ActiveBases;
+            var pilePositions = new System.Collections.Generic.List<Vector3>(piles.Count);
+            var candidates = new System.Collections.Generic.List<bool>(piles.Count);
+            var basePositions = new System.Collections.Generic.List<Vector3>(bases.Count);
             for (int i = 0; i < piles.Count; i++)
             {
                 var p = piles[i];
-                if (p == null) continue;
-                p.Amount = Mathf.Min(p.MaxAmount, p.Amount + RestockFood);
+                pilePositions.Add(p != null ? p.transform.position : Vector3.zero);
+                candidates.Add(p != null && !p.IsCentre && !p.IsEvent);
             }
-            _log?.Info(Source, $"Restocked all food piles by +{RestockFood}.");
+            for (int i = 0; i < bases.Count; i++)
+                if (bases[i] != null) basePositions.Add(bases[i].transform.position);
+            if (basePositions.Count == 0)
+                _log?.Warn(Source, "Restock event: no bases found, so no pile counts as personal and every outer pile is restocked.");
+
+            var personal = new bool[piles.Count];
+            RestockRules.MarkPersonal(pilePositions, candidates, basePositions, personal);
+
+            for (int i = 0; i < piles.Count; i++)
+            {
+                var p = piles[i];
+                if (p == null || p.IsEvent) continue;
+                float add = RestockRules.AmountFor(p.IsCentre, personal[i], _config.RestockContestedFood, _config.RestockCentreFood);
+                p.Amount = Mathf.Min(p.MaxAmount, p.Amount + add);
+            }
+            _log?.Info(Source, $"Restocked the shared piles: centre +{_config.RestockCentreFood}, contested +{_config.RestockContestedFood}.");
         }
     }
 }

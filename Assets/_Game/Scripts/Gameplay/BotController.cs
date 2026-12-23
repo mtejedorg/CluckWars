@@ -43,8 +43,10 @@ namespace CluckWars.Gameplay
     ///   skirmish with its 12-second ability.</item>
     /// </list>
     ///
-    /// All expensive lookups stay inside <c>Think()</c>, which runs at the profile's
-    /// throttled cadence. Per-tick cost is only <c>Navigate()</c> steering.
+    /// Expensive lookups stay inside <c>Think()</c>, which runs at the profile's
+    /// throttled cadence, and per-tick cost is <c>Navigate()</c> steering. The exception is the Jump rule
+    /// (<c>TryJumpSteer</c>): while the kit's Jump is ready it asks the NavMesh from <c>Navigate()</c>, when
+    /// <see cref="BotJumpRules.ReplanSeconds"/> have passed, the target has moved over a metre or the take-off point is reached.
     /// </remarks>
     [RequireComponent(typeof(ChickenController))]
     [RequireComponent(typeof(NetworkObject))]
@@ -134,6 +136,17 @@ namespace CluckWars.Gameplay
         private FoodPile _pileGoal;
 
         // ---- NavMesh path following (walls + solid piles are obstacles) ------
+        private readonly NavJumpTerrain _jumpTerrain = new NavJumpTerrain();
+        private JumpPlan _jumpPlan;
+        private Vector2  _jumpTakeoff;
+        private Vector3  _jumpPlanTarget;
+        private float    _jumpPlanAt;
+        private bool     _approachingTakeoff;
+        private bool     _jumpWasActive;
+        // A dash TryJumpSteer cast: it is steered along the stored line to the planned landing until the Jump ends.
+        private bool     _ruleDash;
+        private Vector2  _dashDirection;
+        private Vector2  _dashLanding;
         private NavMeshPath _navPath;
         private Vector3     _lastPathTarget = new Vector3(float.MinValue, 0f, float.MinValue);
         private int         _navCorner = -1;
@@ -222,6 +235,8 @@ namespace CluckWars.Gameplay
             if (gm == null || !gm.IsMatchRunning) return;
 
             if (_combat != null && _combat.IsRemoved) return;
+
+            TrackJumpEnd();   // before Think: a Jump it casts now is a new one
 
             if (Runner.SimulationTime >= _nextThinkTime)
             {
@@ -967,6 +982,17 @@ namespace CluckWars.Gameplay
         {
             var selfPos  = _controller.transform.position;
 
+            // A dash the jump rule cast comes first: turning or "arrived" would stop it inside the fence it is crossing.
+            if (_ruleDash)
+            {
+                var tick = BotJumpRules.DuringJump(_ruleDash, IsJumpActive(), new Vector2(selfPos.x, selfPos.z), _dashDirection, _dashLanding);
+                if (tick != JumpTick.Normal)
+                {
+                    _controller.BotTick(tick == JumpTick.Dash ? _dashDirection : Vector2.zero, Runner.DeltaTime);
+                    return;
+                }
+            }
+
             // A pending cast that only needs a turn outranks walking. Spending one think
             // interval turning (720 deg/s covers any angle in well under that) converts a
             // guaranteed whiff into a hit.
@@ -993,6 +1019,12 @@ namespace CluckWars.Gameplay
                 return;
             }
 
+            if (TryJumpSteer(selfPos, toTarget, out var leap))
+            {
+                _controller.BotTick(new Vector2(leap.x, leap.z), Runner.DeltaTime);
+                return;
+            }
+
             // Steer along the NavMesh path (walls + solid piles are obstacles);
             // fall back to the direct line when no path resolves.
             var steer = BaseKeepOutRules.SteerAround(selfPos, ResolveSteerPoint(selfPos), _keepOut, _keepOutCount,
@@ -1002,6 +1034,95 @@ namespace CluckWars.Gameplay
             if (dir.sqrMagnitude < 0.0001f) dir = toTarget;
             dir.Normalize();
             _controller.BotTick(new Vector2(dir.x, dir.z), Runner.DeltaTime);
+        }
+
+        /// <summary>A bot this near its takeoff point is on it.</summary>
+        private const float TakeoffReach = 0.4f;
+
+        /// <summary>
+        /// Jump (BL-344): <see cref="BotJumpRules"/>, the rule the match simulator walks by, casts the kit's Jump through the same
+        /// <see cref="AbilityController.BotTryActivate"/> as every other bot cast. True when <paramref name="dir"/> replaces the
+        /// NavMesh steering this tick: towards the takeoff point, or the first tick of the dash (<see cref="Navigate"/> steers the rest).
+        /// A Jump cast any other way (a retreat plan) keeps the NavMesh steering.
+        /// </summary>
+        private bool TryJumpSteer(Vector3 selfPos, Vector3 toTarget, out Vector3 dir)
+        {
+            dir = default;
+            if (_abilities == null || toTarget.sqrMagnitude < 0.0001f) return false;
+            int slot = SlotOfJob(AbilityJob.Jump);
+            if (slot == AbilityController.InvalidSlot || _abilities.IsSlotActive(slot)) return false;
+
+            var jump = _abilities.GetSlot(slot);
+            bool ready = _abilities.IsReady(slot) && jump.IsUsable(_controller) && ControlRules.CanMove(_controller.CurrentControlState)
+                         && (!_abilities.AnyAbilityActive || jump.BotIgnoresOneAtATime);
+            if (!ready)
+            {
+                StopApproaching();
+                return false;
+            }
+
+            var from = new Vector2(selfPos.x, selfPos.z);
+            var to = new Vector2(_moveTarget.x, _moveTarget.z);
+            float surge = _controller.UnderdogSurgeActive ? ChickenMovement.UnderdogSurgeSpeedFactor : 1f;
+            float dashMetres = BotJumpRules.DashMetres(EstimateMoveSpeed() * surge, jump.OracleFacts.SpeedMultiplier,
+                jump.ResolveActiveDuration(_controller));
+            bool atTakeoff = _jumpPlan == JumpPlan.Approach && Vector2.Distance(from, _jumpTakeoff) <= TakeoffReach;
+            if (atTakeoff || Runner.SimulationTime >= _jumpPlanAt || (_moveTarget - _jumpPlanTarget).sqrMagnitude > 1f)
+            {
+                _jumpTerrain.SetRivalWalls(_keepOut, _keepOutCount, _controller.HomeCornerIndex);
+                _jumpPlan = BotJumpRules.Plan(_jumpTerrain, from, to, dashMetres, ready, out _jumpTakeoff);
+                _jumpPlanTarget = _moveTarget;
+                _jumpPlanAt = Runner.SimulationTime + BotJumpRules.ReplanSeconds;
+            }
+
+            if (_jumpPlan == JumpPlan.Approach)
+            {
+                var round = BaseKeepOutRules.SteerAround(selfPos, new Vector3(_jumpTakeoff.x, selfPos.y, _jumpTakeoff.y), _keepOut, _keepOutCount,
+                    _controller.HomeCornerIndex, PinwheelLayout.ArenaClampLimit(MapGenerator.ArenaHalfSize));
+                dir = Planar.Flat(round - selfPos).normalized;
+                _approachingTakeoff = true;
+                return true;
+            }
+            StopApproaching();
+            if (_jumpPlan != JumpPlan.Jump || !_abilities.BotTryActivate(slot)) return false;
+            _jumpPlan = JumpPlan.Walk;
+
+            dir = toTarget.normalized;
+            _ruleDash = true;
+            _jumpWasActive = true;
+            _dashDirection = new Vector2(dir.x, dir.z);
+            _dashLanding = BotJumpRules.Landing(from, to, dashMetres);
+            _log?.Debug(Source, $"{Who} cast slot {slot} ('{jump.name}') to jump towards its target.");
+            return true;
+        }
+
+        // The path computed before an approach starts from a point the bot has since left.
+        private void StopApproaching()
+        {
+            if (!_approachingTakeoff) return;
+            _approachingTakeoff = false;
+            ForgetPath();
+        }
+
+        private void ForgetPath() => _lastPathTarget = Vector3.positiveInfinity;
+
+        private bool IsJumpActive()
+        {
+            if (_abilities == null) return false;
+            int slot = SlotOfJob(AbilityJob.Jump);
+            return slot != AbilityController.InvalidSlot && _abilities.IsSlotActive(slot);
+        }
+
+        // Any Jump that ends, however it was cast, leaves the path pointing from the take-off side.
+        private void TrackJumpEnd()
+        {
+            bool active = IsJumpActive();
+            if (_jumpWasActive && !active)
+            {
+                _ruleDash = false;
+                ForgetPath();
+            }
+            _jumpWasActive = active;
         }
 
         /// <summary>
