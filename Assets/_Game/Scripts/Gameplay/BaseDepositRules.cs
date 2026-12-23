@@ -27,6 +27,29 @@ namespace CluckWars.Gameplay
         public const float FlushSeconds = 0.25f;
 
         /// <summary>
+        /// How long after the match has ended a base still banks (BL-318): deposits already on their way land,
+        /// nothing later does. Maestro's ruling 2026-12-23, "about half a second".
+        /// </summary>
+        public const float BankGraceSeconds = 0.5f;
+
+        /// <summary>
+        /// How much longer than the grace a peer waits before it builds the result screen, so the last banked totals
+        /// have replicated to it.
+        /// </summary>
+        public const float ResultsSettleSeconds = 0.25f;
+
+        /// <summary>
+        /// True while a deposit may still be banked: the match is not over, or it ended no more than
+        /// <see cref="BankGraceSeconds"/> ago. <paramref name="secondsSinceEnd"/> is only read once it is over.
+        /// </summary>
+        public static bool BankOpen(bool matchRunning, float secondsSinceEnd) =>
+            matchRunning || secondsSinceEnd <= BankGraceSeconds;
+
+        /// <summary>True once the totals of an ended match are frozen on every peer and may be shown as the result.</summary>
+        public static bool ResultsReady(float secondsSinceEnd) =>
+            secondsSinceEnd > BankGraceSeconds + ResultsSettleSeconds;
+
+        /// <summary>
         /// Largest multiplier any ability may apply to the deposit rate. Today the only lever
         /// on banking speed that an ability can reach is
         /// <c>QuickDropAbilitySO.DepositRateMultiplier</c>, whose <c>[Range]</c> tops out at 8.

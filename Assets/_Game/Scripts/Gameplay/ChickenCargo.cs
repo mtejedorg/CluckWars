@@ -418,7 +418,17 @@ namespace CluckWars.Gameplay
             // regardless of control state.
             UpdatePileSlow();
 
-            TryDepositAtNearbyBase();
+            if (GameManager.BankOpenNow) TryDepositAtNearbyBase();
+            else KeepUnsentDeposit();
+        }
+
+        /// <summary>The bank has closed (BL-318): what was debited for a flush not sent yet goes back into the hold.</summary>
+        private void KeepUnsentDeposit()
+        {
+            if (_pendingBaseFood > 0f) AddToHold(_pendingBaseFood);
+            _pendingBaseFood = 0f;
+            _activeBaseTarget = null;
+            _baseDepositTicks = 0;
         }
 
         /// <summary>

@@ -123,6 +123,46 @@ namespace CluckWars.Gameplay
         /// </summary>
         public bool CanRequestPlayAgain => MatchFlowRules.CanPlayAgain(HasStateAuthority, State);
 
+        // Every peer, local: the simulation time this peer first saw the current round as Ended; null while it is not.
+        // Not replicated: each peer counts the bank grace from what it sees, and the base's authority has the last word.
+        private float? _endSeenAt;
+
+        private void ObserveEnd()
+        {
+            if (State != MatchState.Ended) _endSeenAt = null;
+            else _endSeenAt ??= (float)Runner.SimulationTime;
+        }
+
+        /// <summary>Seconds since this peer saw the match end; 0 while it is not ended.</summary>
+        public float SecondsSinceEnd
+        {
+            get
+            {
+                ObserveEnd();
+                return _endSeenAt.HasValue ? (float)Runner.SimulationTime - _endSeenAt.Value : 0f;
+            }
+        }
+
+        /// <summary>
+        /// May a deposit still be banked (<see cref="BaseDepositRules.BankOpen"/>)? The one question the base and the
+        /// depositing chicken both ask. True with no live manager: no match, so none has ended.
+        /// </summary>
+        public static bool BankOpenNow
+        {
+            get
+            {
+                var gm = Instance;
+                if (gm == null || gm.Object == null || !gm.Object.IsValid) return true;
+                return BaseDepositRules.BankOpen(gm.State != MatchState.Ended, gm.SecondsSinceEnd);
+            }
+        }
+
+        /// <summary>
+        /// The ended match was won by reaching the food goal, not on the clock (BL-325). Read from
+        /// <see cref="MatchTimer"/>: a goal win clears it, a timer win leaves the expired timer in place.
+        /// </summary>
+        public bool EndedOnTarget => State == MatchState.Ended && !MatchTimer.IsRunning;
+
         /// <summary>True while the pre-match intro countdown is running.</summary>
         public bool IsIntroActive => IntroTimer.IsRunning && !IntroTimer.Expired(Runner);
 
@@ -311,6 +351,7 @@ namespace CluckWars.Gameplay
         public override void Render()
         {
             ObserveResetTick();
+            ObserveEnd();
 
             if (State == MatchState.Starting) TickLocalSettle();
             else _localSettle = null;
@@ -645,6 +686,7 @@ namespace CluckWars.Gameplay
                 if (b == null || !b.IsClaimed) continue;
                 if (b.FoodTotal < FoodTargetToWin) continue;
                 EndMatch(b.Owner, b.CornerIndex, b.FoodTotal, reason: "food target reached");
+                MatchTimer = TickTimer.None;   // the replicated record of why the match ended (EndedOnTarget)
                 return;
             }
         }
@@ -787,6 +829,7 @@ namespace CluckWars.Gameplay
             WinnerPlayer = winner;
             WinnerCorner = winnerCorner;
             WinnerFoodTotal = winnerTotal;
+            ObserveEnd();   // the bank grace starts now (BL-318)
             // Music stop + end cue play on every peer when it sees Ended (Render -> PlayAudioCue).
             _log?.Info(Source, $"Match ended ({reason}). Winner={winner}, total={winnerTotal:0.0}. Waiting for Play Again / Back to Lobby.");
 

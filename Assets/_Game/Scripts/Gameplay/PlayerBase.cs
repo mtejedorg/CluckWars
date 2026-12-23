@@ -448,6 +448,14 @@ namespace CluckWars.Gameplay
                 return;
             }
 
+            if (!GameManager.BankOpenNow)
+            {
+                _log?.Info(Source, $"{name}: RPC_AddFood({amount:0.00}) from {info.Source} not banked - the match ended " +
+                    $"more than {BaseDepositRules.BankGraceSeconds:0.0#} s ago.");
+                cargo?.RPC_SettleDeposit(amount, banked: false, Id, requestId);
+                return;
+            }
+
             if (cargo == null || !TryResolveDepositor(info, out var depositor) || depositor.Cargo != cargo)
             {
                 // Rate-limited per caller (a parked chicken flushes 4x a second) and detailed: the HOST's view of the base

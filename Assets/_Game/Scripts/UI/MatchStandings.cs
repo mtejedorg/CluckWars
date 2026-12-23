@@ -146,6 +146,9 @@ namespace CluckWars.UI
             int top = Score(winner);
             bool tied = false;
             koDecided = true;
+            // A rival past the winner banked in the grace after the end (BL-318): the top was not shared when it mattered.
+            for (int i = 0; i < ranked.Count; i++)
+                if (Score(ranked[i]) > top) { koDecided = false; return false; }
             for (int i = 0; i < ranked.Count; i++)
             {
                 if (i == winnerIdx || Score(ranked[i]) != top) continue;
@@ -193,19 +196,19 @@ namespace CluckWars.UI
         public static int Score(in Entry e) => (int)System.Math.Floor(e.Total);
 
         /// <summary>
-        /// Final order: most food (as shown) first; on a tie the declared winner first (GameManager's
-        /// call is authoritative - it breaks food ties on knockouts, then corner - so the podium never
-        /// contradicts the banner), then the larger exact total, then the lower corner.
+        /// Final order: the declared winner first, always, then most food (as shown), then the larger exact total,
+        /// then the lower corner. GameManager's call is authoritative: it was made when the match ended, so a rival
+        /// whose deposit landed in the bank grace after that (BL-318) may show more food but never ranks above.
         /// </summary>
         public static List<Entry> Ranked(IEnumerable<Entry> entries, int winnerCorner)
         {
             var list = new List<Entry>(entries);
             list.Sort((a, b) =>
             {
-                int byScore = Score(b).CompareTo(Score(a));
-                if (byScore != 0) return byScore;
                 bool aw = a.Corner == winnerCorner, bw = b.Corner == winnerCorner;
                 if (aw != bw) return aw ? -1 : 1;
+                int byScore = Score(b).CompareTo(Score(a));
+                if (byScore != 0) return byScore;
                 int byTotal = b.Total.CompareTo(a.Total);
                 if (byTotal != 0) return byTotal;
                 return a.Corner.CompareTo(b.Corner);
@@ -281,7 +284,11 @@ namespace CluckWars.UI
             return false;
         }
 
-        /// <summary>True when the winner reached the food goal (vs. won on the timer).</summary>
-        public static bool GoalReached(float winnerTotal, int target) => target > 0 && winnerTotal >= target;
+        /// <summary>
+        /// Whether the post-match goal note says REACHED (else TIME'S UP). It follows why the match ended
+        /// (<c>GameManager.EndedOnTarget</c>), never the winner's total: a match-end prize can carry a timer win past
+        /// the goal (BL-325).
+        /// </summary>
+        public static bool GoalNoteSaysReached(bool hasWinner, bool endedOnTarget) => hasWinner && endedOnTarget;
     }
 }

@@ -315,11 +315,28 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void GoalReached_OnlyAtOrAboveTheTarget()
+        public void GoalNote_FollowsTheEndReason_NeverTheTotal()
         {
-            Assert.IsTrue(MatchStandings.GoalReached(40, 40));
-            Assert.IsFalse(MatchStandings.GoalReached(39.5f, 40));
-            Assert.IsFalse(MatchStandings.GoalReached(10, 0));
+            // BL-325: a timer win whose total is past the goal (the Thief's clock prize) still reads TIME'S UP.
+            int target = TestAssets.Load<MatchConfigSO>(TestAssets.MatchConfigPath).FoodTargetToWin;
+            var r = MatchStandings.Ranked(new[] { E(0, target + 10), E(1, 5) }, winnerCorner: 0);
+            Assert.Greater(MatchStandings.Score(r[0]), target);
+            Assert.IsFalse(MatchStandings.GoalNoteSaysReached(hasWinner: true, endedOnTarget: false), "the timer ended it");
+            Assert.IsTrue(MatchStandings.GoalNoteSaysReached(hasWinner: true, endedOnTarget: true));
+            Assert.IsFalse(MatchStandings.GoalNoteSaysReached(hasWinner: false, endedOnTarget: true), "no winner shown");
+            StringAssert.Contains("MatchStandings.GoalNoteSaysReached(hasWinner, gm.EndedOnTarget)",
+                Read("Assets/_Game/Scripts/UI/MatchOverlaysController.cs"));
+        }
+
+        [Test]
+        public void Ranked_NeverPutsAnyoneAboveTheDeclaredWinner()
+        {
+            // BL-318: a deposit landing in the grace after the end can carry a rival past the winner.
+            var r = MatchStandings.Ranked(new[] { E(0, 30), E(1, 32), E(2, 30), E(3, 4) }, winnerCorner: 0);
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 }, r.Select(e => e.Corner).ToArray());
+            Assert.AreEqual(1, MatchStandings.Places(r)[0]);
+            Assert.IsFalse(MatchStandings.IsTiedAtTop(r, 0), "a level third bird does not turn the win into a tie");
+            CollectionAssert.AreEqual(new[] { true, false, false, false }, MatchStandings.Crowned(r, 0));
         }
 
         // ---- Safe area ----------------------------------------------------------------------------

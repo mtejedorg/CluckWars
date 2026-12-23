@@ -158,6 +158,35 @@ namespace CluckWars.Tests
             StringAssert.DoesNotContain("bool IsPlausibleAmount(", source, "a second, private amount rule in PlayerBase");
         }
 
+        // ---- Match end (BL-318) --------------------------------------------------
+
+        [Test]
+        public void BankOpen_WhileTheMatchRuns_AndForTheGraceAfterIt()
+        {
+            float grace = BaseDepositRules.BankGraceSeconds;
+            Assert.AreEqual(0.5f, grace, "the ruling is about half a second");
+            Assert.IsTrue(BaseDepositRules.BankOpen(true, 0f));
+            Assert.IsTrue(BaseDepositRules.BankOpen(false, 0f));
+            Assert.IsTrue(BaseDepositRules.BankOpen(false, grace - 0.01f));
+            Assert.IsFalse(BaseDepositRules.BankOpen(false, grace + 0.01f));
+        }
+
+        [Test]
+        public void ResultsReady_OnlyAfterTheBankHasClosed()
+        {
+            Assert.IsFalse(BaseDepositRules.ResultsReady(BaseDepositRules.BankGraceSeconds));
+            Assert.IsTrue(BaseDepositRules.ResultsReady(
+                BaseDepositRules.BankGraceSeconds + BaseDepositRules.ResultsSettleSeconds + 0.01f));
+        }
+
+        [Test]
+        public void BaseAndCargo_AskTheSameBankQuestion()
+        {
+            foreach (var file in new[] { "PlayerBase.cs", "ChickenCargo.cs" })
+                StringAssert.Contains("GameManager.BankOpenNow",
+                    System.IO.File.ReadAllText("Assets/_Game/Scripts/Gameplay/" + file), file);
+        }
+
         // ---- Proximity -----------------------------------------------------------
 
         [Test]
