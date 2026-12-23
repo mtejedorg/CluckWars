@@ -487,7 +487,7 @@ Consolidated so they cannot be lost. Every one needs a human call, not an implem
 
 | # | Decision | Status |
 |---|---|---|
-| 1 | **`GameManager.RestockPiles()`** refills every pile in the final minute — directly against the density pillar. Recommend dropping it from the event pool or repointing it at the centre. | Code untouched |
+| 1 | **`GameManager.RestockPiles()`** refills every pile in the final minute — directly against the density pillar. Recommend dropping it from the event pool or repointing it at the centre. | Code untouched (decided 2026-12-23: shared piles only, BL-343) |
 | 2 | **Centre regen rate (0.5/s)** — the most sensitive number in the design. Too high = free farm; too low = centre erodes in the first minute. | Educated guess, unvalidated |
 | 3 | **Outer-pile exhaustion curve** — target ~30–40% mass remaining at timer expiry, or the late game has nothing to fight over outside the centre. | Unmeasured |
 | 4 | **Positive feedback loop** — Speedy's scoring action (emptying piles) also opens Speedy's own late-game lanes. Opened lanes benefit everyone, which dampens it, but watch for runaway leaders. | Unaddressed |
@@ -525,6 +525,7 @@ Consolidated so they cannot be lost. Every one needs a human call, not an implem
    only. The `GoldenPile` event already supplies comeback drama and — per item 7 — should
    spawn near the centre, which reinforces convergence instead of fighting it.
    *(Found during Slice 1 implementation; left unchanged as out of scope.)*
+   *(decided 2026-12-23: shared piles only, BL-343)*
 7. **Final-minute events.** The existing comeback events / golden pile (IP2) should be tuned
    to land in the now-open late game. Late-scaling passives (e.g. Second Wind) may want to
    key off match time.
