@@ -23,6 +23,7 @@ namespace CluckWars.Gameplay
         [Header("Match")]
         [Min(30f)] public float MatchDurationSeconds = 45f;
         [Min(1)] public int FoodTargetToWin = 40;
+        [Tooltip("Not read at runtime; kept for data compatibility (BL-316). Deny-listed for balance deltas.")]
         [Min(0)] public int SpoilerBounty = 15;
 
         [Tooltip("Flat food paid into the Assassin's ordinary cargo for a successful " +
@@ -34,6 +35,7 @@ namespace CluckWars.Gameplay
                  "playtest numbers.")]
         [Min(0)] public int ExecuteBounty = 15;
 
+        [Tooltip("Not read at runtime; kept for data compatibility (BL-316). Deny-listed for balance deltas.")]
         [Min(0f)] public float DeathStunSeconds = 5f;
         [Min(0.5f)] public float DepositRatePerSecond = 9f;
 

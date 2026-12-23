@@ -231,17 +231,18 @@ namespace CluckWars.Tests
 
         // ---- Call sites ------------------------------------------------------------------------
 
-        private static readonly string[] CodeFiles =
+        // BL-317: every script is checked, so a new UI file cannot be forgotten. Left out, with the reason:
+        private static readonly string[] ExcludedFolders =
         {
-            "Assets/_Game/Scripts/UI/MatchSettingsText.cs",
-            "Assets/_Game/Scripts/UI/MatchOverlaysController.cs",
-            "Assets/_Game/Scripts/UI/MatchStandings.cs",
-            "Assets/_Game/Scripts/UI/MatchHudController.cs",
-            "Assets/_Game/Scripts/UI/MatchHud.cs",
-            "Assets/_Game/Scripts/Visuals/ChickenNameplate.cs",
-            "Assets/_Game/Scripts/Abilities/PassiveAbilitySO.cs",
-            "Assets/_Game/Scripts/Diagnostics/DevBalanceEditor.cs",
-            "Assets/_Game/Scripts/Diagnostics/DevBuildStamp.cs",
+            "/Editor/Tests/",   // tests pass key literals and unfilled templates on purpose, to check how those fail
+        };
+
+        // Format calls the scan cannot verify because the key is not written at the call. Each entry is one exact call, so
+        // another such call, in this file or any other, still fails.
+        private static readonly (string file, string call)[] FormatBaseline =
+        {
+            ("AbilityBaseSO.cs", "(key, DescriptionArgs())"),   // BL-317 baseline: the virtual DescriptionKey
+            ("FloatingCombatText.cs", "(key, args)"),           // BL-317 baseline: SpawnSelfPop forwards its caller's key and args
         };
 
         // BL-176: MenuUiController is a partial class; the glob picks up every part, including a future one.
@@ -252,9 +253,15 @@ namespace CluckWars.Tests
             return files;
         }
 
-        private static IEnumerable<string> AllCodeFiles() =>
-            MenuControllerFiles().Concat(CodeFiles).Concat(Directory.GetFiles(ProjectPath("Assets/_Game/Scripts/Abilities/Passives"), "*PassiveSO.cs")
-                .Select(Path.GetFullPath));
+        private static IEnumerable<string> AllCodeFiles()
+        {
+            var files = Directory.GetFiles(ProjectPath("Assets/_Game/Scripts"), "*.cs", SearchOption.AllDirectories)
+                .Select(p => Path.GetFullPath(p).Replace('\\', '/'))
+                .Where(p => !ExcludedFolders.Any(p.Contains))
+                .ToList();
+            Assert.Greater(files.Count, 150, "the scan found too few scripts to mean anything");
+            return files;
+        }
 
         private static string ReadCode(string path) =>
             File.ReadAllText(Path.IsPathRooted(path) ? path : ProjectPath(path));
@@ -305,6 +312,7 @@ namespace CluckWars.Tests
         {
             var contracts = AllKeyConstants().ToDictionary(c => c.field, c => c.args);
             var bad = new List<string>();
+            var baselineSeen = new HashSet<(string, string)>();
 
             foreach (var file in AllCodeFiles())
             {
@@ -327,6 +335,8 @@ namespace CluckWars.Tests
 
                     // PassiveAbilitySO formats its own virtual key with PerkArgs; PerkTextTests covers every shipped passive.
                     if (keys.Count == 0 && Regex.IsMatch(call, @"^\(\s*Perk(Line|Detail)Key\s*,")) continue;
+                    var known = (Path.GetFileName(file), call);
+                    if (keys.Count == 0 && FormatBaseline.Contains(known)) { baselineSeen.Add(known); continue; }
                     if (keys.Count == 0) { bad.Add($"{Path.GetFileName(file)}: Format call without a UiKeys constant: {call.Replace('\n', ' ')}"); continue; }
                     foreach (var k in keys)
                     {
@@ -337,6 +347,7 @@ namespace CluckWars.Tests
                 }
             }
             Assert.IsEmpty(bad, string.Join("\n", bad));
+            CollectionAssert.AreEquivalent(FormatBaseline, baselineSeen, "a BL-317 baseline entry no longer exists: drop it");
         }
 
         [Test]

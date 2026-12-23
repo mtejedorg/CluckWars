@@ -15,23 +15,31 @@ namespace CluckWars.Balance
     /// Steal for it, bank when the next marked steal would not fit.
     /// </summary>
     /// <remarks>
-    /// Mirrored, not called (each pinned by a test against the prefab or the source): the hysteresis factor of the state exits and the
-    /// stalk standoff fraction (serialized on <c>BotController</c>, private); the walk to a goal stops inside the bot's arrival radius
-    /// (<see cref="MatchRules.SightArrivalRadius"/>, the same field the sight rule uses). Differences from the game, all small and listed
-    /// in the plan: one cast per think (the intent carries one); no facing (the simulator has no heading, so the game's "turn first, cast
-    /// next think" costs nothing here); the walk-home estimate ignores the chicken's own slow; the deposit estimate uses the kit's own rate;
-    /// the think interval is the simulator's, not the class profile's; the Route parameter does not apply (the bot's own pile cost decides);
-    /// <see cref="PolicyParams.HuntDetour"/> replaces the profile's hunt radius.
+    /// The bot's constants are read from <c>BotController</c> (BL-319). The hysteresis factor of the state exits and the stalk standoff
+    /// fraction are the defaults of serialized fields there; a test compares them with the prefab. The walk to a goal stops inside the
+    /// bot's arrival radius (<see cref="MatchRules.SightArrivalRadius"/>, the same field the sight rule uses).
+    /// <para><b>Known differences from BotController</b></para>
+    /// <list type="bullet">
+    /// <item>P0 spends a Jump at walls (the simulator's <c>Move</c> does it); the game's bot never jumps (BL-330).</item>
+    /// <item>One think rhythm of 0.25 s (<see cref="MatchRules.DefaultThinkSeconds"/>), not the class profile's think interval.</item>
+    /// <item>No facing: the simulator has no heading, so the game's "turn first, cast next think" costs nothing here.</item>
+    /// <item>P0 stops at home on the base's 2.5 m rim; the bot walks until 1.5 m from the centre.</item>
+    /// <item>Chase and walk-home estimates ignore the chicken's own slow.</item>
+    /// <item>One cast per think (the intent carries one).</item>
+    /// <item>The deposit estimate uses the kit's own rate.</item>
+    /// <item>The Route parameter does not apply (the bot's own pile cost decides); <see cref="PolicyParams.HuntDetour"/> replaces the
+    /// profile's hunt radius.</item>
+    /// </list>
     /// </remarks>
     public sealed class ScriptedPolicy : IMatchPolicy
     {
-        /// <summary>Mirror of <c>BotController._stateExitRadiusFactor</c> (serialized default; <c>ScriptedPolicyTests</c> compares it with the prefab).</summary>
-        public const float StateExitRadiusFactor = 1.35f;
-        /// <summary>Mirror of <c>BotController._stalkStandoffFraction</c> (serialized default; compared with the prefab).</summary>
-        public const float StalkStandoffFraction = 0.80f;
+        /// <summary>The default of <c>BotController._stateExitRadiusFactor</c>; <c>ScriptedPolicyTests</c> compares it with the prefab.</summary>
+        public const float StateExitRadiusFactor = BotController.DefaultStateExitRadiusFactor;
+        /// <summary>The default of <c>BotController._stalkStandoffFraction</c>; compared with the prefab.</summary>
+        public const float StalkStandoffFraction = BotController.DefaultStalkStandoffFraction;
 
         private const int Seats = OracleMapSO.SeatCount;
-        private const float Eps = 1e-4f;
+        private const float Eps = BotController.Eps;
 
         public static readonly PolicyFactory Factory = (seat, p) => new ScriptedPolicy(seat, p);
 
@@ -99,7 +107,7 @@ namespace CluckWars.Balance
             EnforcerOverlay(v, me, abilities, capacity - cargo);
 
             // Priority 0: BANK OR LOSE IT. A Thief with the loot mark banks by its own rule (the clock, the win, a full beak for the next mark).
-            float depositRate = Mathf.Max(0.5f, kit.Farm.DepositRate);
+            float depositRate = Mathf.Max(BotController.MinDepositRate, kit.Farm.DepositRate);
             bool lootThief = kit.Passive.Loot.Active;
             if (lootThief)
             {
@@ -323,7 +331,7 @@ namespace CluckWars.Balance
                     if ((ab.Job == AbilityJob.Stun || ab.Job == AbilityJob.Shove) && _hit.AmountFor(ab.Job) > 0f && !float.IsPositiveInfinity(ab.Reach) && ab.Reach > _hitReach) _hitReach = ab.Reach;
             }
             float gain = BotHitStealRules.Gain(Mathf.Max(_hit.Stun, _hit.Shove), StealRules.Stealable(rival.Cargo), Mathf.Max(0f, me.Capacity - me.Cargo), false);
-            float walk = Mathf.Max(0f, dist - _hitReach) / Mathf.Max(0.1f, v.Kits[_seat].Farm.MoveSpeed);
+            float walk = Mathf.Max(0f, dist - _hitReach) / Mathf.Max(BotController.MinEstimateSpeed, v.Kits[_seat].Farm.MoveSpeed);
             return BotHitStealRules.WorthHunting(gain, me.LockLeftOn(r), walk);
         }
 
@@ -351,7 +359,7 @@ namespace CluckWars.Balance
                 foreach (var ab in abilities)
                     if ((ab.Job == AbilityJob.Stun || ab.Job == AbilityJob.Shove || ab.Job == AbilityJob.Steal) && !float.IsPositiveInfinity(ab.Reach) && ab.Reach > _fightReach) _fightReach = ab.Reach;
             }
-            float walk = Mathf.Max(0f, dist - _fightReach) / Mathf.Max(0.1f, kit.Farm.MoveSpeed);
+            float walk = Mathf.Max(0f, dist - _fightReach) / Mathf.Max(BotController.MinEstimateSpeed, kit.Farm.MoveSpeed);
             float reaction = Reaction;
             float freshLeft = BotEnforcerRules.FreshLeft(rival.Pecking, rival.PeckCastLeft, rival.SinceLanded, rival.LandedWithFood, rival.FreshBitten, _bite.FreshSeconds);
             bool fresh = BotEnforcerRules.HitFresh(freshLeft - walk, reaction);
@@ -372,7 +380,7 @@ namespace CluckWars.Balance
                 float left = rival.Pecking ? rivalCargo : Mathf.Max(0f, rivalCargo - bite);
                 stealGain = BotEnforcerRules.StealGain(abilities[steal].StealAmount, kit.Passive.StealFactor, _debt.Steal, count, room - bite, left);
             }
-            float seconds = walk + 2f * Mathf.Max(0.25f, reaction);
+            float seconds = walk + 2f * Mathf.Max(BotController.MinFightSeconds, reaction);
             return BotEnforcerRules.Fight(bite + stealGain, seconds, kit.Farm.PeckAmount, Mathf.Max(kit.Farm.PeckCooldown, kit.Farm.PeckCastSeconds));
         }
 
@@ -657,7 +665,7 @@ namespace CluckWars.Balance
             if (slot >= 0)
             {
                 var steal = abilities[slot];
-                float speed = Mathf.Max(0.1f, v.Kits[_seat].Farm.MoveSpeed);
+                float speed = Mathf.Max(BotController.MinEstimateSpeed, v.Kits[_seat].Farm.MoveSpeed);
                 _holdSteal = BotLootRules.HoldSteal(true, dist, speed, steal.Cooldown);
                 if (!me.Stunned && _cast < 0 && Ready(me, slot))
                 {
@@ -701,7 +709,7 @@ namespace CluckWars.Balance
 
             Vector2 preyPos = v.Seats[_prey].Pos;
             Vector2 goal = preyPos;
-            if (standoff > 0f && _preyDist > 0.01f)
+            if (standoff > 0f && _preyDist > BotController.MinStalkDistance)
             {
                 Vector2 away = me.Pos - preyPos;
                 goal = preyPos + away.normalized * standoff;
