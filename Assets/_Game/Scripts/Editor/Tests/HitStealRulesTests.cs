@@ -28,6 +28,30 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void EventTake_TwoVictimsInOneTick_GiveOnePopWithTheSum()
+        {
+            var observed = new EventEdge();
+            byte id = 0;
+            observed.Observe(id);   // seed
+
+            float shown = HitStealRules.EventTake(0f, default, (7, 3), 2f);
+            id++;
+            shown = HitStealRules.EventTake(shown, (7, 3), (7, 3), 1.5f);
+            id++;
+
+            Assert.IsTrue(observed.Observe(id), "one pop");
+            Assert.IsFalse(observed.Observe(id), "and only one");
+            Assert.AreEqual(3.5f, shown, 1e-6f, "it shows what both victims gave");
+        }
+
+        [Test]
+        public void EventTake_AnotherTickOrAnObservedFrame_DoesNotAccumulate()
+        {
+            Assert.AreEqual(1.5f, HitStealRules.EventTake(2f, (7, 3), (8, 4), 1.5f), 1e-6f, "a later tick starts over");
+            Assert.AreEqual(1.5f, HitStealRules.EventTake(2f, (7, 3), (7, 4), 1.5f), 1e-6f, "the first take was already on screen");
+        }
+
+        [Test]
         public void Locked_UntilTheLockEnds()
         {
             Assert.IsTrue(HitStealRules.Locked(2.9f, 3f));
