@@ -339,6 +339,57 @@ namespace CluckWars.Tests
             CollectionAssert.AreEqual(new[] { true, false, false, false }, MatchStandings.Crowned(r, 0));
         }
 
+        /// <summary>Winner on the goal (corner 0) and one rival, each with its end-moment and shown totals.</summary>
+        private static List<Entry> AfterGrace(float winnerAtEnd, float rivalAtEnd, float rivalShown) => MatchStandings.Ranked(new[]
+        {
+            new Entry(0, winnerAtEnd, 0, true, false, ChickenClass.Warrior, endTotal: winnerAtEnd),
+            new Entry(1, rivalShown, 0, false, true, ChickenClass.Speedy, endTotal: rivalAtEnd),
+        }, winnerCorner: 0);
+
+        [Test]
+        public void RivalLevellingInTheGrace_IsNotATie_AndOnlyTheWinnerIsCrowned()
+        {
+            int target = TestAssets.Load<MatchConfigSO>(TestAssets.MatchConfigPath).FoodTargetToWin;
+            var r = AfterGrace(target, target - 2, target);
+            Assert.AreEqual(target, MatchStandings.Score(r[1]), "the number shown is the post-grace one");
+            Assert.IsFalse(MatchStandings.IsTiedAtTop(r, 0));
+            Assert.AreEqual(UiText.Get(UiKeys.PostmatchYouWin), MatchStandings.WinBanner(r, 0));
+            Assert.AreEqual(UiText.Format(UiKeys.PostmatchWinSub, ("cls", MatchStandings.ClassName(r[0].Class))),
+                MatchStandings.WinSubLine(r, 0));
+            CollectionAssert.AreEqual(new[] { true, false }, MatchStandings.Crowned(r, 0));
+            CollectionAssert.AreEqual(new[] { 1, 2 }, MatchStandings.Places(r));
+        }
+
+        [Test]
+        public void LevelAtTheEnd_IsStillATie()
+        {
+            int target = TestAssets.Load<MatchConfigSO>(TestAssets.MatchConfigPath).FoodTargetToWin;
+            var r = AfterGrace(target, target, target);
+            Assert.IsTrue(MatchStandings.IsTiedAtTop(r, 0));
+            Assert.AreEqual(UiText.Get(UiKeys.PostmatchTiedTop), MatchStandings.WinBanner(r, 0));
+            CollectionAssert.AreEqual(new[] { true, true }, MatchStandings.Crowned(r, 0));
+            CollectionAssert.AreEqual(new[] { 1, 1 }, MatchStandings.Places(r));
+        }
+
+        [Test]
+        public void RivalPassingTheWinnerInTheGrace_StillRanksSecond()
+        {
+            int target = TestAssets.Load<MatchConfigSO>(TestAssets.MatchConfigPath).FoodTargetToWin;
+            var r = AfterGrace(target, target - 2, target + 2);
+            CollectionAssert.AreEqual(new[] { 0, 1 }, r.Select(e => e.Corner).ToArray());
+            CollectionAssert.AreEqual(new[] { 1, 2 }, MatchStandings.Places(r));
+            CollectionAssert.AreEqual(new[] { true, false }, MatchStandings.Crowned(r, 0));
+        }
+
+        [Test]
+        public void SharedTopAtTheEnd_StaysTogether_WhenAThirdBirdPassesInTheGrace()
+        {
+            var r = MatchStandings.Ranked(new[] { E(0, 30), E(1, 30), new Entry(2, 35, 0, false, true, ChickenClass.Speedy, endTotal: 20) }, 0);
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, r.Select(e => e.Corner).ToArray());
+            CollectionAssert.AreEqual(new[] { 1, 1, 3 }, MatchStandings.Places(r));
+            CollectionAssert.AreEqual(new[] { true, true, false }, MatchStandings.Crowned(r, 0));
+        }
+
         // ---- Safe area ----------------------------------------------------------------------------
 
         [Test]

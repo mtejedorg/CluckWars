@@ -105,7 +105,7 @@ namespace CluckWars.UI
 
         private void PopulateMatchEnd(GameManager gm)
         {
-            var ranked = MatchStandings.Ranked(CollectStandings(), gm.WinnerCorner);
+            var ranked = MatchStandings.Ranked(CollectStandings(gm.EndTotals), gm.WinnerCorner);
             int[] places = MatchStandings.Places(ranked);
             int winnerIdx = ranked.FindIndex(e => e.Corner == gm.WinnerCorner);
             if (gm.WinnerCorner >= 0 && winnerIdx < 0)
@@ -435,7 +435,7 @@ namespace CluckWars.UI
         /// One entry per base that a chicken stands on or that banked food (a player who left keeps
         /// their score; an unclaimed corner in a 2-3 player match does not get a row of zeros).
         /// </summary>
-        private static List<MatchStandings.Entry> CollectStandings()
+        private static List<MatchStandings.Entry> CollectStandings(IReadOnlyDictionary<int, float> endTotals)
         {
             var bases = PlayerBase.ActiveBases;
             var list  = new List<MatchStandings.Entry>(bases.Count);
@@ -445,10 +445,13 @@ namespace CluckWars.UI
                 if (b == null) continue;
                 var c = ChickenForCorner(b.CornerIndex);
                 if (!MatchStandings.Listed(c != null, b.FoodTotal)) continue;
+                // A corner with no end-moment snapshot falls back to its live total.
+                float atEnd = endTotals.TryGetValue(b.CornerIndex, out float snapshot) ? snapshot : b.FoodTotal;
                 list.Add(c != null
                     ? new MatchStandings.Entry(b.CornerIndex, b.FoodTotal, GetKillsForCorner(b.CornerIndex),
-                        c.HasInputAuthority, c.IsBot, c.Class)
-                    : new MatchStandings.Entry(b.CornerIndex, b.FoodTotal, 0, false, false, ChickenClass.Warrior, hasChicken: false));
+                        c.HasInputAuthority, c.IsBot, c.Class, endTotal: atEnd)
+                    : new MatchStandings.Entry(b.CornerIndex, b.FoodTotal, 0, false, false, ChickenClass.Warrior, hasChicken: false,
+                        endTotal: atEnd));
             }
             return list;
         }

@@ -127,10 +127,29 @@ namespace CluckWars.Gameplay
         // Not replicated: each peer counts the bank grace from what it sees, and the base's authority has the last word.
         private float? _endSeenAt;
 
+        // Every peer, local: each claimed base's total by corner, taken with _endSeenAt and cleared with it.
+        private readonly System.Collections.Generic.Dictionary<int, float> _endTotals = new System.Collections.Generic.Dictionary<int, float>();
+
+        /// <summary>
+        /// Each claimed base's total (by corner) when this peer first saw the round as Ended; empty while it is not.
+        /// Whether the top was shared is decided from these, never from what banked in the grace (BL-318).
+        /// </summary>
+        public System.Collections.Generic.IReadOnlyDictionary<int, float> EndTotals => _endTotals;
+
         private void ObserveEnd()
         {
-            if (State != MatchState.Ended) _endSeenAt = null;
-            else _endSeenAt ??= (float)Runner.SimulationTime;
+            if (State != MatchState.Ended)
+            {
+                _endSeenAt = null;
+                _endTotals.Clear();
+                return;
+            }
+            if (_endSeenAt.HasValue) return;
+
+            _endSeenAt = (float)Runner.SimulationTime;
+            var bases = PlayerBase.ActiveBases;
+            for (int i = 0; i < bases.Count; i++)
+                if (bases[i] != null && bases[i].IsClaimed) _endTotals[bases[i].CornerIndex] = bases[i].FoodTotal;
         }
 
         /// <summary>Seconds since this peer saw the match end; 0 while it is not ended.</summary>
