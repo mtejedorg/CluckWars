@@ -1,0 +1,1 @@
+{"project":"CluckWars chicken audition","engine":"unity","root":".","output":{"sfx":"out","music":"out"},"format":"wav","generators":["gen/*.py"],"build_dir":"_build"}
