@@ -35,6 +35,14 @@ what's shipped, what's in flight, and what's blocked on testing.
 - **NOT verified (no Unity in the cloud):** nothing has compiled, run or played. Known gaps to check: the screen hears the losing sting and sees CHANGE BIRD; a fifth player can take the screen's seat and is then refused a spawn; bots may vanish if their master leaves; with CPU FILL a late joiner may find no corner; fence fade with no local bird; birds small and shadows cut in the whole-map view; remote navigation beyond the main menu; whether the TV host's overlay gets START for `cw_autostart`; whether Unity marks the touchscreen as not required in the TV manifest; open games put kids with strangers (design decision pending).
 - **Docs upkeep owed to `librarian`:** FILE_STRUCTURE key files (`Gameplay/Session/ScreenSeatRules.cs`, `Settings/CouchPad.cs`, `Settings/TvDevice.cs`, `Art/Platform/`, `Editor/Tests/CouchScreenTests.cs`, `tools/test-session/scenario-couch.ps1`; generated counts already rewritten); ARCH-NET-21 history sentence (version 4 = `GameManager.ScreenPlayer` and `RPC_ClaimScreen`).
 
+## 2026-12-23 - Audit feedback: Thief steal, Restock, bot Jump (BL-342, 343, 344/330; branch `feature/audit-feedback-2026-12-23`)
+
+- **Numbers (BL-342):** nothing changed. Thief `StealMultiplier` stays 1.6: 2.0 was decided (S1a), then put on hold until Maestro reads the Oracle runs made after the bot Jump (`Captures/oracle/jump-2026-12-23/`, 2026-12-23). Piles unchanged (personal 10, contested 15, centre 40).
+- **Ruled (Maestro, 2026-12-23):** "only the Thief now". The 10 / 12 / 52 split is dropped because the food rule of 2026-11-20 "own pile plus two contested piles is enough to win" stays a hard rule.
+- **Restock (BL-343):** contested piles +10, centre +25, personal nothing (`MatchConfig`, `RestockRules`).
+- **Bot Jump (BL-344):** `BotJumpRules` (jump when it saves at least 3 m over walking) is asked by the game's bot and by the match simulator, which no longer waits at a wall for the cooldown. The known differences are in `ScriptedPolicy`'s header.
+- **Verified:** batch EditMode and `tools/balance` tests. **Not played live:** a match with Spoiler, Thief and Bully bots should show the jump and the Restock. The simulator's match tests got slower (`MatchWhatIfTests.ScenarioOrder_DoesNotChangeAnyNumber` 76 s to about 120 s of a 180 s limit).
+
 ## 2026-12-23 - Audit fixes (BL-312..319, BL-325; branch `fix/audit-2026-12-23`, awaiting a PR into `develop`)
 
 - **Fixed:** NaN and infinite deposits refused by the shared rule (BL-312); a multi-victim hit-steal pops the summed take (BL-313); the protocol fingerprint sees `[Networked, Capacity(n)]`, value changed, protocol version unchanged (BL-314); `SpoilerBounty` and `DeathStunSeconds` deny-listed (BL-316); the text key and format guards scan every script and `WarriorFeedback` uses `ChickenController.Local` (BL-317).

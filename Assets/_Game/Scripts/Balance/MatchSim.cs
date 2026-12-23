@@ -177,7 +177,8 @@ namespace CluckWars.Balance
     /// Shield's walk refuses new slows and auras but leaves a timed slow already running alone. Speed boosts (Speed, a Jump's dash, a part 1 burst) go through
     /// the game's own <see cref="AbilityEffectStack"/>: the strongest boost times the Shield walk's penalty. Any cast other than the Shield's own drops the Shield's
     /// pending egg (or ends a running egg), and while the egg is live nothing auto-Pecks; the egg does not stop a cast, only a stun does.
-    /// A kit with a Jump ability walks straight lines and spends a Jump to cross a wall (see <c>Move</c>); a kit that only has the
+    /// A kit with a Jump ability walks round walls like any other and spends a Jump where <see cref="BotJumpRules"/> says it is worth
+    /// it (see <c>Move</c>; the game's bot asks the same function); a kit that only has the
     /// <c>Jumps</c> flag (a part 1 farmer) crosses walls for free, as part 1's jump table does.
     /// Death Mark (slice S4): a press with no live mark picks a rival through the game's <see cref="MarkPickRules"/> (rolls from the mark
     /// stream), arms for <c>MarkArmSeconds</c> and lives <c>MarkWindowSeconds</c>; a press with a live mark is the Kill, legal only when
@@ -311,6 +312,10 @@ namespace CluckWars.Balance
             public bool Thought;
             public Vector2 Waypoint;
             public bool WaypointValid;
+            /// <summary>The last <see cref="BotJumpRules.Plan"/> answer, its takeoff point and when to ask again.</summary>
+            public JumpPlan JumpPlan;
+            public Vector2 Takeoff;
+            public float JumpPlanAt;
             public float BurstUntil;
             public float BurstReadyAt;
             public readonly Queue<Pending> Queue = new Queue<Pending>();
@@ -383,7 +388,7 @@ namespace CluckWars.Balance
             public readonly float[] DebtUntil = new float[Seats];
         }
 
-        private sealed class Core
+        private sealed class Core : IJumpTerrain
         {
             private readonly MatchSetup _s;
             private readonly OracleMapSO _map;
@@ -661,7 +666,9 @@ namespace CluckWars.Balance
                         break;
                     }
                     case CluckWars.Gameplay.MatchEventKind.Restock:
-                        for (int p = 0; p < _pile.Length; p++) _pile[p] = Math.Min(_pileMax[p], _pile[p] + cfg.RestockFood);
+                        for (int p = 0; p < _pile.Length; p++)
+                            _pile[p] = Math.Min(_pileMax[p], _pile[p] + CluckWars.Gameplay.RestockRules.AmountFor(
+                                p == OracleMapSO.CentreIndex, _map.Places[p].Kind == OraclePlaceKind.Personal, cfg.RestockContestedFood, cfg.RestockCentreFood));
                         break;
                 }
                 for (int s = 0; s < Seats; s++) if (_c[s].Present) _c[s].ThinkNow = true;
@@ -2010,17 +2017,30 @@ namespace CluckWars.Balance
                 // CharacterController depenetrates, so the path search always starts from a standing point.
                 if (!ch.Dashing && !_nav.IsClear(ch.Pos, ch.Pos)) { ch.Pos = _nav.NearestClear(ch.Pos); ch.WaypointValid = false; }
 
-                // A kit with a Jump ability walks straight and spends a Jump at a wall; a part 1 farmer that only has the flag crosses for free.
+                // A kit with a Jump ability walks like any other and spends a Jump where BotJumpRules says it is worth it (the game's bot asks
+                // the same function); a part 1 farmer that only has the flag crosses for free.
                 bool hasJump = HasJump(ch, out int jumpSlot);
-                bool straight = ch.Dashing || hasJump || kit.Jumps;
+                bool straight = ch.Dashing || (!hasJump && kit.Jumps);
 
                 float budget = SpeedOf(s) * _tick;
                 Vector2 target = TargetOf(ch.Intent);
+                bool asks = hasJump && !ch.Dashing;
+                if (asks && (!ch.WaypointValid || _time + Eps >= ch.JumpPlanAt))
+                {
+                    var jump = ch.Abilities[jumpSlot];
+                    bool approached = ch.JumpPlan == JumpPlan.Approach;
+                    ch.JumpPlan = BotJumpRules.Plan(this, ch.Pos, target, BotJumpRules.DashMetres(kit.MoveSpeed, jump.SpeedMultiplier, jump.Duration),
+                        _time + Eps >= ch.AbReady[jumpSlot], out ch.Takeoff);
+                    ch.JumpPlanAt = _time + BotJumpRules.ReplanSeconds;
+                    if (ch.JumpPlan == JumpPlan.Jump) { BeginCast(s, jumpSlot); StartDash(ch, jumpSlot); Move(s); return; }
+                    if (approached || ch.JumpPlan == JumpPlan.Approach) ch.WaypointValid = false;
+                }
+                bool approach = asks && ch.JumpPlan == JumpPlan.Approach;
                 for (int hop = 0; hop < 8 && budget > 1e-6f; hop++)
                 {
                     if (!ch.WaypointValid)
                     {
-                        ch.Waypoint = straight ? target : _nav.NextPoint(ch.Pos, target);
+                        ch.Waypoint = approach ? ch.Takeoff : straight ? target : _nav.NextPoint(ch.Pos, target);
                         ch.WaypointValid = true;
                     }
                     Vector2 d = ch.Waypoint - ch.Pos;
@@ -2029,12 +2049,6 @@ namespace CluckWars.Balance
                     float allowed = final ? Math.Max(0f, len - StopDistance(s, ch.Intent, ch.Pos)) : len;
                     float step = Math.Min(budget, allowed);
 
-                    if (hasJump && !ch.Dashing && len > 1e-6f && !_nav.IsClear(ch.Pos, ch.Pos + d / len * step))
-                    {
-                        // A wall is in the way. A ready Jump crosses it; otherwise the chicken waits for the cooldown.
-                        if (_time + Eps >= ch.AbReady[jumpSlot]) { BeginCast(s, jumpSlot); StartDash(ch, jumpSlot); Move(s); }
-                        return;
-                    }
                     budget -= step;
 
                     if (step < allowed - 1e-6f)
@@ -2050,6 +2064,30 @@ namespace CluckWars.Balance
                     ch.Pos = ClampToArena(ch.Waypoint);
                     ch.WaypointValid = false;
                 }
+            }
+
+            // ---- the ground BotJumpRules reads ----
+
+            bool IJumpTerrain.IsClear(Vector2 from, Vector2 to) => _nav.IsClear(from, to);
+
+            // No raycast on the wall segments: bisect for the last point still walkable in a straight line.
+            Vector2 IJumpTerrain.Takeoff(Vector2 from, Vector2 to)
+            {
+                float lo = 0f, hi = 1f;
+                for (int i = 0; i < 12; i++)
+                {
+                    float mid = (lo + hi) * 0.5f;
+                    if (_nav.IsClear(from, Vector2.Lerp(from, to, mid))) lo = mid; else hi = mid;
+                }
+                return Vector2.Lerp(from, to, lo);
+            }
+
+            bool IJumpTerrain.CanLand(Vector2 point) => _nav.IsClear(point, point) && (ClampToArena(point) - point).sqrMagnitude < 1e-8f;
+
+            float IJumpTerrain.WalkMetres(Vector2 from, Vector2 to)
+            {
+                float metres = _nav.PathLength(from, to);
+                return float.IsPositiveInfinity(metres) ? float.NaN : metres;   // no route: nothing to compare a jump with
             }
 
             private void StartDash(Chick ch, int slot)

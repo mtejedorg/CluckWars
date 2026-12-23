@@ -60,6 +60,13 @@ namespace CluckWars.Gameplay
         [Tooltip("Food in the one pile in the middle of the arena. The prize worth fighting over.")]
         [Min(0)] public float CentrePileFood = 40f;
 
+        [Header("Restock comeback event")]
+        [Tooltip("Food the Restock event gives back to each contested pile, up to its maximum. Personal piles get nothing.")]
+        [Min(0f)] public float RestockContestedFood = 10f;
+
+        [Tooltip("Food the Restock event gives back to the centre pile, up to its maximum. More than a contested pile: it is where the chickens should meet.")]
+        [Min(0f)] public float RestockCentreFood = 25f;
+
         [Header("Loadouts")]
         [Tooltip("Fixed: every specialization plays its authored kit (the balance baseline; players and bots). " +
                  "Free: the old hand-picked loadouts, unchanged. One switch, read by the spawner, GEAR UP and LastSetup.")]

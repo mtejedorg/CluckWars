@@ -143,7 +143,8 @@ namespace CluckWars.Balance
         /// <summary>The event fires once when this many seconds or fewer are left; zero or less switches it off.</summary>
         public float SecondsLeft;
         public float GoldenPileFood;
-        public float RestockFood;
+        public float RestockContestedFood;
+        public float RestockCentreFood;
         public float GoldenRingMin;
         public float GoldenRingMax;
     }
