@@ -28,15 +28,15 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void EventTake_TwoVictimsInOneTick_GiveOnePopWithTheSum()
+        public void EventTake_TwoVictimsInOneFrame_GiveOnePopWithTheSum()
         {
             var observed = new EventEdge();
             byte id = 0;
             observed.Observe(id);   // seed
 
-            float shown = HitStealRules.EventTake(0f, default, (7, 3), 2f);
+            float shown = HitStealRules.EventTake(0f, -1, 3, 2f);
             id++;
-            shown = HitStealRules.EventTake(shown, (7, 3), (7, 3), 1.5f);
+            shown = HitStealRules.EventTake(shown, 3, 3, 1.5f);
             id++;
 
             Assert.IsTrue(observed.Observe(id), "one pop");
@@ -45,10 +45,19 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void EventTake_AnotherTickOrAnObservedFrame_DoesNotAccumulate()
+        public void EventTake_ANewTickInTheSameFrame_Accumulates()
         {
-            Assert.AreEqual(1.5f, HitStealRules.EventTake(2f, (7, 3), (8, 4), 1.5f), 1e-6f, "a later tick starts over");
-            Assert.AreEqual(1.5f, HitStealRules.EventTake(2f, (7, 3), (7, 4), 1.5f), 1e-6f, "the first take was already on screen");
+            // The key holds no simulation tick: ticks resimulated or caught up inside one rendered frame are observed once.
+            Assert.AreEqual(3.5f, HitStealRules.EventTake(2f, 3, 3, 1.5f), 1e-6f);
+            string source = System.IO.File.ReadAllText("Assets/_Game/Scripts/Gameplay/ChickenHitSteal.cs");
+            StringAssert.Contains("HitStealRules.EventTake(LastHitTake, _lastCreditFrame, frame, credited)", source);
+            StringAssert.Contains("int frame = UnityEngine.Time.frameCount;", source);
+        }
+
+        [Test]
+        public void EventTake_ANewFrame_DoesNotAccumulate()
+        {
+            Assert.AreEqual(1.5f, HitStealRules.EventTake(2f, 3, 4, 1.5f), 1e-6f, "the first take was already on screen");
         }
 
         [Test]

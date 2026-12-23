@@ -46,13 +46,12 @@ namespace CluckWars.Gameplay
         }
 
         /// <summary>
-        /// The take the hit-steal event reports (BL-313). One cast that hits several rivals settles them one after another before anything observes the
-        /// event, so those takes add up into the one pop: <paramref name="moment"/> equal to <paramref name="lastMoment"/> adds
-        /// <paramref name="credited"/> to <paramref name="lastTake"/>, anything else starts over. A moment is the simulation tick and the rendered frame:
-        /// the frame keeps a later answer inside the same tick from re-showing a take that has already been observed.
+        /// The take the hit-steal event reports (BL-313). The observer looks once per rendered frame, so every take credited within one frame (the
+        /// victims of one cast, even across simulation ticks) adds up into the one pop: <paramref name="frame"/> equal to
+        /// <paramref name="lastFrame"/> adds <paramref name="credited"/> to <paramref name="lastTake"/>, a new frame starts over.
         /// </summary>
-        public static float EventTake(float lastTake, (int Tick, int Frame) lastMoment, (int Tick, int Frame) moment, float credited) =>
-            moment == lastMoment ? lastTake + credited : credited;
+        public static float EventTake(float lastTake, int lastFrame, int frame, float credited) =>
+            frame == lastFrame ? lastTake + credited : credited;
 
         /// <summary>True while a victim's lock still runs at <paramref name="now"/>.</summary>
         public static bool Locked(float now, float lockUntil) => now < lockUntil;

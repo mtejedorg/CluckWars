@@ -30,9 +30,9 @@ namespace CluckWars.Gameplay
         /// <summary>Bumped on this chicken's authority when a hit-steal is credited (ARCH-EVT-02): the two fields below are written first. Observed through
         /// <see cref="ChickenLocalEvents.HitStealTaken"/>.</summary>
         [Networked] public byte HitStealEventId { get; private set; }
-        /// <summary>Who the last credited hit-steal robbed (with several in one tick, the last of them).</summary>
+        /// <summary>Who the last credited hit-steal robbed (with several in one rendered frame, the last of them).</summary>
         [Networked] public NetworkBehaviourId LastHitVictim { get; private set; }
-        /// <summary>The food the hit-steals credited in the last bump's tick took into the cargo (<see cref="HitStealRules.EventTake"/>).</summary>
+        /// <summary>The food the hit-steals credited in the last bump's rendered frame took into the cargo (<see cref="HitStealRules.EventTake"/>).</summary>
         [Networked] public float LastHitTake { get; private set; }
 
         private ChickenController _controller;
@@ -46,8 +46,8 @@ namespace CluckWars.Gameplay
         // True only while this chicken's own hit asks the cargo for food: the one request the cargo opens inside that call is a hit-steal's.
         private bool _asking;
 
-        // When the last take was credited (tick, frame), so several victims of one cast add up into one event. Authority-local.
-        private (int Tick, int Frame) _lastCredit;
+        // The rendered frame of the last credited take, so takes nothing has observed yet add up into one event. Authority-local.
+        private int _lastCreditFrame = -1;
 
         [Inject]
         public void Construct(ILogService log) => _log = log;
@@ -60,7 +60,7 @@ namespace CluckWars.Gameplay
             _abilities = GetComponent<AbilityController>();
             _combat = GetComponent<ChickenCombat>();
             _ledger.Clear();
-            _lastCredit = default;   // pooled: a new life starts no sum
+            _lastCreditFrame = -1;   // pooled: a new life starts no sum
         }
 
         public override void FixedUpdateNetwork()
@@ -136,9 +136,9 @@ namespace CluckWars.Gameplay
             if (!HasStateAuthority) return;
             if (!_ledger.Settled(victim, requestId, credited) || !(credited > 0f)) return;
             LastHitVictim = victim;
-            var moment = (Runner.Tick.Raw, UnityEngine.Time.frameCount);
-            LastHitTake = HitStealRules.EventTake(LastHitTake, _lastCredit, moment, credited);
-            _lastCredit = moment;
+            int frame = UnityEngine.Time.frameCount;
+            LastHitTake = HitStealRules.EventTake(LastHitTake, _lastCreditFrame, frame, credited);
+            _lastCreditFrame = frame;
             HitStealEventId++;   // wraps at 255 by design (ARCH-EVT-02); the fields above are written first
             _log?.Info(Source, $"{name}: hit-steal credited +{credited:0.##}.");
         }
