@@ -628,7 +628,7 @@ namespace CluckWars.Tests
 
         private static ComebackSettings Comeback => new ComebackSettings
         {
-            SecondsLeft = 8f, GoldenPileFood = 20f, RestockFood = 7f, GoldenRingMin = 3f, GoldenRingMax = 5f,
+            SecondsLeft = 8f, GoldenPileFood = 20f, RestockContestedFood = 3f, RestockCentreFood = 7f, GoldenRingMin = 3f, GoldenRingMax = 5f,
         };
 
         private const float SurgeFactor = 1.25f;
@@ -720,22 +720,34 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void Restock_AddsFoodToEveryPile_UpToItsMaximum()
+        public void Restock_FillsTheSharedPilesOnly_TheCentreByMore()
         {
             ulong seed = Seeds(80).First(x => x.result.Comeback == CluckWars.Gameplay.MatchEventKind.Restock).seed;
-            var levels = new List<float>();
-            var forager = MatchTestKit.Policy((v, s) =>
-            {
-                levels.Add(v.PileFood[OracleMapSO.CentreIndex]);
-                return MatchTestKit.PeckAt(v, s, OracleMapSO.CentreIndex);
-            });
             const float bite = 2f;
-            ComebackRun(seed, forager, MatchTestKit.Stand, MatchTestKit.Fighter("forager", 100f, new MatchAbility[0], null, bite, 0.4f, 0.2f));
 
-            var jumps = new List<float>();
-            for (int i = 1; i < levels.Count; i++) if (levels[i] - levels[i - 1] > 1e-3f) jumps.Add(levels[i] - levels[i - 1]);
-            Assert.AreEqual(1, jumps.Count, "one restock, and pecks only take food away");
-            Assert.That(jumps[0], Is.InRange(Comeback.RestockFood - bite - 1e-3f, Comeback.RestockFood + 1e-3f), "the centre pile gained the restock (less a bite that landed the same tick)");
+            foreach (int pile in new[] { OracleMapSO.CentreIndex, OracleMapSO.ContestedIndex(0), OracleMapSO.PersonalIndex(0) })
+            {
+                var levels = new List<float>();
+                var forager = MatchTestKit.Policy((v, s) =>
+                {
+                    levels.Add(v.PileFood[pile]);
+                    return MatchTestKit.PeckAt(v, s, pile);
+                });
+                Duel(MatchTestKit.Fighter("forager", 100f, new MatchAbility[0], null, bite, 0.4f, 0.2f), Attacker(), forager, MatchTestKit.Stand, ComebackClock, setup =>
+                {
+                    setup.Rules.Comeback = Comeback;
+                    setup.Rules.SurgeSpeedFactor = SurgeFactor;
+                }, seed: seed);
+
+                var jumps = new List<float>();
+                for (int i = 1; i < levels.Count; i++) if (levels[i] - levels[i - 1] > 1e-3f) jumps.Add(levels[i] - levels[i - 1]);
+
+                if (pile == OracleMapSO.PersonalIndex(0)) { Assert.IsEmpty(jumps, "a personal pile gets nothing back"); continue; }
+                float add = pile == OracleMapSO.CentreIndex ? Comeback.RestockCentreFood : Comeback.RestockContestedFood;
+                // Capped at the pile's maximum, so the rise is at most the amount.
+                Assert.AreEqual(1, jumps.Count, $"pile {pile}: one restock, and pecks only take food away");
+                Assert.That(jumps[0], Is.LessThanOrEqualTo(add + 1e-3f), $"pile {pile}");
+            }
         }
 
         [Test]

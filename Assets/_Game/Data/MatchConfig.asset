@@ -23,6 +23,8 @@ MonoBehaviour:
   PersonalPileFood: 10
   ContestedPileFood: 12
   CentrePileFood: 52
+  RestockContestedFood: 10
+  RestockCentreFood: 25
   LoadoutMode: 0
   TargetingMode: 0
   TickRate: 30

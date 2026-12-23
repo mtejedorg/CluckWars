@@ -661,7 +661,9 @@ namespace CluckWars.Balance
                         break;
                     }
                     case CluckWars.Gameplay.MatchEventKind.Restock:
-                        for (int p = 0; p < _pile.Length; p++) _pile[p] = Math.Min(_pileMax[p], _pile[p] + cfg.RestockFood);
+                        for (int p = 0; p < _pile.Length; p++)
+                            _pile[p] = Math.Min(_pileMax[p], _pile[p] + CluckWars.Gameplay.RestockRules.AmountFor(
+                                p == OracleMapSO.CentreIndex, _map.Places[p].Kind == OraclePlaceKind.Personal, cfg.RestockContestedFood, cfg.RestockCentreFood));
                         break;
                 }
                 for (int s = 0; s < Seats; s++) if (_c[s].Present) _c[s].ThinkNow = true;
