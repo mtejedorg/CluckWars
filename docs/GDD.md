@@ -1155,7 +1155,7 @@ variation is a configurable layer, never a code fork.
 
 ## 13. Implementation status (v0.4, Phase 6 added)
 
-Reflects the four committed v0.4 plans (`docs/superpowers/plans/`).
+Reflects the four committed v0.4 plans (the plans on backlog items BL-332 to BL-335).
 
 - **Balance Oracle** — v2 shipped 2026-11-20 (§2.1): farming simulation, report, sweep and solver
   (`Assets/_Game/Scripts/Balance/`); it reports, it does not gate. The v1 SCT gate was deleted.

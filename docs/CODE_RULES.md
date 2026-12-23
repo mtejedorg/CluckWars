@@ -51,7 +51,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 | CODE-STYLE-09 | Do not introduce shared UXML element-name constants | REVIEW | CURRENT |
 | CODE-STYLE-10 | Keep code names when a display name changes | REVIEW | CURRENT |
 | CODE-TEXT-01 | Put every player-facing string in the wording dictionary | TEST | CURRENT |
-| CODE-TEXT-02 | Name a key by its `UiKeys` constant, never a string literal | TEST | PARTIAL |
+| CODE-TEXT-02 | Name a key by its `UiKeys` constant, never a string literal | TEST | CURRENT |
 | CODE-TEXT-03 | Write no player-facing literal into UI code | TEST | PARTIAL |
 | CODE-TEXT-04 | Leave UXML text empty or a `@key` reference | TEST | PARTIAL |
 | CODE-TEXT-05 | Match every template's placeholders to its `[UiArgs]` contract and every call site | TEST | PARTIAL |
@@ -279,10 +279,10 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 ### CODE-TEXT-02 — Name a key by its `UiKeys` constant, never a string literal
 - Rule: Code passes `UiKeys.X` to `UiText.Get/Format/TryGet/HasKey`, never `"some.key"`.
 - Why: a typo in a constant is a compile error; a typo in a literal is a missing-key marker on screen.
-- Enforced by: TEST `UiTextTests.CodeNeverPassesAKeyLiteral_ToUiText` (scans 8 listed files plus `Abilities/Passives/*PassiveSO.cs`, UiTextTests.cs:193-207); rest CONVENTION
+- Enforced by: TEST `UiTextTests.CodeNeverPassesAKeyLiteral_ToUiText` (scans every script under `Assets/_Game/Scripts` except `Editor/Tests/`, BL-317)
 - Audit check: `git grep -n -E 'UiText\.(Get|Format|TryGet|HasKey)\(\s*"' HEAD -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Editor'` must return nothing.
 - Source: Assets/_Game/Scripts/Editor/Tests/UiTextTests.cs:193-219
-- Status: PARTIAL (every other runtime file, including the A21 partials, is unscanned; gap G-04)
+- Status: CURRENT
 
 ### CODE-TEXT-03 — Write no player-facing literal into UI code
 - Rule: No `.text = "..."`, `new Label("...")` or `new Button("...")` with player-facing text in menu or HUD code; the text comes from `UiText`.
@@ -305,7 +305,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: a missing or extra argument renders a marker or drops a number.
 - Enforced by: TEST `UiTextTests.EveryTemplate_PlaceholdersMatchItsUiArgsContract`, `UiTextTests.EveryFormatCallSite_SuppliesExactlyTheArgsItsTemplateContract_Declares`, `UiTextTests.EveryPlainGetCallSite_UsesATemplateWithNoPlaceholders`
 - Source: Assets/_Game/Scripts/Editor/Tests/UiTextTests.cs:176-189
-- Status: PARTIAL (the call-site parse reads the listed files only, the same list as CODE-TEXT-02)
+- Status: PARTIAL (every script is parsed since BL-317; two calls whose key is not written at the call are a named baseline, `FormatBaseline` in `UiTextTests`: `AbilityBaseSO.cs` `(key, DescriptionArgs())` and `FloatingCombatText.cs` `(key, args)`)
 
 ### CODE-TEXT-06 — Fill every number in ability and perk text from the SO field it describes
 - Rule: No number in player-facing ability or passive text is typed. Every number is a named placeholder (`{r}`, `{secs}`, `{pct}`, `{window}`, `{live}`, ...) filled from the field of the ability's own `.asset` (or `MatchConfig` for Spoiler's goal); the csv template holds only words. Change the asset, and the text follows.
@@ -1473,7 +1473,7 @@ Highest regression risk first. Each gap was re-checked at b7c2616e (the evidence
 | G-11 | CODE-UI-04 | `UiElements.SetShown` / `Bind` / `Query` over inline `style.display =` and bare `root.Q<T>`: no test (`git grep` of Tests for `style.display`, `SetShown`, `UiElements.Bind` finds none) | RuntimeFiles scan of `UI/`, `Input/`, `Visuals/` with a counted allow-list (the five deliberate `StyleEnum` comparisons) | S |
 | G-12 | CODE-PROC-13, CODE-TEXT-10 | Compendium numbers are hand-copied; the site is stale after the Slow split (BL-158) | An editor script emits the site's numbers block (JSON) from the shipped assets; a test fails when the committed block differs | M |
 | G-09 | CODE-TEXT-10; ARCH-DATA-11 | Magic-number tunables: no scan; example `ab.Cooldown <= 6f` decides the SHORT/MED badge (MenuUiController.GearUp.cs:508) apart from the band test | Source scan of `Gameplay/`, `Abilities/`, `UI/` for float literals other than 0, 1, 0.5 in comparisons and arithmetic outside `const` / `static readonly` / SO field initialisers, with a counted allow-list | M |
-| G-04 | CODE-TEXT-02, CODE-TEXT-05 | The key-literal ban and the call-site contract parse read 8 listed files plus passives (UiTextTests.cs:193-207) | Run both over `RuntimeSourceGuardTests.RuntimeFiles()` | S |
+| G-04 | CODE-TEXT-02, CODE-TEXT-05 | DONE 2026-12-23 (BL-317; `UiTextTests.CodeNeverPassesAKeyLiteral_ToUiText` and the two call-site tests scan every script). Was: they read 8 listed files plus passives | Done, with the two-call `FormatBaseline` | S |
 | G-07 | CODE-TEXT-10 | A numeric literal passed as a `UiText.Format` argument is unchecked (example `("n", 1)` at MenuUiController.Coop.cs:460, a legitimate fact) | Source scan: a `Format` argument value is an identifier or member access, never a literal, with an allow-list | S |
 | G-15 | CODE-TEST-15 | Nothing refuses a suite run on a failed compile or a missing/stale result XML | Make the suite runner check `scriptCompilationFailed`, the XML timestamp and the count before reporting | S |
 | G-08 | CODE-STYLE-01 | The suffix test only sees SO types with an asset under Data (ProjectConfigTests.cs:405-423) | Reflect over `ScriptableObject` subclasses in `CluckWars.*` and require the suffix, allow-listing Unity framework subclasses (the renderer features `CWHazeFeature`, `MarkScreenFeature` are `ScriptableRendererFeature`s) | S |

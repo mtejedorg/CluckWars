@@ -17,10 +17,11 @@ namespace CluckWars.Tests
         // The fingerprint of the networked members as of NetworkProtocol.Version below. To update: change the layout, bump NetworkProtocol.Version,
         // run this test, and paste the value it prints into ExpectedFingerprint together with the new version in ExpectedVersion.
         private const int ExpectedVersion = 4;
-        private const string ExpectedFingerprint = "9a33af66";
+        private const string ExpectedFingerprint = "dd833cb2";
 
         private static readonly Regex TypeDecl = new Regex(@"\b(?:class|struct)\s+(\w+)", RegexOptions.Compiled);
-        private static readonly Regex Networked = new Regex(@"\[Networked(?:\([^\]]*\))?\]\s*(?:\[[^\]]*\]\s*)*([^{;=]+?)\s*(?:\{|;|=)", RegexOptions.Compiled);
+        // Networked may share its attribute list: [Networked, Capacity(8)] (BL-314).
+        private static readonly Regex Networked = new Regex(@"\[(?:[^\[\]]*,\s*)?Networked(?:\s*\([^\[\]]*\))?(?:\s*,[^\[\]]*)?\]\s*(?:\[[^\]]*\]\s*)*([^{;=]+?)\s*(?:\{|;|=)", RegexOptions.Compiled);
         private static readonly Regex Rpc = new Regex(@"\[Rpc\(([^\]]*)\)\]\s*(?:\[[^\]]*\]\s*)*([^{;]+?\))\s*(?:\{|;|=>)", RegexOptions.Compiled);
 
         /// <summary>Every networked member, one line each: <c>Type::[Networked] decl</c> or <c>Type::[Rpc(args)] signature</c>, files in path order.</summary>
@@ -80,6 +81,16 @@ namespace CluckWars.Tests
                 foreach (var m in members) sb.AppendLine("  " + m);
                 Assert.Fail(sb.ToString());
             }
+        }
+
+        [TestCase("[Networked] public float Food { get; set; }", "public float Food")]
+        [TestCase("[Networked(OnChanged = nameof(Changed))] public float Food { get; set; }", "public float Food")]
+        [TestCase("[Networked, Capacity(8)] private NetworkArray<byte> Codes => default;", "private NetworkArray<byte> Codes")]
+        public void TheNetworkedPattern_SeesEveryShapeOfTheAttribute(string source, string declaration)
+        {
+            var match = Networked.Match(source);
+            Assert.IsTrue(match.Success, source);
+            Assert.AreEqual(declaration, Squash(match.Groups[1].Value));
         }
 
         [Test]

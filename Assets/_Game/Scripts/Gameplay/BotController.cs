@@ -64,6 +64,13 @@ namespace CluckWars.Gameplay
         /// </summary>
         public const float MinSprintWorthDistance = 6f;
 
+        // Values P0 (ScriptedPolicy) reads from here rather than restating them (BL-319).
+        internal const float DefaultStateExitRadiusFactor = 1.35f;
+        internal const float DefaultStalkStandoffFraction = 0.80f;
+        internal const float MinStalkDistance = 0.01f;       // closer than this to the prey there is no direction to stand off in
+        internal const float MinEstimateSpeed = 0.1f;        // floor of the speed in a walk-time estimate
+        internal const float MinDepositRate = 0.5f;          // floor of the deposit rate in a bank-time estimate
+
         private enum BotState { Idle, CollectFood, ReturnToBase, Flee, Hunt, Stalk, Guard, Search }
 
         // ---- Serialized tunables (geometry only — behaviour comes from BotProfile) ----
@@ -81,11 +88,11 @@ namespace CluckWars.Gameplay
 
         [Tooltip("Hysteresis: radii grow by this factor while the matching state is active, so a rival hovering on the boundary can't flip the FSM every think tick (BOT-8).")]
         [Min(1f)]
-        [SerializeField] private float _stateExitRadiusFactor = 1.35f;
+        [SerializeField] private float _stateExitRadiusFactor = DefaultStateExitRadiusFactor;
 
         [Tooltip("How far a stalking Predator keeps from its mark while waiting for a steal to come off cooldown, as a fraction of that ability's reach. Below 1 so it stays inside the pounce window; well above 0 so it isn't just standing on them being obvious.")]
         [Range(0.3f, 1.2f)]
-        [SerializeField] private float _stalkStandoffFraction = 0.80f;
+        [SerializeField] private float _stalkStandoffFraction = DefaultStalkStandoffFraction;
 
         // ---- Component references -------------------------------------------
 
@@ -461,7 +468,7 @@ namespace CluckWars.Gameplay
             _state = standoff > 0f ? BotState.Stalk : BotState.Hunt;
 
             var preyPos = Sight(_preyTarget).Position;
-            if (standoff > 0f && _preyDist > 0.01f)
+            if (standoff > 0f && _preyDist > MinStalkDistance)
             {
                 var away = (_controller.transform.position - preyPos);
                 away = Planar.Flat(away);
@@ -745,7 +752,7 @@ namespace CluckWars.Gameplay
             if (slot != AbilityController.InvalidSlot)
             {
                 var steal = _abilities.GetSlot(slot);
-                _holdSteal = BotLootRules.HoldSteal(true, dist, Mathf.Max(0.1f, EstimateMoveSpeed()), _abilities.ResolvedCooldownFor(slot));
+                _holdSteal = BotLootRules.HoldSteal(true, dist, Mathf.Max(MinEstimateSpeed, EstimateMoveSpeed()), _abilities.ResolvedCooldownFor(slot));
                 if (_abilities.IsReady(slot) && steal.IsUsable(_controller))
                 {
                     bool onMarked = dist <= BotTactics.EffectiveReach(steal) * BotTactics.CommitReachFraction && steal.WouldAffect(_controller, mark);
@@ -1089,8 +1096,8 @@ namespace CluckWars.Gameplay
         // A rival is considered only through what the bot sees of it (BotSightRules, ARCH-DATA-15): not given up, not faded, not in a shell.
         // The bot has no reaction delay, as P0 runs at 0 (MatchReport, "Reaction delay baseline").
 
-        private const float Eps = 1e-4f;                   // as ScriptedPolicy.Eps
-        private const float MinFightSeconds = 0.25f;       // as the literal in ScriptedPolicy.WorthAFight
+        internal const float Eps = 1e-4f;                  // ScriptedPolicy.Eps reads it
+        internal const float MinFightSeconds = 0.25f;      // ScriptedPolicy.WorthAFight reads it
 
         private HitStealFacts _hit;
         private BiteFacts     _bite;
@@ -1207,7 +1214,7 @@ namespace CluckWars.Gameplay
                 }
             }
             float gain = BotHitStealRules.Gain(Mathf.Max(_hit.Stun, _hit.Shove), StealableOf(rival), Mathf.Max(0f, Room), false);
-            float walk = Mathf.Max(0f, dist - _hitReach) / Mathf.Max(0.1f, EstimateMoveSpeed());
+            float walk = Mathf.Max(0f, dist - _hitReach) / Mathf.Max(MinEstimateSpeed, EstimateMoveSpeed());
             return BotHitStealRules.WorthHunting(gain, LockLeftOn(rival), walk);
         }
 
@@ -1225,7 +1232,7 @@ namespace CluckWars.Gameplay
                     if (!float.IsPositiveInfinity(reach) && reach > _fightReach) _fightReach = reach;
                 }
             }
-            float walk = Mathf.Max(0f, dist - _fightReach) / Mathf.Max(0.1f, EstimateMoveSpeed());
+            float walk = Mathf.Max(0f, dist - _fightReach) / Mathf.Max(MinEstimateSpeed, EstimateMoveSpeed());
             const float reaction = 0f;
             bool fresh = BotEnforcerRules.HitFresh(FreshLeftOf(rival) - walk, reaction);
             float room = Mathf.Max(0f, Room);
@@ -1548,7 +1555,7 @@ namespace CluckWars.Gameplay
         {
             var gm     = GameManager.Instance;
             var config = gm != null ? gm.Config : null;
-            float rate = config != null ? Mathf.Max(0.5f, config.DepositRatePerSecond) : 9f;
+            float rate = config != null ? Mathf.Max(MinDepositRate, config.DepositRatePerSecond) : 9f;
             return cargo / rate;
         }
     }

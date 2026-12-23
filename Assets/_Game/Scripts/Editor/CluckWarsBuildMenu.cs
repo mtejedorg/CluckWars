@@ -145,7 +145,7 @@ namespace CluckWars.EditorTools
         }
 
         /// <summary>
-        /// Test-session build (docs/TEST_SESSION_PLAN_2026-10.md §2): Windows then Android, both compiled with
+        /// Test-session build (the plan on backlog item BL-336 §2): Windows then Android, both compiled with
         /// <c>CLUCKWARS_DEV_TOOLS</c> so the instrumentation (PerfProbe, Sync heartbeat, Visual probe, net line,
         /// auto-test, touch overlay) is in. Still <c>BuildOptions.None</c>: a non-development player, so the frame
         /// times it logs are the ones a player would get. Restores the Windows target afterwards, like Build All.

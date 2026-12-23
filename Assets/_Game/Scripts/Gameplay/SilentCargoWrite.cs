@@ -2,9 +2,10 @@ namespace CluckWars.Gameplay
 {
     /// <summary>
     /// One-shot marker for a <see cref="ChickenCargo.Cargo"/> write that the local cargo pop
-    /// (<c>+5 🌽</c> / <c>-5 🌽</c>) must not announce. Lab tooling only: the Ability Lab
-    /// dummy refills its cargo after a steal, and without this the refill painted a green
-    /// <c>+5</c> over the robbed victim in every steal frame.
+    /// (<c>+5 🌽</c> / <c>-5 🌽</c>) must not announce. Two users: the Ability Lab
+    /// dummy refills its cargo after a steal (without this the refill painted a green
+    /// <c>+5</c> over the robbed victim in every steal frame), and food handed back to the
+    /// hold after the match has ended (BL-318).
     /// </summary>
     /// <remarks>
     /// Purely local and presentation-side: the cargo write itself replicates exactly as any

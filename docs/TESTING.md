@@ -465,7 +465,7 @@ Or with `Application.consoleLogPath` from inside the build.
 
 ---
 
-## Test-session instrumentation (2026-10, docs/TEST_SESSION_PLAN_2026-10.md §2)
+## Test-session instrumentation (2026-10, the plan on backlog item BL-336 §2)
 
 ### Log line format (every line, every build)
 

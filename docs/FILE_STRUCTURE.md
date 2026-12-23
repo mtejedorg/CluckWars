@@ -553,9 +553,8 @@ dated record of one session, decision or plan, not updated afterwards; **stale**
 | `docs/TDD.md` | Technical Design Document v0.1 | design-time document |
 | `docs/UI_HANDOFF.md` | UI engineering handoff | snapshot |
 | `docs/HANDOFF-NETWORKING-2026-07.md`, `docs/HANDOFF-COOP-REPORT-QUICKWINS-2026-08.md`, `docs/HANDOFF-PHASE8D-2026-10.md` | Session handoffs | snapshot |
-| `docs/TEST_SESSION_PLAN_2026-10.md` | Multi-device test session plan | snapshot |
 | `docs/adr/` | `0001-engine-unity-vs-godot.md`, `0002-server-mode-migration-plan.md`, `0003-movement-terrain-and-ability-slots.md` | decision records |
-| `docs/proposals/` | `BALANCE_AND_PASSIVES_2026-10.md`, `DECISIONS_2026-10-21.md`, `EFFECT_TYPES_AURA_VS_STATIC_AOE.md`, `FABLE_REVIEW_AND_CODE_PLAN_2026-10-22.md`, `PORTRAIT_AND_LANDSCAPE_SPEC.md` | snapshot (the portrait spec is still cited by code, e.g. `UiLayoutRules`) |
+| `docs/proposals/` | `BALANCE_AND_PASSIVES_2026-10.md`, `DECISIONS_2026-10-21.md`, `EFFECT_TYPES_AURA_VS_STATIC_AOE.md`, `PORTRAIT_AND_LANDSCAPE_SPEC.md` | snapshot (the portrait spec is still cited by code, e.g. `UiLayoutRules`) |
 | `docs/superpowers/` | `specs/` (6), `plans/` (5), `handoffs/` (2), each dated | snapshot |
 | `docs/balance/` | `assassin-kit-4s-proposal.md`, `human-test-baseline.md` | snapshot |
 | `docs/audio/` | `death-mark-cues.md`, `sfx-brief-2026-11-07.md` | snapshot |

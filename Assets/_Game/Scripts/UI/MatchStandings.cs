@@ -42,10 +42,13 @@ namespace CluckWars.UI
             public readonly ChickenClass Class;
             /// <summary>False when no live chicken stands on this corner's base (left the match).</summary>
             public readonly bool HasChicken;
+            /// <summary>What it had banked when the match ended; <see cref="Total"/> also counts the bank grace (BL-318).</summary>
+            public readonly float EndTotal;
 
-            public Entry(int corner, float total, int kills, bool isLocal, bool isBot, ChickenClass cls, bool hasChicken = true)
+            public Entry(int corner, float total, int kills, bool isLocal, bool isBot, ChickenClass cls, bool hasChicken = true,
+                float? endTotal = null)
             {
-                Corner = corner; Total = total; Kills = kills;
+                Corner = corner; Total = total; Kills = kills; EndTotal = endTotal ?? total;
                 IsLocal = isLocal; IsBot = isBot; Class = cls; HasChicken = hasChicken;
             }
         }
@@ -136,21 +139,24 @@ namespace CluckWars.UI
         }
 
         /// <summary>
-        /// True when the declared winner shares the top shown score with another bird. <paramref name="koDecided"/>
+        /// True when the declared winner shared the top score with another bird when the match ended (BL-318). <paramref name="koDecided"/>
         /// is true only when every such rival had exactly level food (GameManager compares exact food first) and
         /// strictly fewer knockouts: the one tie-break a player can see in the KO column.
         /// </summary>
         private static bool SharesTop(IReadOnlyList<Entry> ranked, int winnerIdx, out bool koDecided)
         {
             var winner = ranked[winnerIdx];
-            int top = Score(winner);
+            int top = EndScore(winner);
             bool tied = false;
             koDecided = true;
+            // A rival already past the winner at the end: the top was not shared.
+            for (int i = 0; i < ranked.Count; i++)
+                if (EndScore(ranked[i]) > top) { koDecided = false; return false; }
             for (int i = 0; i < ranked.Count; i++)
             {
-                if (i == winnerIdx || Score(ranked[i]) != top) continue;
+                if (i == winnerIdx || EndScore(ranked[i]) != top) continue;
                 tied = true;
-                if (!UnityEngine.Mathf.Approximately(ranked[i].Total, winner.Total) || winner.Kills <= ranked[i].Kills)
+                if (!UnityEngine.Mathf.Approximately(ranked[i].EndTotal, winner.EndTotal) || winner.Kills <= ranked[i].Kills)
                     koDecided = false;
             }
             if (!tied) koDecided = false;
@@ -182,8 +188,8 @@ namespace CluckWars.UI
             if (idx < 0) return crowned;
             if (IsTiedAtTop(ranked, winnerCorner))
             {
-                int top = Score(ranked[idx]);
-                for (int i = 0; i < ranked.Count; i++) crowned[i] = Score(ranked[i]) == top;
+                int top = EndScore(ranked[idx]);
+                for (int i = 0; i < ranked.Count; i++) crowned[i] = EndScore(ranked[i]) == top;
             }
             else crowned[idx] = idx == 0;
             return crowned;
@@ -192,20 +198,30 @@ namespace CluckWars.UI
         /// <summary>The food a chicken is shown with (and ranked by): whole units, rounded down.</summary>
         public static int Score(in Entry e) => (int)System.Math.Floor(e.Total);
 
+        private static int EndScore(in Entry e) => (int)System.Math.Floor(e.EndTotal);
+
         /// <summary>
-        /// Final order: most food (as shown) first; on a tie the declared winner first (GameManager's
-        /// call is authoritative - it breaks food ties on knockouts, then corner - so the podium never
-        /// contradicts the banner), then the larger exact total, then the lower corner.
+        /// Final order: the declared winner first, always; then the birds that shared the top with it when the match
+        /// ended; then most food (as shown), the larger exact total, the lower corner. GameManager's call is
+        /// authoritative: it was made when the match ended, so a rival whose deposit landed in the bank grace after
+        /// that (BL-318) may show more food but never ranks above.
         /// </summary>
         public static List<Entry> Ranked(IEnumerable<Entry> entries, int winnerCorner)
         {
             var list = new List<Entry>(entries);
+            // The end score shared at the top with the winner; none when the winner is unknown or was not the top.
+            int winnerIdx = IndexOfCorner(list, winnerCorner);
+            int? topAtEnd = winnerIdx >= 0 ? EndScore(list[winnerIdx]) : (int?)null;
+            for (int i = 0; i < list.Count; i++)
+                if (topAtEnd.HasValue && EndScore(list[i]) > topAtEnd.Value) topAtEnd = null;
             list.Sort((a, b) =>
             {
-                int byScore = Score(b).CompareTo(Score(a));
-                if (byScore != 0) return byScore;
                 bool aw = a.Corner == winnerCorner, bw = b.Corner == winnerCorner;
                 if (aw != bw) return aw ? -1 : 1;
+                bool at = EndScore(a) == topAtEnd, bt = EndScore(b) == topAtEnd;
+                if (at != bt) return at ? -1 : 1;
+                int byScore = Score(b).CompareTo(Score(a));
+                if (byScore != 0) return byScore;
                 int byTotal = b.Total.CompareTo(a.Total);
                 if (byTotal != 0) return byTotal;
                 return a.Corner.CompareTo(b.Corner);
@@ -216,13 +232,18 @@ namespace CluckWars.UI
         /// <summary>
         /// Placing (1-based) of each entry of a <see cref="Ranked"/> list, competition style: equal
         /// shown food = the same place, and the next place skips (40, 20, 20, 5 -> 1, 2, 2, 4).
+        /// 1st is shared only by birds level with the first entry when the match ended (BL-318).
         /// The podium step height and every medal follow the place, so tied birds stand level.
         /// </summary>
         public static int[] Places(IReadOnlyList<Entry> ranked)
         {
             var places = new int[ranked.Count];
             for (int i = 0; i < ranked.Count; i++)
-                places[i] = i > 0 && Score(ranked[i]) == Score(ranked[i - 1]) ? places[i - 1] : i + 1;
+            {
+                if (i == 0) places[i] = 1;
+                else if (places[i - 1] == 1) places[i] = EndScore(ranked[i]) == EndScore(ranked[0]) ? 1 : i + 1;
+                else places[i] = Score(ranked[i]) == Score(ranked[i - 1]) ? places[i - 1] : i + 1;
+            }
             return places;
         }
 
@@ -281,7 +302,11 @@ namespace CluckWars.UI
             return false;
         }
 
-        /// <summary>True when the winner reached the food goal (vs. won on the timer).</summary>
-        public static bool GoalReached(float winnerTotal, int target) => target > 0 && winnerTotal >= target;
+        /// <summary>
+        /// Whether the post-match goal note says REACHED (else TIME'S UP). It follows why the match ended
+        /// (<c>GameManager.EndedOnTarget</c>), never the winner's total: a match-end prize can carry a timer win past
+        /// the goal (BL-325).
+        /// </summary>
+        public static bool GoalNoteSaysReached(bool hasWinner, bool endedOnTarget) => hasWinner && endedOnTarget;
     }
 }

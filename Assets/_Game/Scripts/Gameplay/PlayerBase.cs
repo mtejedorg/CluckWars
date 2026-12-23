@@ -436,9 +436,22 @@ namespace CluckWars.Gameplay
         {
             ChickenCargo cargo = ResolveSenderCargo(depositorCargoId, info);
 
-            if (!IsPlausibleAmount(amount, out string amountRejection))
+            // Without a MatchConfigSO there is no rate to bound by (Spawned() has logged that as an Error): the rule
+            // then skips only the upper bound, and the depositor checks below still stand on their own.
+            float? depositRate = _matchConfig != null ? _matchConfig.DepositRatePerSecond : (float?)null;
+            if (!BaseDepositRules.IsPlausibleAmount(amount, depositRate))
             {
-                _log?.Warn(Source, $"{name}: rejected RPC_AddFood({amount:0.00}) from {info.Source} — {amountRejection}");
+                _log?.Warn(Source, $"{name}: rejected RPC_AddFood({amount:0.00}) from {info.Source} — not a positive finite " +
+                    "amount within the largest possible single deposit flush " +
+                    (depositRate.HasValue ? $"({BaseDepositRules.MaxSingleDeposit(depositRate.Value):0.00})." : "(no bound: no MatchConfigSO)."));
+                cargo?.RPC_SettleDeposit(amount, banked: false, Id, requestId);
+                return;
+            }
+
+            if (!GameManager.BankOpenNow)
+            {
+                _log?.Info(Source, $"{name}: RPC_AddFood({amount:0.00}) from {info.Source} not banked - the match ended " +
+                    $"more than {BaseDepositRules.BankGraceSeconds:0.0#} s ago.");
                 cargo?.RPC_SettleDeposit(amount, banked: false, Id, requestId);
                 return;
             }
@@ -499,37 +512,6 @@ namespace CluckWars.Gameplay
             }
             if (n == 0) sb.Append("none");
             return sb.ToString();
-        }
-
-        /// <summary>
-        /// Magnitude check, with the reason a rejection happened so the caller can log it.
-        /// </summary>
-        private bool IsPlausibleAmount(float amount, out string rejection)
-        {
-            if (amount <= 0f)
-            {
-                rejection = "the amount is not positive.";
-                return false;
-            }
-
-            // Without a MatchConfigSO there is no honest bound to derive, so the magnitude check
-            // is skipped rather than guessed at. Spawned() has already logged that as an Error,
-            // and the depositor checks below still stand on their own.
-            if (_matchConfig == null)
-            {
-                rejection = null;
-                return true;
-            }
-
-            float max = BaseDepositRules.MaxSingleDeposit(_matchConfig.DepositRatePerSecond);
-            if (amount > max)
-            {
-                rejection = $"it exceeds the largest possible single deposit flush ({max:0.00}).";
-                return false;
-            }
-
-            rejection = null;
-            return true;
         }
 
         /// <summary>

@@ -8,7 +8,7 @@ using NUnit.Framework;
 namespace CluckWars.Tests
 {
     /// <summary>
-    /// Test-session instrumentation, item 1 + the build gate (docs/TEST_SESSION_PLAN_2026-10.md §2): the wall-clock log
+    /// Test-session instrumentation, item 1 + the build gate (the plan on backlog item BL-336 §2): the wall-clock log
     /// line format and its parser, the build-info / .git readers, the Session line, and the dev-tools build decision.
     /// The merge script (tools/test-session) parses these lines, so the exact text is the contract.
     /// </summary>

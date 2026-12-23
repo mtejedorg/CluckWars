@@ -62,7 +62,7 @@ Exact sizes and stroke widths, the bracket mesh or sprite, where the hex ring an
 
 ## 8. Builder calls settled with the plan (2026-11-17, mine unless Maestro overrides)
 
-The build plan is `docs/superpowers/plans/2026-11-17-hunt-hunter-feedback-plan.md` (items K1-K9). Its nine open points were settled with its proposed defaults:
+The build plan is the plan on backlog item BL-185 (items K1-K9). Its nine open points were settled with its proposed defaults:
 
 1. H7a needs no code (see §5).
 2. The hex alpha rule is a pin; K2 starts with a capture of the hex during a hunt.

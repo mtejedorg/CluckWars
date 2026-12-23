@@ -7,7 +7,7 @@ writes `none` under "Live service" and uses only `page`, `read` and `apply`).
 ## Data
 - Shipped data files: the ScriptableObject `.asset` files under `Assets/_Game/Data/` (abilities `nums`, passives `nums` and kits, class `stats`).
 - Runtime that applies a delta: `BalanceBook` (`Assets/_Game/Scripts/Balance/BalanceBook.cs`, ARCH-DATA-14) applies a schema-1 JSON delta over the shipped ScriptableObjects at runtime. Background: `docs/TESTING.md`, "Publishing a balance delta".
-- Deny list (needs a build): `AllowedClasses`, `PeckSlotPreEquippedBy`, `SignaturePreEquippedBy`, `Category`, `BotRole`, `AccentKey`, `TerrainTraversal`, `JumpTier`, `CastMotion`, `Retired`, `Subclass`, `FreshBiteShare`, `MaxPlayers`, `TargetingMode`, `LoadoutMode`. `tools/balance/schema.py` `DENIED` mirrors `BalanceBook`'s list: change both together.
+- Deny list (needs a build): `AllowedClasses`, `PeckSlotPreEquippedBy`, `SignaturePreEquippedBy`, `Category`, `BotRole`, `AccentKey`, `TerrainTraversal`, `JumpTier`, `CastMotion`, `Retired`, `Subclass`, `FreshBiteShare`, `MaxPlayers`, `TargetingMode`, `LoadoutMode`, `SpoilerBounty`, `DeathStunSeconds`. `tools/balance/schema.py` `DENIED` mirrors `BalanceBook`'s list: change both together.
 
 ## Scripts
 Run from the repo root as `python -I tools/balance/<script>`.
