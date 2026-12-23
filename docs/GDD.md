@@ -594,7 +594,7 @@ steal outright: the thief is not credited, so the formula never runs.
 equip too (a Steal cast by any other kit is unchanged). While a round runs, one living rival of another corner carries the Thief's mark, drawn by a weighted
 lottery (`LootPickRules`: a base weight, more for food banked at home, somewhat less for food in the beak, a plus above 25 banked plus carried; never the last
 marked rival unless he is the only one; never a decoy or an ally). A Steal cast that reaches the marked rival is a **marked steal**: it takes what a Steal takes
-(5 food times `StealMultiplier`, now 2.0, so 10 food; 1.6 until 2026-12-23, 1 until 2026-11-25) and then adds `LootBounty` 8 (10 until 2026-11-25) of **new food**, both into the Thief's ordinary cargo, in that order, each held to its free room; what
+(5 food times `StealMultiplier`, now 1.6, so 8 food; 1 until 2026-11-25) and then adds `LootBounty` 8 (10 until 2026-11-25) of **new food**, both into the Thief's ordinary cargo, in that order, each held to its free room; what
 does not fit is lost, and an empty beak still pays the bounty. A full Thief gains nothing and the mark is still spent. The mark is spent only by a steal that really
 reached the rival: a shell (Egg Shell) or a base wall refuses it, nothing is paid and the mark stays. The next mark appears `LootLeadSeconds` (1 s) before Steal is
 ready again; a mark older than `LootSeconds` (12 s) moves to another rival only while Steal is on cooldown (with Steal ready it stays, "overdue", and moves the moment

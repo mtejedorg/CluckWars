@@ -13,7 +13,7 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ## 2026-12-23 - Audit feedback: Thief steal, Restock, bot Jump (BL-342, 343, 344/330; branch `feature/audit-feedback-2026-12-23`)
 
-- **Numbers (BL-342):** Thief `StealMultiplier` 2.0. Piles unchanged (personal 10, contested 15, centre 40).
+- **Numbers (BL-342):** nothing changed. Thief `StealMultiplier` stays 1.6: 2.0 was decided (S1a), then put on hold until Maestro reads the Oracle runs made after the bot Jump (`Captures/oracle/jump-2026-12-23/`, 2026-12-23). Piles unchanged (personal 10, contested 15, centre 40).
 - **Ruled (Maestro, 2026-12-23):** "only the Thief now". The 10 / 12 / 52 split is dropped because the food rule of 2026-11-20 "own pile plus two contested piles is enough to win" stays a hard rule.
 - **Restock (BL-343):** contested piles +10, centre +25, personal nothing (`MatchConfig`, `RestockRules`).
 - **Bot Jump (BL-344):** `BotJumpRules` (jump when it saves at least 3 m over walking) is asked by the game's bot and by the match simulator, which no longer waits at a wall for the cooldown. The known differences are in `ScriptedPolicy`'s header.

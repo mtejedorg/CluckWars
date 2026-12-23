@@ -68,7 +68,7 @@ Each class offers two, chosen once at character select. A specialization grants 
 | **Warrior** | The Brute (steals 40% more; signature Scrap), The Relentless (every move except Peck recharges 25% faster; signature Headbutt) |
 | **Speedy** | The Agile (stuns, getting stuck and timed slows end 40% sooner), The Anxious (immune to pile and collision slows) |
 | **Fatty** | The Hauler (carries at least a full win's worth), The Boulder (knockback cut by 75%; signature Ground Quake) |
-| **Assassin** | The Reaper (banks a bonus if the clock expires with no winner; signature Death Mark), The Burglar (steals 2× as much; signature Sneaky Steal) |
+| **Assassin** | The Reaper (banks a bonus if the clock expires with no winner; signature Death Mark), The Burglar (steals 1.6× more; signature Sneaky Steal) |
 
 Three signatures (Agile, Anxious, Hauler) are not assigned yet.
 
