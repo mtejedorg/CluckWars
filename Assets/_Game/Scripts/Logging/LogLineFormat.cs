@@ -10,7 +10,7 @@ namespace CluckWars.Logging
     /// </summary>
     /// <remarks>
     /// The first bracket is the UTC wall clock: it is what lets the phone (logcat), the Windows EXEs (Player.log) and the
-    /// Editor (Editor.log) be merged on one timeline (docs/TEST_SESSION_PLAN_2026-10.md §2.1; tools/test-session merges
+    /// Editor (Editor.log) be merged on one timeline (the plan on backlog item BL-336 §2.1; tools/test-session merges
     /// on it). The second is the time since process start (<c>realtimeSinceStartup</c>), kept because every older log
     /// note reads it; its minutes are not capped at 99. Both are truncated to the millisecond, never rounded up, so a
     /// value never prints as <c>60.000</c>. Pure: the tests pin the format and round-trip it through <see cref="Pattern"/>.
