@@ -13,6 +13,17 @@ namespace CluckWars.Gameplay
         Jump,
     }
 
+    /// <summary>What the game's bot steers this tick while it has a Jump (<see cref="BotJumpRules.DuringJump"/>).</summary>
+    public enum JumpTick : byte
+    {
+        /// <summary>No dash of this rule is running: face, arrive and walk as usual (a Jump cast any other way too).</summary>
+        Normal,
+        /// <summary>Keep steering along the dash, whatever the bot would face or call arrived.</summary>
+        Dash,
+        /// <summary>The dash has reached its landing point: no steering until the Jump ends.</summary>
+        Stop,
+    }
+
     /// <summary>
     /// The ground <see cref="BotJumpRules"/> reads, in planar (x, z) metres. The game answers from the NavMesh, the match simulator from
     /// its wall segments.
@@ -51,6 +62,23 @@ namespace CluckWars.Gameplay
         /// <summary>True when the route through the jump is enough shorter than the walk. False when there is no walk to compare with.</summary>
         public static bool Saves(float walkMetres, float viaJumpMetres) => walkMetres - viaJumpMetres >= MinSavedMetres;
 
+        /// <summary>Where a dash from <paramref name="takeoff"/> towards <paramref name="to"/> is planned to end: never past the target.</summary>
+        public static Vector2 Landing(Vector2 takeoff, Vector2 to, float dashMetres)
+        {
+            Vector2 line = to - takeoff;
+            float length = line.magnitude;
+            return dashMetres >= length ? to : takeoff + line / length * dashMetres;
+        }
+
+        /// <param name="ruleDash">The running Jump is one <see cref="Plan"/> asked for.</param>
+        /// <param name="direction">The direction of that dash, stored when it was cast.</param>
+        /// <param name="landing">Its planned end (<see cref="Landing"/>), stored when it was cast.</param>
+        public static JumpTick DuringJump(bool ruleDash, bool jumpActive, Vector2 position, Vector2 direction, Vector2 landing)
+        {
+            if (!ruleDash || !jumpActive) return JumpTick.Normal;
+            return Vector2.Dot(landing - position, direction) > 0f ? JumpTick.Dash : JumpTick.Stop;
+        }
+
         /// <param name="ready">The chicken has the Jump, it is off cooldown and it may cast it now.</param>
         /// <param name="takeoff">Where to walk to for <see cref="JumpPlan.Approach"/>; otherwise <paramref name="from"/>.</param>
         public static JumpPlan Plan(IJumpTerrain terrain, Vector2 from, Vector2 to, float dashMetres, bool ready, out Vector2 takeoff)
@@ -76,7 +104,7 @@ namespace CluckWars.Gameplay
             float length = line.magnitude;
             if (length <= Here) return false;
             float dash = Mathf.Min(dashMetres, length);
-            Vector2 landing = takeoff + line / length * dash;
+            Vector2 landing = Landing(takeoff, to, dashMetres);
             if (terrain.IsClear(takeoff, landing) || !terrain.CanLand(landing)) return false;
             float rest = dash < length ? terrain.WalkMetres(landing, to) : 0f;
             return Saves(walk, Vector2.Distance(from, takeoff) + dash + rest);

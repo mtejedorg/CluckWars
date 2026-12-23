@@ -22,7 +22,7 @@ namespace CluckWars.Balance
     /// <list type="bullet">
     /// <item>Jump is one rule for both (<see cref="BotJumpRules"/>, BL-344), but the ground differs: the simulator's walk only knows walls, while the
     /// game's NavMesh also has the piles as holes (its bot may jump a pile too) and refuses a landing inside a rival base.</item>
-    /// <item>The game measures the dash with the chicken's current slow and obeys the one-ability-at-a-time rule; the simulator does neither for Jump.</item>
+    /// <item>The game measures the dash with the chicken's current slow and Underdog Surge and obeys the one-ability-at-a-time rule; the simulator does neither for Jump.</item>
     /// <item>The policies' distance estimates still read the jump legs for a kit that jumps, as if every wall were crossed.</item>
     /// <item>One think rhythm of 0.25 s (<see cref="MatchRules.DefaultThinkSeconds"/>), not the class profile's think interval.</item>
     /// <item>No facing: the simulator has no heading, so the game's "turn first, cast next think" costs nothing here.</item>

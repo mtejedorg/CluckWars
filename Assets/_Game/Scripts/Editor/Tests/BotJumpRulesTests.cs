@@ -110,6 +110,56 @@ namespace CluckWars.Tests
         [Test]
         public void NoWalkingRouteToCompare_NeverJumps() => Assert.IsFalse(BotJumpRules.Saves(float.NaN, 1f));
 
+        // A dash across the test fence: cast at Near towards Beyond, planned to end Dash() metres on.
+        private static JumpTick During(Vector2 position, bool ruleDash = true, bool active = true) =>
+            BotJumpRules.DuringJump(ruleDash, active, position, Vector2.right, BotJumpRules.Landing(Near, Beyond, Dash()));
+
+        [Test]
+        public void ArrivalRadius_DoesNotStopARuleDash()
+        {
+            // A target 0.1 m past the landing: the bot counts as arrived long before, inside the fence.
+            var to = new Vector2(Near.x + Dash() + 0.1f, 0f);
+            var insideFence = new Vector2(0.5f, 0f);
+            Assume.That(Vector2.Distance(insideFence, to), Is.LessThan(Dash()));
+
+            Assert.AreEqual(JumpTick.Dash,
+                BotJumpRules.DuringJump(true, true, insideFence, Vector2.right, BotJumpRules.Landing(Near, to, Dash())));
+        }
+
+        [Test]
+        public void FaceIntentAndArrival_AreOnlyAskedAfterTheDash()
+        {
+            // The bot needs a live runner, so this guards the order of Navigate in the source.
+            var src = System.IO.File.ReadAllText("Assets/_Game/Scripts/Gameplay/BotController.cs");
+            string navigate = src.Substring(src.IndexOf("private void Navigate()", System.StringComparison.Ordinal));
+            int dash = navigate.IndexOf("BotJumpRules.DuringJump(", System.StringComparison.Ordinal);
+            Assert.GreaterOrEqual(dash, 0);
+            Assert.Less(dash, navigate.IndexOf("_faceIntent.HasValue", System.StringComparison.Ordinal), "a face intent must not stop a dash");
+            Assert.Less(dash, navigate.IndexOf("HasArrived(selfPos", System.StringComparison.Ordinal), "arriving must not stop a dash");
+        }
+
+        [Test]
+        public void ARetreatCastJump_IsNotSteeredStraight() =>
+            Assert.AreEqual(JumpTick.Normal, During(Near, ruleDash: false));
+
+        [Test]
+        public void AnEndedJump_IsSteeredAsUsual() => Assert.AreEqual(JumpTick.Normal, During(Near, active: false));
+
+        [Test]
+        public void TheDash_StopsAtTheLandingPoint()
+        {
+            var landing = BotJumpRules.Landing(Near, Beyond, Dash());
+            Assume.That(Vector2.Distance(Near, Beyond), Is.GreaterThan(Dash()));
+            Assert.AreEqual(Dash(), Vector2.Distance(Near, landing), 1e-3f);
+
+            Assert.AreEqual(JumpTick.Dash, During(landing - new Vector2(0.1f, 0f)));
+            Assert.AreEqual(JumpTick.Stop, During(landing));
+            Assert.AreEqual(JumpTick.Stop, During(landing + new Vector2(0.1f, 0f)));
+        }
+
+        [Test]
+        public void Landing_NeverPassesTheTarget() => Assert.AreEqual(Near + Vector2.right, BotJumpRules.Landing(Near, Near + Vector2.right, Dash()));
+
         [Test]
         public void GameAndSimulator_AskTheSameRule()
         {

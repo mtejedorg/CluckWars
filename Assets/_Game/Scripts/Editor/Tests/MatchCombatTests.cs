@@ -432,6 +432,29 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void Jump_ASecondCrossing_WaitsForTheCooldown()
+        {
+            const float cooldown = 20f, speed = 4f, turnAt = 8f;
+            var map = MatchTestKit.OneWallMap(Half, new Vector2(0f, -10f), new Vector2(0f, 10f), 1f);
+            bool goingWest = true;
+            int crossings = 0;
+            var jumper = MatchTestKit.Policy((v, s) =>
+            {
+                float x = v.Seats[s].Pos.x;
+                if (goingWest ? x < -turnAt : x > turnAt) { goingWest = !goingWest; crossings++; }
+                return new MatchIntent { Goal = new Vector2(goingWest ? -20f : 20f, 0f), PeckPile = -1, CastSlot = -1, CastTarget = -1 };
+            });
+            var kit = MatchTestKit.Fighter("jumper", speed, new[] { MatchTestKit.Jump(3f, 0.3f, cooldown) });
+            var r = Duel(kit, Attacker(), jumper, MatchTestKit.Stand, 45f, map: map);
+
+            var jumps = r.Events.Where(e => e.Kind == MatchEventKind.CastStart && e.Seat == 0 && e.Other == -1).Select(e => e.Time).ToList();
+            Assert.GreaterOrEqual(jumps.Count, 2, "a later crossing jumps again");
+            Assert.Greater(crossings, jumps.Count, "some crossing was made on cooldown");
+            for (int i = 1; i < jumps.Count; i++)
+                Assert.GreaterOrEqual(jumps[i], jumps[i - 1] + cooldown - 1e-3f, "the next Jump waits for the cooldown");
+        }
+
+        [Test]
         public void Jump_NeverLeavesTheChickenInsideTheWall()
         {
             const float dash = 0.3f;
@@ -727,6 +750,7 @@ namespace CluckWars.Tests
         {
             ulong seed = Seeds(80).First(x => x.result.Comeback == CluckWars.Gameplay.MatchEventKind.Restock).seed;
             const float bite = 2f;
+            var rose = new Dictionary<int, float>();
 
             foreach (int pile in new[] { OracleMapSO.CentreIndex, OracleMapSO.ContestedIndex(0), OracleMapSO.PersonalIndex(0) })
             {
@@ -743,14 +767,20 @@ namespace CluckWars.Tests
                 }, seed: seed);
 
                 var jumps = new List<float>();
-                for (int i = 1; i < levels.Count; i++) if (levels[i] - levels[i - 1] > 1e-3f) jumps.Add(levels[i] - levels[i - 1]);
+                var before = new List<float>();
+                for (int i = 1; i < levels.Count; i++)
+                    if (levels[i] - levels[i - 1] > 1e-3f) { jumps.Add(levels[i] - levels[i - 1]); before.Add(levels[i - 1]); }
 
                 if (pile == OracleMapSO.PersonalIndex(0)) { Assert.IsEmpty(jumps, "a personal pile gets nothing back"); continue; }
                 float add = pile == OracleMapSO.CentreIndex ? Comeback.RestockCentreFood : Comeback.RestockContestedFood;
                 // Capped at the pile's maximum, so the rise is at most the amount.
                 Assert.AreEqual(1, jumps.Count, $"pile {pile}: one restock, and pecks only take food away");
-                Assert.That(jumps[0], Is.LessThanOrEqualTo(add + 1e-3f), $"pile {pile}");
+                float max = levels[0];   // a pile starts full
+                Assert.That(jumps[0], Is.InRange(Mathf.Min(add, max - before[0]) - bite - 1e-3f, add + 1e-3f),
+                    $"pile {pile}: the restock, capped by the pile, less a bite landing the same tick");
+                rose[pile] = jumps[0];
             }
+            Assert.Greater(rose[OracleMapSO.CentreIndex], rose[OracleMapSO.ContestedIndex(0)], "the centre gets more than a contested pile");
         }
 
         [Test]

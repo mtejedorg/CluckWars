@@ -2084,7 +2084,11 @@ namespace CluckWars.Balance
 
             bool IJumpTerrain.CanLand(Vector2 point) => _nav.IsClear(point, point) && (ClampToArena(point) - point).sqrMagnitude < 1e-8f;
 
-            float IJumpTerrain.WalkMetres(Vector2 from, Vector2 to) => _nav.PathLength(from, to);
+            float IJumpTerrain.WalkMetres(Vector2 from, Vector2 to)
+            {
+                float metres = _nav.PathLength(from, to);
+                return float.IsPositiveInfinity(metres) ? float.NaN : metres;   // no route: nothing to compare a jump with
+            }
 
             private void StartDash(Chick ch, int slot)
             {

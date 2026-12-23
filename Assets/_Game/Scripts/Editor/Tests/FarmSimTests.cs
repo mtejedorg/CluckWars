@@ -324,10 +324,10 @@ namespace CluckWars.Tests
         }
 
         // Seat 0 alone on an empty map with one reachable pile; the Restock event fires with 10 s left. Amounts are the shipped ones.
-        private void RestockRun(int pile, out FarmSeatResult result, out float eventAt, out MatchConfigSO match, float leg = 12f)
+        private void RestockRun(int pile, out FarmSeatResult result, out MatchConfigSO match)
         {
             match = TestAssets.Load<MatchConfigSO>(TestAssets.MatchConfigPath);
-            const float left = 10f, clock = 40f;
+            const float leg = 12f, left = 10f, clock = 40f;
             var map = Synth();
             SetLeg(map, B0, pile, leg);
             var rules = Rules(1f, clock, true);
@@ -335,27 +335,36 @@ namespace CluckWars.Tests
             rules.EventSecondsLeft = left;
             rules.RestockContestedFood = match.RestockContestedFood;
             rules.RestockCentreFood = match.RestockCentreFood;
-            eventAt = clock - left;
             result = FarmSim.Run(map, default, Seat0(Kit(capacity: 6, amount: 6f, cooldown: 1f, cast: 0f)), rules)[0];
         }
 
         [Test]
         public void Restock_AddsFoodToASharedPileAtTheEventTime()
         {
-            const float leg = 12f;
-            RestockRun(OracleMapSO.ContestedIndex(0), out var r, out float eventAt, out var match, leg);
-            var kit = Kit();
-            Assume.That(match.RestockContestedFood, Is.GreaterThanOrEqualTo(1f));
+            const float leg = 12f, left = 10f, clock = 40f, restock = 6f;
+            var map = Synth();
+            SetLeg(map, B0, OracleMapSO.ContestedIndex(0), leg);
+            var kit = Kit(capacity: 6, amount: 6f, cooldown: 1f, cast: 0f);
+            var rules = Rules(restock, clock, true);
+            rules.Event = FarmFoodEvent.Restock;
+            rules.EventSecondsLeft = left;
+            rules.RestockContestedFood = restock;
 
-            Assert.Greater(r.Banked, 0f);
-            Assert.GreaterOrEqual(r.SecondsToTarget, eventAt + 2f * leg / kit.MoveSpeed - Tol, "nothing to fetch before the event");
+            var r = FarmSim.Run(map, default, Seat0(kit), rules)[0];
+            var none = FarmSim.Run(map, default, Seat0(kit), Rules(restock, clock, true))[0];
+
+            float expected = (clock - left) + leg / kit.MoveSpeed + leg / kit.MoveSpeed + restock / kit.DepositRate;
+            Assert.AreEqual(restock, r.Banked, 1e-3f);
+            Assert.AreEqual(expected, r.SecondsToTarget, Tol);
+            Assert.AreEqual(0f, none.Banked, "Without the event there is no food to bank.");
+            Assert.AreEqual(-1f, none.SecondsToTarget);
         }
 
         [Test]
         public void Restock_FillsTheCentreAndNeverAPersonalPile()
         {
-            RestockRun(OracleMapSO.CentreIndex, out var centre, out _, out var match);
-            RestockRun(P0, out var personal, out _, out _);
+            RestockRun(OracleMapSO.CentreIndex, out var centre, out var match);
+            RestockRun(P0, out var personal, out _);
 
             Assume.That(match.RestockCentreFood, Is.GreaterThanOrEqualTo(1f));
             Assert.Greater(centre.Banked, 0f);
