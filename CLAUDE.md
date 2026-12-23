@@ -240,7 +240,7 @@ Where to look, by kind of question. Ask the graph and MemPalace before grepping 
 | Open work | The remote backlog store, project `cluckwars` (`backlog_*` tools through the `/backlog` skill; see "Team" below) |
 
 **Housekeeping** (overrides for the `housekeeping` skill):
-- Last housekeeping: bb64b965 (2026-12-16)
+- Last housekeeping: a4d53bd0 (2026-12-23)
 - MemPalace: enabled, wing `cluckwars`
 - graphify: enabled (server)
 - Docs: enabled, `docs/`, `README.md`
