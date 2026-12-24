@@ -2,6 +2,7 @@ using CluckWars.Abilities;
 using CluckWars.Injection;
 using CluckWars.Logging;
 using CluckWars.Networking;
+using CluckWars.Progression;
 using Fusion;
 using UnityEngine;
 using Zenject;
@@ -279,6 +280,7 @@ namespace CluckWars.Gameplay
         private AbilityContext _ctx;
         private ChickenCombat _combat;
         private ILogService _log;
+        private IMatchEventSink _matchEvents;
         private AbilityCueLatch _cues;
         private PrefabRegistrySO _prefabRegistry;
         private bool _initialized;
@@ -352,9 +354,10 @@ namespace CluckWars.Gameplay
 
         [Inject]
         public void Construct(ILogService log, PrefabRegistrySO prefabRegistry,
-            AbilityRegistrySO registry, MatchConfigSO matchConfig)
+            AbilityRegistrySO registry, MatchConfigSO matchConfig, IMatchEventSink matchEvents)
         {
             _log = log;
+            _matchEvents = matchEvents;
             _prefabRegistry = prefabRegistry;
             _registry = registry;
             _matchConfig = matchConfig;
@@ -363,6 +366,13 @@ namespace CluckWars.Gameplay
         public override void Spawned()
         {
             SelfInject.Ensure(this, _log != null);
+
+            if (_matchEvents == null)
+            {
+                _log?.Error(Source, $"{name}: IMatchEventSink was not injected, so this chicken's casts will not be " +
+                    "announced to progression. Check the IMatchEventSink binding in ProjectInstaller.");
+            }
+
             _cues.Clear();   // pooled: a previous life's cue is not this one's
 
             _controller = GetComponent<ChickenController>();
@@ -1393,6 +1403,15 @@ namespace CluckWars.Gameplay
                 }
             }
             LastCastEventId++; // wraps at 255 by design (byte overflow) — a one-shot signal, not a counter
+
+            // connected = hitCount > 0 is a verdict only where ability.ReportsCastHits is true.
+            // Self-buffs and placed zones (Root Egg, Feather Trap) always count 0 at cast time,
+            // so for them false means "unknown", not "missed". UnlockKey is passed through as-is.
+            // Forward ticks only — see ChickenCargo.AnnounceStolen. Announced after ability.OnActivate,
+            // so a cast that threw there is never announced.
+            if (Runner.IsForward)
+                _matchEvents?.AbilityResolved(MatchActorId.Of(Object), ability.UnlockKey, hitCount > 0);
+
             _log?.Info(Source, $"Activated slot {slot} ({ability.DisplayName}) for {activeSeconds:0.00}s, " +
                 $"CD {ResolveCooldownFor(ability):0.00}s, hits={hitCount}.");
             _castSlotThisTick = slot;

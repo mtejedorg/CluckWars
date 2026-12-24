@@ -157,13 +157,8 @@ namespace CluckWars.Visuals
         {
             var gm = GameManager.Instance;
             bool running = gm != null && gm.Object != null && gm.Object.IsValid && gm.IsMatchRunning;
-            ChickenController local = null;
+            ChickenController local = ChickenController.Local;
             var all = ChickenController.ActiveControllers;
-            for (int i = 0; i < all.Count; i++)
-            {
-                var c = all[i];
-                if (c != null && c.HasInputAuthority && c.Object != null && c.Object.IsValid && !c.IsDecoy) { local = c; break; }
-            }
             Bind(local);
 
             _tagCount = 0;
@@ -326,7 +321,7 @@ namespace CluckWars.Visuals
             FloatingCombatText.Spawn(victim, victim.PopAnchor(), UiText.Get(UiKeys.HudPopFresh), FeedbackTuning.WarriorFreshColor);
         }
 
-        /// <summary>The local Enforcer put a debt on a rival: <c>OWES xn</c> over it, unless this same hit already popped <c>FRESH!</c> there, or a cash has already spent the count.</summary>
+        /// <summary>The local Enforcer put a debt on a rival: <c>SNACKS xn</c> over it, unless this same hit already popped <c>FRESH!</c> there, or a cash has already spent the count.</summary>
         private void OnDebtGained(DebtGainedEvent e)
         {
             if (_bound == null || _bound.Debts == null || !TryFindRival(e.Victim, out var victim)) return;
@@ -336,7 +331,7 @@ namespace CluckWars.Visuals
             FloatingCombatText.Spawn(victim, victim.PopAnchor(), UiText.Format(UiKeys.HudPopDebt, ("n", held)), FeedbackTuning.WarriorDebtColor);
         }
 
-        /// <summary>The local Enforcer's Steal cashed debts: <c>PAY UP +n</c> over its own bird (the food the debts added) and a strong buzz.</summary>
+        /// <summary>The local Enforcer's Steal cashed debts: <c>SNACK TIME +n</c> over its own bird (the food the debts added) and a strong buzz.</summary>
         private void OnDebtCashed(DebtCashedEvent e)
         {
             if (_bound == null || !WarriorFeedbackRules.PopShown(e.Bonus)) return;

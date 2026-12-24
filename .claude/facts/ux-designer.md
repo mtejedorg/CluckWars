@@ -11,10 +11,10 @@ Tools: Read, Grep, Unity bridge (screenshot, game-view capture to assess visual 
   0.35 / 0.45 s; Y axis damped 0.3x; fires only on `HasInputAuthority`.
 - Ability feel: windup / active / recovery, VFX onset, SFX onset; coordinate with `vfx-artist`
   and `audio-designer`.
-- Mobile joystick: `TouchControlsHud` drives the touch leg of `CompositeInputProvider`; check dead
+- Mobile joystick: `TouchControlsController` drives the touch leg of `CompositeInputProvider`; check dead
   zone and sensitivity separately from keyboard.
 
 ## Feel targets (GDD)
 - Movement snappy, low latency; Speedy noticeably faster than Warrior; Fatty heavy and planted.
 - Abilities: clear windup, decisive impact, legible recovery; no two feel the same.
-- Hit reactions visible but not disruptive. Death stun (5 s) feels like a real punishment.
+- Hit reactions visible but not disruptive. A killed bird is out 3 s (`RemovalSeconds`, `MarkKill.asset`) and it feels like a real punishment.

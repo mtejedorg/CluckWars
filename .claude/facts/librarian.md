@@ -12,8 +12,8 @@ You answer lookups and own the upkeep of the rules docs (ruling D13). Every run 
 2. Where X lives, which assembly owns it, where a new one goes: `docs/FILE_STRUCTURE.md`.
 3. Gameplay numbers (speed, cooldown, food target, timer): the shipped `.asset` under `Assets/_Game/Data/` or the code constant. Never GDD prose (it has stale figures).
 4. Shape of the C# code (module cluster, shortest path between types, calls, inheritance): the graphify graph (C# is AST-extracted, so valid). Not for an exhaustive "who references X": measured 2026-11-17, 13 incoming references to `ChickenCargo` in the graph against 67 files by Grep. For "every user of X" use Grep and say so.
-   - Freshness: compare `built_at_commit` in `graphify-out/graph.json` with `git log -1 --format=%H -- 'Assets/_Game/**/*.cs'`. If scripts were added, deleted or moved since, say the graph is stale and use Grep.
-   - Query: `"$(cat graphify-out/.graphify_python)" -m graphify query "<question>"`, or `path "A" "B"`, or `explain "X"`.
+   - The graph lives on the brain server and is built from pushed commits (no local `graphify-out/`, no local `graphify` run). Freshness: compare the commit `graph_stats` names with `git log -1 --format=%H -- 'Assets/_Game/**/*.cs'`. If scripts were added, deleted or moved since, or are not pushed, say the graph is stale and use Grep.
+   - Query through the `graph` tools (`query_graph`, `shortest_path`, `get_node`, `get_neighbors`); the `graphify` skill gives the project path to pass.
    - Known defect (BL-174): deleted files' nodes are not pruned and a label can have several nodes (`explain "ChickenCargo"` picked a ghost from the deleted `UI/CargoHud.cs`). The real node's `source_file` is the type's own file; discard results naming a missing file and prefer `query`.
    - Untracked scripts are not in the graph: check `git status --short -- '*.cs'` too.
    - For exact method behaviour read the file.

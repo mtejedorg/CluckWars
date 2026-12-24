@@ -641,6 +641,15 @@ namespace CluckWars.Gameplay
                     {
                         controller.Class = chosenClass;
                         controller.HomeCornerIndex = homeCorner;
+
+                        // The public nameplate (D5b): cosmetic, set once here, on the owner's own chicken only
+                        // (bots never get one), so it replicates from tick zero. Empty strings = no plate.
+                        if (_selection != null &&
+                            !controller.StampPlate(_selection.PublicPlateName, _selection.PublicPlateTitleKey))
+                        {
+                            _log?.Warn(Source, "The public nameplate does not fit the wire format; this chicken spawns without one " +
+                                "(rivals see the P{n} tag).");
+                        }
                     }
 
 

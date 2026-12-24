@@ -34,3 +34,4 @@ MonoBehaviour:
   Retired: 0
   AuraRadius: 6.48
   AuraSlowFactor: 0.55
+  _unlockKey: ability.feather_aura

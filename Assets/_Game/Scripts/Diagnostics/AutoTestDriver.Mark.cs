@@ -118,7 +118,7 @@ namespace CluckWars.Diagnostics
                 }
                 else if (_lastMarkRole == MarkRole.Victim && !_shotVicEnd)
                 {
-                    _log.Info(Source, $"AutoTest markshots victim-end: role now={o.Role} (ThirdParty = another mark, its skull only), " +
+                    _log.Info(Source, $"AutoTest markshots victim-end: role now={o.Role} (ThirdParty = another mark, its red X only), " +
                         $"victim outputs clean={o.ToastAlpha == 0f && o.ClockAlpha == 0f && o.HunterBadgeAlpha == 0f}, screen mood={MarkScreenEffect.Current}, hunt mood={MarkScreenEffect.HuntCurrent}");
                     Capture(ref _shotVicEnd, "victim-end");
                 }

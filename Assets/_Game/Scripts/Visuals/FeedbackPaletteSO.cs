@@ -50,7 +50,7 @@ namespace CluckWars.Visuals
         [Header("Death Mark")]
         [Tooltip("The hunt marker, brackets and Death Mark hex when the pounce is legal (#FFEB1A).")]
         public Color MarkPounceColor = new Color(1f, 0.92f, 0.1f, 1f);
-        [Tooltip("The live / blocked red: the standings skull once the kill is live, and the hunt's \"not legal yet\" marker and brackets.")]
+        [Tooltip("The live / blocked red: the standings X once the kill is live, and the hunt's \"not legal yet\" marker and brackets.")]
         public Color MarkLiveColor = new Color(0.9f, 0.04f, 0.04f, 1f);
         [Tooltip("The MISSED word the hunter reads when a mark ends (K11: cream, equal to CreamColor).")]
         public Color MarkMissedColor = new Color(0.996f, 0.961f, 0.878f, 1f);
@@ -72,7 +72,7 @@ namespace CluckWars.Visuals
         [Header("Warrior kits")]
         [Tooltip("The Enforcer's fresh marker: a bright mint, apart from the loot gold, the stun yellow and the hunt red.")]
         public Color WarriorFreshColor = new Color(0.30f, 0.95f, 0.80f, 1f);
-        [Tooltip("The Enforcer's debts: the pips, their decay bar, the OWES / PAY UP pops and the victim's cue border fallback (a warm orange).")]
+        [Tooltip("The Enforcer's debts: the pips, their decay bar, the SNACKS / SNACK TIME pops and the victim's cue border fallback (a warm orange).")]
         public Color WarriorDebtColor = new Color(1.00f, 0.52f, 0.12f, 1f);
         [Tooltip("The Bully's lock on a rival it just took from: a cool blue-grey, faint by design.")]
         public Color WarriorLockColor = new Color(0.55f, 0.66f, 0.95f, 1f);

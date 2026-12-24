@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using CluckWars.Gameplay;
 using CluckWars.Localization;
+using CluckWars.Progression;
 
 namespace CluckWars.UI
 {
@@ -19,6 +20,11 @@ namespace CluckWars.UI
     /// <see cref="SoloBotClasses"/>[i], the same order the Coop seats them), and only a remote
     /// human, who has no other identity yet, is "P{corner + 1}", the number the in-match lobby
     /// grid and the HUD use for them.
+    /// <para>
+    /// <b>Public nameplate (D5b).</b> A remote human who sent a generated name is called by it instead of "P{n}", with
+    /// their title under it; see <see cref="PlateLabel"/> and <see cref="PlateTitle"/>. Both take raw peer input and show
+    /// only what this build can recognise itself, so nothing a peer sends is displayed as free text.
+    /// </para>
     /// </remarks>
     public static class MatchStandings
     {
@@ -42,11 +48,19 @@ namespace CluckWars.UI
             public readonly ChickenClass Class;
             /// <summary>False when no live chicken stands on this corner's base (left the match).</summary>
             public readonly bool HasChicken;
+            /// <summary>The raw name off the chicken's plate; null or empty when it has none. Untrusted: <see cref="PlateLabel"/> validates it.</summary>
+            public readonly string PlateName;
+            /// <summary>The raw title key off the chicken's plate; null or empty when it has none. Untrusted: <see cref="PlateTitle"/> validates it.</summary>
+            public readonly string PlateTitleKey;
+            /// <summary>What it had banked when the match ended; <see cref="Total"/> also counts the bank grace (BL-318).</summary>
+            public readonly float EndTotal;
 
-            public Entry(int corner, float total, int kills, bool isLocal, bool isBot, ChickenClass cls, bool hasChicken = true)
+            public Entry(int corner, float total, int kills, bool isLocal, bool isBot, ChickenClass cls, bool hasChicken = true,
+                string plateName = null, string plateTitleKey = null, float? endTotal = null)
             {
-                Corner = corner; Total = total; Kills = kills;
+                Corner = corner; Total = total; Kills = kills; EndTotal = endTotal ?? total;
                 IsLocal = isLocal; IsBot = isBot; Class = cls; HasChicken = hasChicken;
+                PlateName = plateName; PlateTitleKey = plateTitleKey;
             }
         }
 
@@ -76,7 +90,37 @@ namespace CluckWars.UI
             return UiText.Format(UiKeys.LobbyPlayerTag, ("n", corner + 1));
         }
 
-        public static string DisplayName(in Entry e) => DisplayName(e.IsLocal, e.IsBot, e.Class, e.Corner);
+        /// <summary>
+        /// <see cref="DisplayName(bool, bool, ChickenClass, int)"/>, except that a remote human whose plate carries a name
+        /// this build recognises (<see cref="PublicNameplateRules.IsShowableName"/>) is called by it. The local player stays
+        /// "You" and a bot keeps its bot name whatever its plate says; any other plate (empty, old, tampered, unknown
+        /// word) falls back to "P{n}".
+        /// </summary>
+        public static string PlateLabel(bool isLocal, bool isBot, ChickenClass cls, int corner, string plateName) =>
+            !isLocal && !isBot && PublicNameplateRules.IsShowableName(plateName)
+                ? plateName
+                : DisplayName(isLocal, isBot, cls, corner);
+
+        public static string DisplayName(in Entry e) => PlateLabel(e.IsLocal, e.IsBot, e.Class, e.Corner, e.PlateName);
+
+        /// <summary>
+        /// The title line under a name: the title of the record <paramref name="titleKey"/> names, resolved against
+        /// <paramref name="records"/> (this player's own records, every record the build defines), or null for none.
+        /// Null for a bot, an empty key, a key that is not one of the records or names a record that grants no title, and
+        /// when <paramref name="records"/> is null (progression not ready). The text comes from this build's own wording
+        /// (<see cref="ProgressionText"/>), never from the key's sender.
+        /// </summary>
+        public static string PlateTitle(bool isBot, string titleKey, IReadOnlyList<ProgressionIdentity.RecordView> records)
+        {
+            if (isBot || string.IsNullOrEmpty(titleKey) || records == null) return null;
+            for (int i = 0; i < records.Count; i++)
+            {
+                var record = records[i];
+                if (!string.Equals(record.Key, titleKey, System.StringComparison.Ordinal)) continue;
+                return string.IsNullOrEmpty(record.Title) ? null : ProgressionText.RecordTitle(record.Key, record.Title);
+            }
+            return null;
+        }
 
         /// <summary>Player-facing class name from the wording dictionary (class.*.short).</summary>
         public static string ClassName(ChickenClass cls) => UiText.Get(ChickenClasses.Of(cls).ShortNameKey);
@@ -103,7 +147,18 @@ namespace CluckWars.UI
             if (SharesTop(ranked, idx, out bool koDecided) && !koDecided) return UiText.Get(UiKeys.PostmatchTiedTop);
             var winner = ranked[idx];
             if (winner.IsLocal) return UiText.Get(UiKeys.PostmatchYouWin);
-            return UiText.Format(UiKeys.PostmatchWins, ("name", DisplayName(winner).ToUpperInvariant()));
+            return UiText.Format(UiKeys.PostmatchWins, ("name", BannerName(winner).ToUpperInvariant()));
+        }
+
+        /// <summary>
+        /// The winner's name for the ribbon only: the plate name without its "#dddd" discriminator, so a long generated
+        /// name fits the ribbon. The podium and the rows keep the full name.
+        /// </summary>
+        public static string BannerName(Entry e)
+        {
+            string name = DisplayName(e);
+            int hash = name.IndexOf('#');
+            return hash > 0 ? name.Substring(0, hash) : name;
         }
 
         /// <summary>Index of the entry on <paramref name="corner"/>, or -1 (also for corner &lt; 0).</summary>
@@ -136,21 +191,24 @@ namespace CluckWars.UI
         }
 
         /// <summary>
-        /// True when the declared winner shares the top shown score with another bird. <paramref name="koDecided"/>
+        /// True when the declared winner shared the top score with another bird when the match ended (BL-318). <paramref name="koDecided"/>
         /// is true only when every such rival had exactly level food (GameManager compares exact food first) and
         /// strictly fewer knockouts: the one tie-break a player can see in the KO column.
         /// </summary>
         private static bool SharesTop(IReadOnlyList<Entry> ranked, int winnerIdx, out bool koDecided)
         {
             var winner = ranked[winnerIdx];
-            int top = Score(winner);
+            int top = EndScore(winner);
             bool tied = false;
             koDecided = true;
+            // A rival already past the winner at the end: the top was not shared.
+            for (int i = 0; i < ranked.Count; i++)
+                if (EndScore(ranked[i]) > top) { koDecided = false; return false; }
             for (int i = 0; i < ranked.Count; i++)
             {
-                if (i == winnerIdx || Score(ranked[i]) != top) continue;
+                if (i == winnerIdx || EndScore(ranked[i]) != top) continue;
                 tied = true;
-                if (!UnityEngine.Mathf.Approximately(ranked[i].Total, winner.Total) || winner.Kills <= ranked[i].Kills)
+                if (!UnityEngine.Mathf.Approximately(ranked[i].EndTotal, winner.EndTotal) || winner.Kills <= ranked[i].Kills)
                     koDecided = false;
             }
             if (!tied) koDecided = false;
@@ -182,8 +240,8 @@ namespace CluckWars.UI
             if (idx < 0) return crowned;
             if (IsTiedAtTop(ranked, winnerCorner))
             {
-                int top = Score(ranked[idx]);
-                for (int i = 0; i < ranked.Count; i++) crowned[i] = Score(ranked[i]) == top;
+                int top = EndScore(ranked[idx]);
+                for (int i = 0; i < ranked.Count; i++) crowned[i] = EndScore(ranked[i]) == top;
             }
             else crowned[idx] = idx == 0;
             return crowned;
@@ -192,20 +250,30 @@ namespace CluckWars.UI
         /// <summary>The food a chicken is shown with (and ranked by): whole units, rounded down.</summary>
         public static int Score(in Entry e) => (int)System.Math.Floor(e.Total);
 
+        private static int EndScore(in Entry e) => (int)System.Math.Floor(e.EndTotal);
+
         /// <summary>
-        /// Final order: most food (as shown) first; on a tie the declared winner first (GameManager's
-        /// call is authoritative - it breaks food ties on knockouts, then corner - so the podium never
-        /// contradicts the banner), then the larger exact total, then the lower corner.
+        /// Final order: the declared winner first, always; then the birds that shared the top with it when the match
+        /// ended; then most food (as shown), the larger exact total, the lower corner. GameManager's call is
+        /// authoritative: it was made when the match ended, so a rival whose deposit landed in the bank grace after
+        /// that (BL-318) may show more food but never ranks above.
         /// </summary>
         public static List<Entry> Ranked(IEnumerable<Entry> entries, int winnerCorner)
         {
             var list = new List<Entry>(entries);
+            // The end score shared at the top with the winner; none when the winner is unknown or was not the top.
+            int winnerIdx = IndexOfCorner(list, winnerCorner);
+            int? topAtEnd = winnerIdx >= 0 ? EndScore(list[winnerIdx]) : (int?)null;
+            for (int i = 0; i < list.Count; i++)
+                if (topAtEnd.HasValue && EndScore(list[i]) > topAtEnd.Value) topAtEnd = null;
             list.Sort((a, b) =>
             {
-                int byScore = Score(b).CompareTo(Score(a));
-                if (byScore != 0) return byScore;
                 bool aw = a.Corner == winnerCorner, bw = b.Corner == winnerCorner;
                 if (aw != bw) return aw ? -1 : 1;
+                bool at = EndScore(a) == topAtEnd, bt = EndScore(b) == topAtEnd;
+                if (at != bt) return at ? -1 : 1;
+                int byScore = Score(b).CompareTo(Score(a));
+                if (byScore != 0) return byScore;
                 int byTotal = b.Total.CompareTo(a.Total);
                 if (byTotal != 0) return byTotal;
                 return a.Corner.CompareTo(b.Corner);
@@ -216,13 +284,18 @@ namespace CluckWars.UI
         /// <summary>
         /// Placing (1-based) of each entry of a <see cref="Ranked"/> list, competition style: equal
         /// shown food = the same place, and the next place skips (40, 20, 20, 5 -> 1, 2, 2, 4).
+        /// 1st is shared only by birds level with the first entry when the match ended (BL-318).
         /// The podium step height and every medal follow the place, so tied birds stand level.
         /// </summary>
         public static int[] Places(IReadOnlyList<Entry> ranked)
         {
             var places = new int[ranked.Count];
             for (int i = 0; i < ranked.Count; i++)
-                places[i] = i > 0 && Score(ranked[i]) == Score(ranked[i - 1]) ? places[i - 1] : i + 1;
+            {
+                if (i == 0) places[i] = 1;
+                else if (places[i - 1] == 1) places[i] = EndScore(ranked[i]) == EndScore(ranked[0]) ? 1 : i + 1;
+                else places[i] = Score(ranked[i]) == Score(ranked[i - 1]) ? places[i - 1] : i + 1;
+            }
             return places;
         }
 
@@ -281,7 +354,11 @@ namespace CluckWars.UI
             return false;
         }
 
-        /// <summary>True when the winner reached the food goal (vs. won on the timer).</summary>
-        public static bool GoalReached(float winnerTotal, int target) => target > 0 && winnerTotal >= target;
+        /// <summary>
+        /// Whether the post-match goal note says REACHED (else TIME'S UP). It follows why the match ended
+        /// (<c>GameManager.EndedOnTarget</c>), never the winner's total: a match-end prize can carry a timer win past
+        /// the goal (BL-325).
+        /// </summary>
+        public static bool GoalNoteSaysReached(bool hasWinner, bool endedOnTarget) => hasWinner && endedOnTarget;
     }
 }

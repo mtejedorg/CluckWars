@@ -111,13 +111,13 @@
 }
 
 /* ---- Death Mark (MatchHudController, from MarkFeedback.Current) ---------------------------------------------------
-   The skull inside the marked player's dot (keyed by corner, the rows re-sort), and the Assassin's draw highlight,
+   The red X (Glyph_Skull.png, drawn red, so untinted) inside the marked player's dot (keyed by corner, the rows re-sort), and the Assassin's draw highlight,
    moved per frame with style.translate over the rows (not at the 4 Hz board refresh). */
 .cw-lb-skull {
     width: 24px; height: 24px;
     background-image: url("project://database/Assets/_Game/Art/UI/Icons/Glyph_Skull.png");
     -unity-background-scale-mode: scale-to-fit;
-    -unity-background-image-tint-color: rgb(22, 16, 28);
+    -unity-background-image-tint-color: rgb(255, 255, 255);
     display: none;
 }
 .cw-lb-draw {
@@ -197,7 +197,7 @@
     justify-content: center;
     display: none;
 }
-/* The executed player's BACK IN! (same toast, ink plate, cream rim, no skull). */
+/* The executed player's BACK IN! (same toast, ink plate, cream rim, no red X). */
 .cw-mark-toast--backin { background-color: rgb(42, 26, 12); border-color: rgb(254, 245, 224); }
 .cw-mark-toast--backin .cw-mark-toast-skull { display: none; }
 .cw-mark-toast-skull {
@@ -320,7 +320,7 @@
 .layout--portrait .cw-timer { font-size: 44px; padding-top: 8px; padding-bottom: 8px; padding-left: 24px; padding-right: 24px; }
 .layout--portrait .cw-target-badge { font-size: 28px; padding: 6px 18px; }
 
-/* Death Mark, portrait: the 20 px skull in the 32 px dot, the 52 px draw highlight, the toast under the band, the clock
+/* Death Mark, portrait: the 20 px red X in the 32 px dot, the 52 px draw highlight, the toast under the band, the clock
    pill under the timer (above the goal pill). */
 .layout--portrait .cw-lb-skull { width: 20px; height: 20px; }
 .layout--portrait .cw-lb-draw { height: 52px; }
