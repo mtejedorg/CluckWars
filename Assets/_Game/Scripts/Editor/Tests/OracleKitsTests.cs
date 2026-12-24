@@ -248,7 +248,8 @@ namespace CluckWars.Tests
             Assert.IsTrue(rules.StopAtTarget);
             Assert.AreEqual(FarmFoodEvent.Restock, rules.Event);
             Assert.AreEqual(GameManager.GoldenPileFood, rules.GoldenPileFood);
-            Assert.AreEqual(GameManager.RestockFood, rules.RestockFood);
+            Assert.AreEqual(_match.RestockContestedFood, rules.RestockContestedFood);
+            Assert.AreEqual(_match.RestockCentreFood, rules.RestockCentreFood);
             Assert.AreEqual(ChickenController.PileSlowFactor, rules.PileSlowFactor);
             Assert.Greater(rules.TickSeconds, 0f);
             Assert.IsFalse(OracleKits.Rules(Inputs(), false, FarmFoodEvent.None).StopAtTarget);

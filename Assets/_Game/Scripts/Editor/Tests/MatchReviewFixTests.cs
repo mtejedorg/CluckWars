@@ -403,7 +403,7 @@ namespace CluckWars.Tests
 
         private static ComebackSettings GoldenOnly => new ComebackSettings
         {
-            SecondsLeft = 8f, GoldenPileFood = 20f, RestockFood = 7f, GoldenRingMin = 3f, GoldenRingMax = 5f,
+            SecondsLeft = 8f, GoldenPileFood = 20f, RestockContestedFood = 3f, RestockCentreFood = 7f, GoldenRingMin = 3f, GoldenRingMax = 5f,
         };
 
         private static MatchSetup ComebackSetup(OracleMapSO map, MatchKit k0, MatchKit k1)

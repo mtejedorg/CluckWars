@@ -127,7 +127,9 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
-/.claude
+/.claude/*
+!/.claude/facts/
+!/.claude/agents/
 .vsconfig
 
 # MemPalace per-project files (issue #185)
@@ -194,3 +196,6 @@ __pycache__/
 .obsidian/graph.json
 .obsidian/plugins/*/data.json
 .trash/
+
+# Backlog changes waiting for the remote store (backlog skill)
+.backlog-pending.jsonl

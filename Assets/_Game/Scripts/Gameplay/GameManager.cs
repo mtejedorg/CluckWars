@@ -130,6 +130,65 @@ namespace CluckWars.Gameplay
         /// </summary>
         public bool CanRequestPlayAgain => MatchFlowRules.CanPlayAgain(HasStateAuthority, State);
 
+        // Every peer, local: the simulation time this peer first saw the current round as Ended; null while it is not.
+        // Not replicated: each peer counts the bank grace from what it sees, and the base's authority has the last word.
+        private float? _endSeenAt;
+
+        // Every peer, local: each claimed base's total by corner, taken with _endSeenAt and cleared with it.
+        private readonly System.Collections.Generic.Dictionary<int, float> _endTotals = new System.Collections.Generic.Dictionary<int, float>();
+
+        /// <summary>
+        /// Each claimed base's total (by corner) when this peer first saw the round as Ended; empty while it is not.
+        /// Whether the top was shared is decided from these, never from what banked in the grace (BL-318).
+        /// </summary>
+        public System.Collections.Generic.IReadOnlyDictionary<int, float> EndTotals => _endTotals;
+
+        private void ObserveEnd()
+        {
+            if (State != MatchState.Ended)
+            {
+                _endSeenAt = null;
+                _endTotals.Clear();
+                return;
+            }
+            if (_endSeenAt.HasValue) return;
+
+            _endSeenAt = (float)Runner.SimulationTime;
+            var bases = PlayerBase.ActiveBases;
+            for (int i = 0; i < bases.Count; i++)
+                if (bases[i] != null && bases[i].IsClaimed) _endTotals[bases[i].CornerIndex] = bases[i].FoodTotal;
+        }
+
+        /// <summary>Seconds since this peer saw the match end; 0 while it is not ended.</summary>
+        public float SecondsSinceEnd
+        {
+            get
+            {
+                ObserveEnd();
+                return _endSeenAt.HasValue ? (float)Runner.SimulationTime - _endSeenAt.Value : 0f;
+            }
+        }
+
+        /// <summary>
+        /// May a deposit still be banked (<see cref="BaseDepositRules.BankOpen"/>)? The one question the base and the
+        /// depositing chicken both ask. True with no live manager: no match, so none has ended.
+        /// </summary>
+        public static bool BankOpenNow
+        {
+            get
+            {
+                var gm = Instance;
+                if (gm == null || gm.Object == null || !gm.Object.IsValid) return true;
+                return BaseDepositRules.BankOpen(gm.State != MatchState.Ended, gm.SecondsSinceEnd);
+            }
+        }
+
+        /// <summary>
+        /// The ended match was won by reaching the food goal, not on the clock (BL-325). Read from
+        /// <see cref="MatchTimer"/>: a goal win clears it, a timer win leaves the expired timer in place.
+        /// </summary>
+        public bool EndedOnTarget => State == MatchState.Ended && !MatchTimer.IsRunning;
+
         /// <summary>True while the pre-match intro countdown is running.</summary>
         public bool IsIntroActive => IntroTimer.IsRunning && !IntroTimer.Expired(Runner);
 
@@ -445,6 +504,7 @@ namespace CluckWars.Gameplay
         public override void Render()
         {
             ObserveResetTick();
+            ObserveEnd();
 
             if (State == MatchState.Starting) TickLocalSettle();
             else _localSettle = null;
@@ -779,6 +839,7 @@ namespace CluckWars.Gameplay
                 if (b == null || !b.IsClaimed) continue;
                 if (b.FoodTotal < FoodTargetToWin) continue;
                 EndMatch(b.Owner, b.CornerIndex, b.FoodTotal, reason: "food target reached");
+                MatchTimer = TickTimer.None;   // the replicated record of why the match ended (EndedOnTarget)
                 return;
             }
         }
@@ -921,6 +982,7 @@ namespace CluckWars.Gameplay
             WinnerPlayer = winner;
             WinnerCorner = winnerCorner;
             WinnerFoodTotal = winnerTotal;
+            ObserveEnd();   // the bank grace starts now (BL-318)
             // Music stop + end cue play on every peer when it sees Ended (Render -> PlayAudioCue).
             _log?.Info(Source, $"Match ended ({reason}). Winner={winner}, total={winnerTotal:0.0}. Waiting for Play Again / Back to Lobby.");
 
@@ -1180,8 +1242,6 @@ namespace CluckWars.Gameplay
 
         /// <summary>Food in the Golden Pile the comeback event spawns (read by the Balance Oracle).</summary>
         public const float GoldenPileFood = 25f;
-        /// <summary>Food the Restock event adds to every pile, up to its maximum (read by the Balance Oracle).</summary>
-        public const float RestockFood = 10f;
         /// <summary>Inner and outer radius, from the arena centre, of the ring the Golden Pile spawns on (read by the Balance Oracle).</summary>
         public const float GoldenPileRingMin = 4.5f;
         public const float GoldenPileRingMax = 6.5f;
@@ -1284,14 +1344,39 @@ namespace CluckWars.Gameplay
 
         private void RestockPiles()
         {
+            if (_config == null)
+            {
+                _log?.Error(Source, "Restock event: MatchConfigSO not injected; the amounts live there, so nothing is restocked.");
+                return;
+            }
+
             var piles = FoodPile.ActivePiles;
+            var bases = PlayerBase.ActiveBases;
+            var pilePositions = new System.Collections.Generic.List<Vector3>(piles.Count);
+            var candidates = new System.Collections.Generic.List<bool>(piles.Count);
+            var basePositions = new System.Collections.Generic.List<Vector3>(bases.Count);
             for (int i = 0; i < piles.Count; i++)
             {
                 var p = piles[i];
-                if (p == null) continue;
-                p.Amount = Mathf.Min(p.MaxAmount, p.Amount + RestockFood);
+                pilePositions.Add(p != null ? p.transform.position : Vector3.zero);
+                candidates.Add(p != null && !p.IsCentre && !p.IsEvent);
             }
-            _log?.Info(Source, $"Restocked all food piles by +{RestockFood}.");
+            for (int i = 0; i < bases.Count; i++)
+                if (bases[i] != null) basePositions.Add(bases[i].transform.position);
+            if (basePositions.Count == 0)
+                _log?.Warn(Source, "Restock event: no bases found, so no pile counts as personal and every outer pile is restocked.");
+
+            var personal = new bool[piles.Count];
+            RestockRules.MarkPersonal(pilePositions, candidates, basePositions, personal);
+
+            for (int i = 0; i < piles.Count; i++)
+            {
+                var p = piles[i];
+                if (p == null || p.IsEvent) continue;
+                float add = RestockRules.AmountFor(p.IsCentre, personal[i], _config.RestockContestedFood, _config.RestockCentreFood);
+                p.Amount = Mathf.Min(p.MaxAmount, p.Amount + add);
+            }
+            _log?.Info(Source, $"Restocked the shared piles: centre +{_config.RestockCentreFood}, contested +{_config.RestockContestedFood}.");
         }
     }
 }

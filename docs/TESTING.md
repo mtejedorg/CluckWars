@@ -243,6 +243,20 @@ The current baseline is in `docs/STATE.md`, not here.
 - Populate private serialized fields with `ScriptableObject.CreateInstance` +
   reflection and always `Object.DestroyImmediate` in a `finally` or `[TearDown]`.
 
+### CI sanity checks (GitHub Actions, no Unity)
+
+`.github/workflows/tests.yml` runs on a push to `main`, by hand (`workflow_dispatch`) and when a pull request is merged into `develop` (never on a push to `develop`) through the shared reusable workflow
+`mtejedorg/claude-skills/.github/workflows/tests.yml@main` (ubuntu, Python 3.12, no secrets). It runs the
+`tools/balance` unittests (the balance publishing tool, not the balance itself) and `tools/ci/sanity.py`, which
+needs no Editor and reads only git-tracked files: `.meta` pairs and unique GUIDs; no GUID reference that no
+`.meta` defines, beyond the package/built-in baseline in `tools/ci/known_unresolved_guids.txt`; asmdef layering,
+asmref targets, every runtime script in a CluckWars assembly and every Fusion assembly woven; no merge-conflict
+markers; scenes and prefabs in text YAML unless `.gitattributes` marks them binary (`Map.unity`); the generated
+blocks of `docs/FILE_STRUCTURE.md`. Run it locally the same way: `python -I tools/ci/sanity.py`. When a new
+package asset is referenced on purpose, check it opens in the Editor, then refresh the baseline with
+`python -I tools/ci/sanity.py --write-baseline`. It does **not** compile C# or run the EditMode suite: that
+still needs the Editor (above).
+
 ### What the automated suite does NOT cover
 
 **All Fusion-networked runtime behaviour.** Everything that needs a live
@@ -473,7 +487,7 @@ Or with `Application.consoleLogPath` from inside the build.
 
 ---
 
-## Test-session instrumentation (2026-10, docs/TEST_SESSION_PLAN_2026-10.md §2)
+## Test-session instrumentation (2026-10, the plan on backlog item BL-336 §2)
 
 ### Log line format (every line, every build)
 

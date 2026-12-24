@@ -130,7 +130,7 @@ namespace CluckWars.Installers
                         new GamepadInputProvider()))
                 .AsSingle();
 
-            // Test-session instrumentation (docs/TEST_SESSION_PLAN_2026-10.md §2). Breadcrumbs (first-use marks, scene-load
+            // Test-session instrumentation (the plan on backlog item BL-336 §2). Breadcrumbs (first-use marks, scene-load
             // bookkeeping) are always on; the probes and the auto-test exist only in a dev-tools build. A build without them
             // still says so once if someone passes cw_* auto-test keys.
             Container.BindInterfacesTo<RevealBreadcrumbs>().AsSingle().NonLazy();

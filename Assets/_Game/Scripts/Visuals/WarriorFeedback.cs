@@ -157,13 +157,8 @@ namespace CluckWars.Visuals
         {
             var gm = GameManager.Instance;
             bool running = gm != null && gm.Object != null && gm.Object.IsValid && gm.IsMatchRunning;
-            ChickenController local = null;
+            ChickenController local = ChickenController.Local;
             var all = ChickenController.ActiveControllers;
-            for (int i = 0; i < all.Count; i++)
-            {
-                var c = all[i];
-                if (c != null && c.HasInputAuthority && c.Object != null && c.Object.IsValid && !c.IsDecoy) { local = c; break; }
-            }
             Bind(local);
 
             _tagCount = 0;

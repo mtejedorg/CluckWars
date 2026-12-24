@@ -102,7 +102,8 @@ namespace CluckWars.Balance
                     Event = foodEvent,
                     EventSecondsLeft = match.ComebackEventSecondsLeft,
                     GoldenPileFood = GameManager.GoldenPileFood,
-                    RestockFood = GameManager.RestockFood,
+                    RestockContestedFood = match.RestockContestedFood,
+                    RestockCentreFood = match.RestockCentreFood,
                     PileSlowFactor = ChickenController.PileSlowFactor,
                 };
             }
