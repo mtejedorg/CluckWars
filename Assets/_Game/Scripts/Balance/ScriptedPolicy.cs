@@ -15,23 +15,34 @@ namespace CluckWars.Balance
     /// Steal for it, bank when the next marked steal would not fit.
     /// </summary>
     /// <remarks>
-    /// Mirrored, not called (each pinned by a test against the prefab or the source): the hysteresis factor of the state exits and the
-    /// stalk standoff fraction (serialized on <c>BotController</c>, private); the walk to a goal stops inside the bot's arrival radius
-    /// (<see cref="MatchRules.SightArrivalRadius"/>, the same field the sight rule uses). Differences from the game, all small and listed
-    /// in the plan: one cast per think (the intent carries one); no facing (the simulator has no heading, so the game's "turn first, cast
-    /// next think" costs nothing here); the walk-home estimate ignores the chicken's own slow; the deposit estimate uses the kit's own rate;
-    /// the think interval is the simulator's, not the class profile's; the Route parameter does not apply (the bot's own pile cost decides);
-    /// <see cref="PolicyParams.HuntDetour"/> replaces the profile's hunt radius.
+    /// The bot's constants are read from <c>BotController</c> (BL-319). The hysteresis factor of the state exits and the stalk standoff
+    /// fraction are the defaults of serialized fields there; a test compares them with the prefab. The walk to a goal stops inside the
+    /// bot's arrival radius (<see cref="MatchRules.SightArrivalRadius"/>, the same field the sight rule uses).
+    /// <para><b>Known differences from BotController</b></para>
+    /// <list type="bullet">
+    /// <item>Jump is one rule for both (<see cref="BotJumpRules"/>, BL-344), but the ground differs: the simulator's walk only knows walls, while the
+    /// game's NavMesh also has the piles as holes (its bot may jump a pile too) and refuses a landing inside a rival base.</item>
+    /// <item>The game measures the dash with the chicken's current slow and Underdog Surge and obeys the one-ability-at-a-time rule; the simulator does neither for Jump.</item>
+    /// <item>The policies' distance estimates still read the jump legs for a kit that jumps, as if every wall were crossed.</item>
+    /// <item>One think rhythm of 0.25 s (<see cref="MatchRules.DefaultThinkSeconds"/>), not the class profile's think interval.</item>
+    /// <item>No facing: the simulator has no heading, so the game's "turn first, cast next think" costs nothing here.</item>
+    /// <item>P0 stops at home on the base's 2.5 m rim; the bot walks until 1.5 m from the centre.</item>
+    /// <item>Chase and walk-home estimates ignore the chicken's own slow.</item>
+    /// <item>One cast per think (the intent carries one).</item>
+    /// <item>The deposit estimate uses the kit's own rate.</item>
+    /// <item>The Route parameter does not apply (the bot's own pile cost decides); <see cref="PolicyParams.HuntDetour"/> replaces the
+    /// profile's hunt radius.</item>
+    /// </list>
     /// </remarks>
     public sealed class ScriptedPolicy : IMatchPolicy
     {
-        /// <summary>Mirror of <c>BotController._stateExitRadiusFactor</c> (serialized default; <c>ScriptedPolicyTests</c> compares it with the prefab).</summary>
-        public const float StateExitRadiusFactor = 1.35f;
-        /// <summary>Mirror of <c>BotController._stalkStandoffFraction</c> (serialized default; compared with the prefab).</summary>
-        public const float StalkStandoffFraction = 0.80f;
+        /// <summary>The default of <c>BotController._stateExitRadiusFactor</c>; <c>ScriptedPolicyTests</c> compares it with the prefab.</summary>
+        public const float StateExitRadiusFactor = BotController.DefaultStateExitRadiusFactor;
+        /// <summary>The default of <c>BotController._stalkStandoffFraction</c>; compared with the prefab.</summary>
+        public const float StalkStandoffFraction = BotController.DefaultStalkStandoffFraction;
 
         private const int Seats = OracleMapSO.SeatCount;
-        private const float Eps = 1e-4f;
+        private const float Eps = BotController.Eps;
 
         public static readonly PolicyFactory Factory = (seat, p) => new ScriptedPolicy(seat, p);
 
@@ -99,7 +110,7 @@ namespace CluckWars.Balance
             EnforcerOverlay(v, me, abilities, capacity - cargo);
 
             // Priority 0: BANK OR LOSE IT. A Thief with the loot mark banks by its own rule (the clock, the win, a full beak for the next mark).
-            float depositRate = Mathf.Max(0.5f, kit.Farm.DepositRate);
+            float depositRate = Mathf.Max(BotController.MinDepositRate, kit.Farm.DepositRate);
             bool lootThief = kit.Passive.Loot.Active;
             if (lootThief)
             {
@@ -143,6 +154,7 @@ namespace CluckWars.Balance
 
             // Priority 2b: THE LOOT MARK. Walk to the marked rival at any distance and keep Steal for it.
             if (lootThief && ChaseMarked(v, me, abilities, arrival, out var lootIntent)) return lootIntent;
+            if (lootThief) SpendStealToMoveMark(v, me, abilities);   // BL-240, the game bot's TrySpendStealToMoveMark; no return
 
             // Priority 3: HUNT / STALK.
             if (_prey >= 0 && Engage(v, me, abilities, arrival, out var engageIntent)) return engageIntent;
@@ -322,7 +334,7 @@ namespace CluckWars.Balance
                     if ((ab.Job == AbilityJob.Stun || ab.Job == AbilityJob.Shove) && _hit.AmountFor(ab.Job) > 0f && !float.IsPositiveInfinity(ab.Reach) && ab.Reach > _hitReach) _hitReach = ab.Reach;
             }
             float gain = BotHitStealRules.Gain(Mathf.Max(_hit.Stun, _hit.Shove), StealRules.Stealable(rival.Cargo), Mathf.Max(0f, me.Capacity - me.Cargo), false);
-            float walk = Mathf.Max(0f, dist - _hitReach) / Mathf.Max(0.1f, v.Kits[_seat].Farm.MoveSpeed);
+            float walk = Mathf.Max(0f, dist - _hitReach) / Mathf.Max(BotController.MinEstimateSpeed, v.Kits[_seat].Farm.MoveSpeed);
             return BotHitStealRules.WorthHunting(gain, me.LockLeftOn(r), walk);
         }
 
@@ -350,7 +362,7 @@ namespace CluckWars.Balance
                 foreach (var ab in abilities)
                     if ((ab.Job == AbilityJob.Stun || ab.Job == AbilityJob.Shove || ab.Job == AbilityJob.Steal) && !float.IsPositiveInfinity(ab.Reach) && ab.Reach > _fightReach) _fightReach = ab.Reach;
             }
-            float walk = Mathf.Max(0f, dist - _fightReach) / Mathf.Max(0.1f, kit.Farm.MoveSpeed);
+            float walk = Mathf.Max(0f, dist - _fightReach) / Mathf.Max(BotController.MinEstimateSpeed, kit.Farm.MoveSpeed);
             float reaction = Reaction;
             float freshLeft = BotEnforcerRules.FreshLeft(rival.Pecking, rival.PeckCastLeft, rival.SinceLanded, rival.LandedWithFood, rival.FreshBitten, _bite.FreshSeconds);
             bool fresh = BotEnforcerRules.HitFresh(freshLeft - walk, reaction);
@@ -371,7 +383,7 @@ namespace CluckWars.Balance
                 float left = rival.Pecking ? rivalCargo : Mathf.Max(0f, rivalCargo - bite);
                 stealGain = BotEnforcerRules.StealGain(abilities[steal].StealAmount, kit.Passive.StealFactor, _debt.Steal, count, room - bite, left);
             }
-            float seconds = walk + 2f * Mathf.Max(0.25f, reaction);
+            float seconds = walk + 2f * Mathf.Max(BotController.MinFightSeconds, reaction);
             return BotEnforcerRules.Fight(bite + stealGain, seconds, kit.Farm.PeckAmount, Mathf.Max(kit.Farm.PeckCooldown, kit.Farm.PeckCastSeconds));
         }
 
@@ -620,7 +632,14 @@ namespace CluckWars.Balance
         // True and an intent when the bot goes for the marked rival this think: walk to it (the last seen spot when it is hidden, the simulator's
         // path goes round walls) and cast Steal once it is in reach. False leaves the ordinary rules, including the marked rival being abandoned
         // (home behind its wall, shelled, given up), which lets Steal go elsewhere and the mark move.
-        private bool IsPursuingMark(MatchView v, in SeatView me, MatchAbility[] abilities)
+        private bool IsPursuingMark(MatchView v, in SeatView me, MatchAbility[] abilities) => MarkPursuable(v, _seat, me, abilities);
+
+        /// <summary>
+        /// The bot's reach check on its loot mark (<see cref="BotLootRules.Pursue"/> with <see cref="BotLootRules.CanIntercept"/>): false when there is no mark, or the
+        /// marked rival is gone, unknown, shelled, behind its wall or cannot be caught. Shared by P0 (<c>IsPursuingMark</c>) and P1 (<see cref="UtilityPolicy"/>'s target
+        /// loop), so both play the same bot (BL-238).
+        /// </summary>
+        public static bool MarkPursuable(MatchView v, int seat, in SeatView me, MatchAbility[] abilities)
         {
             int mark = me.LootTarget;
             if (mark < 0) return false;
@@ -631,7 +650,8 @@ namespace CluckWars.Balance
             for (int a = 0; a < abilities.Length; a++)
                 if (abilities[a].Job == AbilityJob.Steal) { reach = abilities[a].Reach * BotTactics.CommitReachFraction; break; }
             bool catchable = BotLootRules.CanIntercept(Vector2.Distance(me.Pos, baseCentre), Vector2.Distance(m.Pos, baseCentre), v.Rules.KeepOutRadius,
-                reach, v.Kits[_seat].Farm.MoveSpeed, v.Kits[mark].Farm.MoveSpeed, Vector2.Distance(me.Pos, m.Pos));
+                reach, v.Kits[seat].Farm.MoveSpeed, v.Kits[mark].Farm.MoveSpeed * BotLootRules.MarkSpeedFactor(m.Stunned ? ControlVfx.Stunned : ControlVfx.None, 1f - m.Slowdown),
+                Vector2.Distance(me.Pos, m.Pos));
             return BotLootRules.Pursue(m.Present && !m.Removed, m.Known, m.Shelled, behind, catchable);
         }
 
@@ -648,7 +668,7 @@ namespace CluckWars.Balance
             if (slot >= 0)
             {
                 var steal = abilities[slot];
-                float speed = Mathf.Max(0.1f, v.Kits[_seat].Farm.MoveSpeed);
+                float speed = Mathf.Max(BotController.MinEstimateSpeed, v.Kits[_seat].Farm.MoveSpeed);
                 _holdSteal = BotLootRules.HoldSteal(true, dist, speed, steal.Cooldown);
                 if (!me.Stunned && _cast < 0 && Ready(me, slot))
                 {
@@ -659,6 +679,18 @@ namespace CluckWars.Balance
             _state = State.Hunt;
             intent = Finish(v, Reach(me.Pos, m.Pos, arrival), -1);
             return true;
+        }
+
+        // BL-240: an Overdue mark the bot does not pursue moves only once Steal is on cooldown, so Steal goes on any rival in reach.
+        private void SpendStealToMoveMark(MatchView v, in SeatView me, MatchAbility[] abilities)
+        {
+            if (me.Stunned || _cast >= 0) return;
+            int slot = -1;
+            for (int a = 0; a < abilities.Length; a++) if (abilities[a].Job == AbilityJob.Steal) { slot = a; break; }
+            if (slot < 0) return;
+            if (BotLootRules.SpendStealToMoveMark(me.LootOverdue, IsPursuingMark(v, me, abilities), Ready(me, slot))
+                && AnyRivalInRange(v, me, abilities[slot]))
+                _cast = slot;
         }
 
         // ---- hunting ----
@@ -680,7 +712,7 @@ namespace CluckWars.Balance
 
             Vector2 preyPos = v.Seats[_prey].Pos;
             Vector2 goal = preyPos;
-            if (standoff > 0f && _preyDist > 0.01f)
+            if (standoff > 0f && _preyDist > BotController.MinStalkDistance)
             {
                 Vector2 away = me.Pos - preyPos;
                 goal = preyPos + away.normalized * standoff;

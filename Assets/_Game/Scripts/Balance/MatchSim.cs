@@ -102,6 +102,12 @@ namespace CluckWars.Balance
         public int CastsLostToReactionDelay;
         /// <summary>One entry per seat (an empty seat has zeros).</summary>
         public SeatCounters[] Counters;
+        /// <summary>Seconds of the match during which at least one pair of chickens was within <see cref="MatchSim.ProximityRadius"/>.</summary>
+        public float CloseSeconds;
+        /// <summary>Seconds within <see cref="MatchSim.ProximityRadius"/>, summed over every pair of chickens.</summary>
+        public float ClosePairSeconds;
+        /// <summary>Times a pair came within <see cref="MatchSim.ProximityRadius"/> after being farther (or one of them removed).</summary>
+        public int CloseEncounters;
         /// <summary>The comeback event that fired, or <c>None</c> when it did not (the match ended first, or the event is off).</summary>
         public CluckWars.Gameplay.MatchEventKind Comeback;
         public float ComebackTime;
@@ -171,7 +177,8 @@ namespace CluckWars.Balance
     /// Shield's walk refuses new slows and auras but leaves a timed slow already running alone. Speed boosts (Speed, a Jump's dash, a part 1 burst) go through
     /// the game's own <see cref="AbilityEffectStack"/>: the strongest boost times the Shield walk's penalty. Any cast other than the Shield's own drops the Shield's
     /// pending egg (or ends a running egg), and while the egg is live nothing auto-Pecks; the egg does not stop a cast, only a stun does.
-    /// A kit with a Jump ability walks straight lines and spends a Jump to cross a wall (see <c>Move</c>); a kit that only has the
+    /// A kit with a Jump ability walks round walls like any other and spends a Jump where <see cref="BotJumpRules"/> says it is worth
+    /// it (see <c>Move</c>; the game's bot asks the same function); a kit that only has the
     /// <c>Jumps</c> flag (a part 1 farmer) crosses walls for free, as part 1's jump table does.
     /// Death Mark (slice S4): a press with no live mark picks a rival through the game's <see cref="MarkPickRules"/> (rolls from the mark
     /// stream), arms for <c>MarkArmSeconds</c> and lives <c>MarkWindowSeconds</c>; a press with a live mark is the Kill, legal only when
@@ -191,6 +198,11 @@ namespace CluckWars.Balance
         private const float ShoveCounts = 1f;
         /// <summary>The game applies a push while its velocity squared is above this (<c>ChickenMovement.Tick</c>).</summary>
         private const float PushFloor = 0.001f;
+        /// <summary>
+        /// Metres, centre to centre: two chickens present and not removed this close (inclusive) count as close. Observation only
+        /// (<see cref="MatchResult.CloseSeconds"/> and its siblings); no rule or policy reads it.
+        /// </summary>
+        public const float ProximityRadius = 3f;
 
         public static MatchResult Run(MatchSetup setup, ulong matchSeed)
         {
@@ -300,6 +312,10 @@ namespace CluckWars.Balance
             public bool Thought;
             public Vector2 Waypoint;
             public bool WaypointValid;
+            /// <summary>The last <see cref="BotJumpRules.Plan"/> answer, its takeoff point and when to ask again.</summary>
+            public JumpPlan JumpPlan;
+            public Vector2 Takeoff;
+            public float JumpPlanAt;
             public float BurstUntil;
             public float BurstReadyAt;
             public readonly Queue<Pending> Queue = new Queue<Pending>();
@@ -372,7 +388,7 @@ namespace CluckWars.Balance
             public readonly float[] DebtUntil = new float[Seats];
         }
 
-        private sealed class Core
+        private sealed class Core : IJumpTerrain
         {
             private readonly MatchSetup _s;
             private readonly OracleMapSO _map;
@@ -422,6 +438,10 @@ namespace CluckWars.Balance
             private int _winner = -1;
             private float _winTime;
             private bool _contactSeen;
+            // proximity: the pairs close on the last sampled tick, and whole-tick counts turned into seconds at the end
+            private readonly bool[] _close = new bool[Seats * Seats];
+            private int _closeTicks, _closePairTicks, _closeEncounters, _closePairsNow;
+            private float _sampledAt;
             private CluckWars.Gameplay.MatchEventKind _activeEvent = CluckWars.Gameplay.MatchEventKind.None;
 
             public Core(MatchSetup s, ulong matchSeed)
@@ -547,6 +567,7 @@ namespace CluckWars.Balance
                     Look();
                     TickComeback();
                     NoteContact();
+                    NoteProximity();
                     ForceKills();
                     MarkUpkeep();
                     LootUpkeep();
@@ -645,7 +666,9 @@ namespace CluckWars.Balance
                         break;
                     }
                     case CluckWars.Gameplay.MatchEventKind.Restock:
-                        for (int p = 0; p < _pile.Length; p++) _pile[p] = Math.Min(_pileMax[p], _pile[p] + cfg.RestockFood);
+                        for (int p = 0; p < _pile.Length; p++)
+                            _pile[p] = Math.Min(_pileMax[p], _pile[p] + CluckWars.Gameplay.RestockRules.AmountFor(
+                                p == OracleMapSO.CentreIndex, _map.Places[p].Kind == OraclePlaceKind.Personal, cfg.RestockContestedFood, cfg.RestockCentreFood));
                         break;
                 }
                 for (int s = 0; s < Seats; s++) if (_c[s].Present) _c[s].ThinkNow = true;
@@ -666,6 +689,37 @@ namespace CluckWars.Balance
                         return;
                     }
                 }
+            }
+
+            // One sample per tick, standing for the tick that starts now. A pair already close on the first tick counts as an encounter.
+            private void NoteProximity()
+            {
+                _sampledAt = _time;
+                _closePairsNow = 0;
+                for (int a = 0; a < Seats; a++)
+                    for (int b = a + 1; b < Seats; b++)
+                    {
+                        bool close = _c[a].Present && _c[b].Present && !_c[a].Removed && !_c[b].Removed
+                                     && MatchCombat.InRange(_c[a].Pos, _c[b].Pos, ProximityRadius);
+                        int k = a * Seats + b;
+                        if (close)
+                        {
+                            _closePairsNow++;
+                            if (!_close[k]) _closeEncounters++;
+                        }
+                        _close[k] = close;
+                    }
+                if (_closePairsNow > 0) _closeTicks++;
+                _closePairTicks += _closePairsNow;
+            }
+
+            // The last sampled tick may run past the end of the match (a win inside the tick): that part is not counted.
+            private void FinishProximity(float endSeconds)
+            {
+                float over = Math.Max(0f, _sampledAt + _tick - endSeconds);
+                _result.CloseSeconds = Math.Max(0f, _closeTicks * _tick - (_closePairsNow > 0 ? over : 0f));
+                _result.ClosePairSeconds = Math.Max(0f, _closePairTicks * _tick - _closePairsNow * over);
+                _result.CloseEncounters = _closeEncounters;
             }
 
             // ---- phase 1: completions ----
@@ -795,8 +849,10 @@ namespace CluckWars.Balance
                     v.Stunned = Stunned(ch);
                     v.Removed = ch.Removed;
                     v.Shelled = EggPhase(ch);
+                    v.Slowdown = ch.Present ? 1f - SlowFactorOf(s) : 0f;
                     v.MarkTarget = ch.MarkTarget;
                     v.LootTarget = ch.LootTarget;
+                    v.LootOverdue = s == self && ch.LootState == LootState.Overdue;   // own seat only: only the Thief knows its mark is overdue
                     v.LootMarkedBy = -1;
                     for (int m = 0; m < Seats; m++)
                         if (m != s && _c[m].LootTarget == s) { v.LootMarkedBy = m; break; }
@@ -1206,29 +1262,32 @@ namespace CluckWars.Balance
                         float room = CapacityOf(s) - ch.Cargo;
                         bool allowed = LootRules.MayDraw(stealLeft, loot.LeadSeconds, _time, loot.OpeningSeconds, _time - ch.LootUnpaidEndAt, loot.RedrawGapSeconds, room, false);
                         if (!allowed) ch.LootDryFor = 0f;   // the stalled draw's clock counts only while a draw is allowed, as the game's
-                        bool drew = allowed && DrawLoot(s, loot, stealLeft <= 1e-4f);
+                        bool drew = allowed && DrawLoot(s, loot, LootRules.StealReady(stealLeft));
                         if (!drew) _result.Counters[s].LootSearchingSeconds += _tick;   // the draw is due and no mark came up: the HUD's searching hex
                     }
                     else if (LootLive(ch))
                     {
-                        bool ready = _time + Eps >= ch.AbReady[ch.LootSlot];
+                        bool ready = LootRules.StealReady(Math.Max(0f, ch.AbReady[ch.LootSlot] - _time));
                         float age = _time - ch.LootSince;
                         for (int m = 0; m < Seats; m++)
                             if (m != s && _c[m].Present && _c[m].MarkTarget == ch.LootTarget) { _result.Counters[s].LootHuntOverlapSeconds += _tick; break; }
                         int marked = ch.LootTarget;
                         // Rule v2, 4a to 4d (LootRules.Keep), the same call the game makes. A removed bird is cleared where he is removed (EndLoot there).
                         float cargo = _c[marked].Cargo;
-                        if (ch.LootSpeculative && cargo > 1e-4f) ch.LootSpeculative = false;   // he carries something now: the ordinary rules take over
-                        if (ch.LootSpeculative && !InsideOwnBase(marked))
+                        ch.LootSpeculative = LootRules.SpeculativeHolds(ch.LootSpeculative, cargo);   // he carries something now: the ordinary rules take over
+                        bool insideHome = InsideOwnBase(marked);
+                        int realCandidates = 0;
+                        if (ch.LootSpeculative && !insideHome)
                         {
                             // As the game: a random mark on an empty bird gives way once a rival worth marking carries food.
-                            GatherLoot(s, loot, marked, loot.MinCargo);
-                            if (_lootCandidates.Count > 0)
-                            {
-                                _result.Counters[s].LootEndedEmpty++;
-                                EndLoot(s, false);
-                                continue;
-                            }
+                            GatherLoot(s, loot, marked, LootRules.SpeculativeYieldFloor(loot.MinCargo, loot.FallbackMinCargo));
+                            realCandidates = _lootCandidates.Count;
+                        }
+                        if (LootRules.SpeculativeYields(ch.LootSpeculative, insideHome, realCandidates))
+                        {
+                            _result.Counters[s].LootEndedEmpty++;
+                            EndLoot(s, false);
+                            continue;
                         }
                         int closer = LootRules.IsLight(cargo, loot.KeepCargo) && ready ? FindCloserLoot(s, marked, loot) : -1;
                         LootEnd end = LootRules.Keep(false, InsideOwnBase(marked), cargo, loot.KeepCargo, ready, closer >= 0, ch.LootSpeculative);
@@ -1322,8 +1381,8 @@ namespace CluckWars.Balance
                 if (_lootCandidates.Count == 0)
                 {
                     // Stalled (Maestro, 2026-11-27), as the game's TryDraw: nobody carries anything and nobody has for StallSeconds: a random rival, empty beak included.
-                    _c[s].LootDryFor += _tick;
-                    if (!(stealReady && loot.StallSeconds > 0f && _c[s].LootDryFor >= loot.StallSeconds)) return false;
+                    _c[s].LootDryFor = LootRules.DryClockStep(_c[s].LootDryFor, _tick, stealReady, loot.StallSeconds, out bool stalledDrawFires);
+                    if (!stalledDrawFires) return false;
                     GatherLoot(s, loot, -1, 0f, false);
                     if (_lootCandidates.Count == 0) return false;
                     _lootWeights.Clear();
@@ -1935,11 +1994,17 @@ namespace CluckWars.Balance
                 float speed = kit.MoveSpeed * fx.MoveSpeedMultiplier;
                 if (ch.Surge) speed *= _rules.SurgeSpeedFactor;
 
-                // Slows do not stack: only the strongest of the pile, the timed ability slow and the aura applies. The timed slow keeps running
-                // through the Shield's walk, which refuses only new ones.
-                float pile = !kit.IgnoresPileSlow && _slow < 1f && InAnyPileReach(ch.Pos) ? _slow : 1f;
+                return speed * SlowFactorOf(s);
+            }
+
+            // Slows do not stack: only the strongest of the pile, the timed ability slow and the aura applies. The timed slow keeps running
+            // through the Shield's walk, which refuses only new ones.
+            private float SlowFactorOf(int s)
+            {
+                var ch = _c[s];
+                float pile = !_s.Seats[s].Farm.IgnoresPileSlow && _slow < 1f && InAnyPileReach(ch.Pos) ? _slow : 1f;
                 float timed = _time + Eps < ch.SlowUntil ? ch.SlowFactor : 1f;
-                return speed * MatchCombat.CombineSlows(pile, timed, ch.AuraFactor);
+                return MatchCombat.CombineSlows(pile, timed, ch.AuraFactor);
             }
 
             private void Move(int s)
@@ -1952,17 +2017,30 @@ namespace CluckWars.Balance
                 // CharacterController depenetrates, so the path search always starts from a standing point.
                 if (!ch.Dashing && !_nav.IsClear(ch.Pos, ch.Pos)) { ch.Pos = _nav.NearestClear(ch.Pos); ch.WaypointValid = false; }
 
-                // A kit with a Jump ability walks straight and spends a Jump at a wall; a part 1 farmer that only has the flag crosses for free.
+                // A kit with a Jump ability walks like any other and spends a Jump where BotJumpRules says it is worth it (the game's bot asks
+                // the same function); a part 1 farmer that only has the flag crosses for free.
                 bool hasJump = HasJump(ch, out int jumpSlot);
-                bool straight = ch.Dashing || hasJump || kit.Jumps;
+                bool straight = ch.Dashing || (!hasJump && kit.Jumps);
 
                 float budget = SpeedOf(s) * _tick;
                 Vector2 target = TargetOf(ch.Intent);
+                bool asks = hasJump && !ch.Dashing;
+                if (asks && (!ch.WaypointValid || _time + Eps >= ch.JumpPlanAt))
+                {
+                    var jump = ch.Abilities[jumpSlot];
+                    bool approached = ch.JumpPlan == JumpPlan.Approach;
+                    ch.JumpPlan = BotJumpRules.Plan(this, ch.Pos, target, BotJumpRules.DashMetres(kit.MoveSpeed, jump.SpeedMultiplier, jump.Duration),
+                        _time + Eps >= ch.AbReady[jumpSlot], out ch.Takeoff);
+                    ch.JumpPlanAt = _time + BotJumpRules.ReplanSeconds;
+                    if (ch.JumpPlan == JumpPlan.Jump) { BeginCast(s, jumpSlot); StartDash(ch, jumpSlot); Move(s); return; }
+                    if (approached || ch.JumpPlan == JumpPlan.Approach) ch.WaypointValid = false;
+                }
+                bool approach = asks && ch.JumpPlan == JumpPlan.Approach;
                 for (int hop = 0; hop < 8 && budget > 1e-6f; hop++)
                 {
                     if (!ch.WaypointValid)
                     {
-                        ch.Waypoint = straight ? target : _nav.NextPoint(ch.Pos, target);
+                        ch.Waypoint = approach ? ch.Takeoff : straight ? target : _nav.NextPoint(ch.Pos, target);
                         ch.WaypointValid = true;
                     }
                     Vector2 d = ch.Waypoint - ch.Pos;
@@ -1971,12 +2049,6 @@ namespace CluckWars.Balance
                     float allowed = final ? Math.Max(0f, len - StopDistance(s, ch.Intent, ch.Pos)) : len;
                     float step = Math.Min(budget, allowed);
 
-                    if (hasJump && !ch.Dashing && len > 1e-6f && !_nav.IsClear(ch.Pos, ch.Pos + d / len * step))
-                    {
-                        // A wall is in the way. A ready Jump crosses it; otherwise the chicken waits for the cooldown.
-                        if (_time + Eps >= ch.AbReady[jumpSlot]) { BeginCast(s, jumpSlot); StartDash(ch, jumpSlot); Move(s); }
-                        return;
-                    }
                     budget -= step;
 
                     if (step < allowed - 1e-6f)
@@ -1992,6 +2064,30 @@ namespace CluckWars.Balance
                     ch.Pos = ClampToArena(ch.Waypoint);
                     ch.WaypointValid = false;
                 }
+            }
+
+            // ---- the ground BotJumpRules reads ----
+
+            bool IJumpTerrain.IsClear(Vector2 from, Vector2 to) => _nav.IsClear(from, to);
+
+            // No raycast on the wall segments: bisect for the last point still walkable in a straight line.
+            Vector2 IJumpTerrain.Takeoff(Vector2 from, Vector2 to)
+            {
+                float lo = 0f, hi = 1f;
+                for (int i = 0; i < 12; i++)
+                {
+                    float mid = (lo + hi) * 0.5f;
+                    if (_nav.IsClear(from, Vector2.Lerp(from, to, mid))) lo = mid; else hi = mid;
+                }
+                return Vector2.Lerp(from, to, lo);
+            }
+
+            bool IJumpTerrain.CanLand(Vector2 point) => _nav.IsClear(point, point) && (ClampToArena(point) - point).sqrMagnitude < 1e-8f;
+
+            float IJumpTerrain.WalkMetres(Vector2 from, Vector2 to)
+            {
+                float metres = _nav.PathLength(from, to);
+                return float.IsPositiveInfinity(metres) ? float.NaN : metres;   // no route: nothing to compare a jump with
             }
 
             private void StartDash(Chick ch, int slot)
@@ -2016,10 +2112,12 @@ namespace CluckWars.Balance
                     _result.Winner = _result.WinnerWithoutSpoilerBonus = _winner;
                     _result.ReachedTarget = true;
                     _result.EndSeconds = _winTime;
+                    FinishProximity(_winTime);
                     return _result;
                 }
 
                 _result.EndSeconds = _clock;
+                FinishProximity(_clock);
                 _result.NobodyReachedTarget = true;
                 var present = new bool[Seats];
                 for (int s = 0; s < Seats; s++) present[s] = _c[s].Present;

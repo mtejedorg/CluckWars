@@ -289,7 +289,7 @@ namespace CluckWars.Balance
             EconomySection(sb, "## Economy with a Golden Pile", EconomyGoldenPile,
                 "The same runs, with the Golden Pile comeback event adding food to the centre pile near the end of the clock.");
             EconomySection(sb, "## Economy with a Restock", EconomyRestock,
-                "The same runs, with the Restock comeback event refilling every pile near the end of the clock.");
+                "The same runs, with the Restock comeback event refilling the centre and contested piles (never the personal ones) near the end of the clock.");
 
             SpoilerSection(sb);
             ThiefSection(sb);

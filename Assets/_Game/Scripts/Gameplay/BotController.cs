@@ -43,8 +43,10 @@ namespace CluckWars.Gameplay
     ///   skirmish with its 12-second ability.</item>
     /// </list>
     ///
-    /// All expensive lookups stay inside <c>Think()</c>, which runs at the profile's
-    /// throttled cadence. Per-tick cost is only <c>Navigate()</c> steering.
+    /// Expensive lookups stay inside <c>Think()</c>, which runs at the profile's
+    /// throttled cadence, and per-tick cost is <c>Navigate()</c> steering. The exception is the Jump rule
+    /// (<c>TryJumpSteer</c>): while the kit's Jump is ready it asks the NavMesh from <c>Navigate()</c>, when
+    /// <see cref="BotJumpRules.ReplanSeconds"/> have passed, the target has moved over a metre or the take-off point is reached.
     /// </remarks>
     [RequireComponent(typeof(ChickenController))]
     [RequireComponent(typeof(NetworkObject))]
@@ -64,6 +66,13 @@ namespace CluckWars.Gameplay
         /// </summary>
         public const float MinSprintWorthDistance = 6f;
 
+        // Values P0 (ScriptedPolicy) reads from here rather than restating them (BL-319).
+        internal const float DefaultStateExitRadiusFactor = 1.35f;
+        internal const float DefaultStalkStandoffFraction = 0.80f;
+        internal const float MinStalkDistance = 0.01f;       // closer than this to the prey there is no direction to stand off in
+        internal const float MinEstimateSpeed = 0.1f;        // floor of the speed in a walk-time estimate
+        internal const float MinDepositRate = 0.5f;          // floor of the deposit rate in a bank-time estimate
+
         private enum BotState { Idle, CollectFood, ReturnToBase, Flee, Hunt, Stalk, Guard, Search }
 
         // ---- Serialized tunables (geometry only — behaviour comes from BotProfile) ----
@@ -81,11 +90,11 @@ namespace CluckWars.Gameplay
 
         [Tooltip("Hysteresis: radii grow by this factor while the matching state is active, so a rival hovering on the boundary can't flip the FSM every think tick (BOT-8).")]
         [Min(1f)]
-        [SerializeField] private float _stateExitRadiusFactor = 1.35f;
+        [SerializeField] private float _stateExitRadiusFactor = DefaultStateExitRadiusFactor;
 
         [Tooltip("How far a stalking Predator keeps from its mark while waiting for a steal to come off cooldown, as a fraction of that ability's reach. Below 1 so it stays inside the pounce window; well above 0 so it isn't just standing on them being obvious.")]
         [Range(0.3f, 1.2f)]
-        [SerializeField] private float _stalkStandoffFraction = 0.80f;
+        [SerializeField] private float _stalkStandoffFraction = DefaultStalkStandoffFraction;
 
         // ---- Component references -------------------------------------------
 
@@ -127,6 +136,17 @@ namespace CluckWars.Gameplay
         private FoodPile _pileGoal;
 
         // ---- NavMesh path following (walls + solid piles are obstacles) ------
+        private readonly NavJumpTerrain _jumpTerrain = new NavJumpTerrain();
+        private JumpPlan _jumpPlan;
+        private Vector2  _jumpTakeoff;
+        private Vector3  _jumpPlanTarget;
+        private float    _jumpPlanAt;
+        private bool     _approachingTakeoff;
+        private bool     _jumpWasActive;
+        // A dash TryJumpSteer cast: it is steered along the stored line to the planned landing until the Jump ends.
+        private bool     _ruleDash;
+        private Vector2  _dashDirection;
+        private Vector2  _dashLanding;
         private NavMeshPath _navPath;
         private Vector3     _lastPathTarget = new Vector3(float.MinValue, 0f, float.MinValue);
         private int         _navCorner = -1;
@@ -159,10 +179,19 @@ namespace CluckWars.Gameplay
 
         // ---- Injection ------------------------------------------------------
 
+        // The shipped Slow: the strength assumed on a snared bird this peer does not simulate (BotLootRules.EstimatedSlowFactor).
+        // The Slow Area aura ships the same factor; the other zone slows are retired.
+        private AbilityBaseSO _shippedSlow;
+
         [Inject]
-        public void Construct(ILogService log)
+        public void Construct(ILogService log, AbilityRegistrySO abilities)
         {
             _log = log;
+            if (abilities != null && abilities.All != null)
+                foreach (var a in abilities.All)
+                    if (a != null && !a.Retired && a.Job == AbilityJob.Slow) { _shippedSlow = a; break; }
+            if (_shippedSlow == null)
+                _log?.Error(Source, "no Slow ability in the AbilityRegistry: a snared loot mark is judged at full speed unless this peer simulates it.");
         }
 
         // ---- Fusion lifecycle -----------------------------------------------
@@ -206,6 +235,8 @@ namespace CluckWars.Gameplay
             if (gm == null || !gm.IsMatchRunning) return;
 
             if (_combat != null && _combat.IsRemoved) return;
+
+            TrackJumpEnd();   // before Think: a Jump it casts now is a new one
 
             if (Runner.SimulationTime >= _nextThinkTime)
             {
@@ -313,6 +344,7 @@ namespace CluckWars.Gameplay
             // Priority 2b: THE LOOT MARK — walk to the marked rival at any distance and keep Steal for it (BotLootRules).
             if (lootThief && TryChaseMarked())
                 return;
+            if (lootThief) TrySpendStealToMoveMark();   // no return: the ordinary rules still choose where to walk
 
             // Priority 3: HUNT / STALK — the most VALUABLE rival in reach, which is very
             // often not the nearest one. Empty-handed rivals are only worth attacking
@@ -451,7 +483,7 @@ namespace CluckWars.Gameplay
             _state = standoff > 0f ? BotState.Stalk : BotState.Hunt;
 
             var preyPos = Sight(_preyTarget).Position;
-            if (standoff > 0f && _preyDist > 0.01f)
+            if (standoff > 0f && _preyDist > MinStalkDistance)
             {
                 var away = (_controller.transform.position - preyPos);
                 away = Planar.Flat(away);
@@ -709,7 +741,15 @@ namespace CluckWars.Gameplay
             }
             Vector3 me = _controller.transform.position;
             return BotLootRules.CanIntercept(Vector2.Distance(new Vector2(me.x, me.z), centre), Vector2.Distance(new Vector2(markPos.x, markPos.z), centre),
-                config.BaseKeepOutRadius, reach, EstimateMoveSpeed(), mark.Stats.MoveSpeed, Planar.Distance(me, markPos));
+                config.BaseKeepOutRadius, reach, EstimateMoveSpeed(), mark.Stats.MoveSpeed * BotLootRules.MarkSpeedFactor(mark.ControlFlags, SlowFactorOf(mark)), Planar.Distance(me, markPos));
+        }
+
+        // The marked bird's slow: exact where this peer simulates it, else estimated from the replicated flags (BL-252).
+        private float SlowFactorOf(ChickenController mark)
+        {
+            if (mark.HasStateAuthority) return mark.SlowMultiplier;
+            float ability = mark.ResistedSlowFactor(_shippedSlow != null ? _shippedSlow.EmittedControl.SlowFactor : 1f);
+            return BotLootRules.EstimatedSlowFactor(mark.ControlFlags, ability, ChickenController.PileSlowFactor);
         }
 
         /// <summary>
@@ -727,7 +767,7 @@ namespace CluckWars.Gameplay
             if (slot != AbilityController.InvalidSlot)
             {
                 var steal = _abilities.GetSlot(slot);
-                _holdSteal = BotLootRules.HoldSteal(true, dist, Mathf.Max(0.1f, EstimateMoveSpeed()), _abilities.ResolvedCooldownFor(slot));
+                _holdSteal = BotLootRules.HoldSteal(true, dist, Mathf.Max(MinEstimateSpeed, EstimateMoveSpeed()), _abilities.ResolvedCooldownFor(slot));
                 if (_abilities.IsReady(slot) && steal.IsUsable(_controller))
                 {
                     bool onMarked = dist <= BotTactics.EffectiveReach(steal) * BotTactics.CommitReachFraction && steal.WouldAffect(_controller, mark);
@@ -741,6 +781,43 @@ namespace CluckWars.Gameplay
             if (_state != _prevState)
                 _log?.Debug(Source, $"{Who} → Hunt (loot mark on {mark.name}, {dist:0.0} m).");
             return true;
+        }
+
+        /// <summary>
+        /// BL-240: the loot mark is Overdue and the bot does not pursue it (uncatchable, shelled, behind its wall, given up): cast Steal on the nearest rival
+        /// in reach, whatever it carries, so Steal goes on cooldown and the mark moves (<see cref="BotLootRules.SpendStealToMoveMark"/>). Nobody in reach:
+        /// nothing this think.
+        /// </summary>
+        private void TrySpendStealToMoveMark()
+        {
+            if (_abilities == null || _loot == null || _loot.State != LootState.Overdue) return;
+            int slot = AbilityController.InvalidSlot;
+            for (int i = 0; i < _abilities.EquippedSlotCount; i++)
+                if (_abilities.GetSlot(i).Is(AbilityJob.Steal)) { slot = i; break; }
+            if (slot == AbilityController.InvalidSlot) return;
+            var steal = _abilities.GetSlot(slot);
+            if (!BotLootRules.SpendStealToMoveMark(true, TryGetPursuedMark(out _, out _), _abilities.IsReady(slot) && steal.IsUsable(_controller))) return;
+
+            float reach = BotTactics.EffectiveReach(steal);
+            ChickenController best = null;
+            float bestDist = float.MaxValue;
+            var all = ChickenController.ActiveControllers;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var rival = all[i];
+                if (rival == null || rival == _controller || rival.Cargo == null) continue;
+                if (rival.Combat != null && rival.Combat.IsRemoved) continue;
+                var sight = Sight(rival);
+                if (sight.GivenUp || sight.Hidden) continue;
+                float dist = Planar.Distance(_controller.transform.position, sight.Position);
+                if (dist > reach || dist >= bestDist) continue;
+                if (!steal.WouldAffect(_controller, rival)) continue;
+                if (steal.IsDirectionalAim && !BotTactics.IsAimedWellEnough(steal, _controller.transform.forward, sight.Position - _controller.transform.position)) continue;
+                best = rival;
+                bestDist = dist;
+            }
+            if (best != null && _abilities.BotTryActivate(slot))
+                _log?.Debug(Source, $"{Who} cast Steal (slot {slot}) on {best.name} ({bestDist:0.0} m) to move an overdue loot mark it does not pursue (BL-240).");
         }
 
         /// <summary>
@@ -905,6 +982,17 @@ namespace CluckWars.Gameplay
         {
             var selfPos  = _controller.transform.position;
 
+            // A dash the jump rule cast comes first: turning or "arrived" would stop it inside the fence it is crossing.
+            if (_ruleDash)
+            {
+                var tick = BotJumpRules.DuringJump(_ruleDash, IsJumpActive(), new Vector2(selfPos.x, selfPos.z), _dashDirection, _dashLanding);
+                if (tick != JumpTick.Normal)
+                {
+                    _controller.BotTick(tick == JumpTick.Dash ? _dashDirection : Vector2.zero, Runner.DeltaTime);
+                    return;
+                }
+            }
+
             // A pending cast that only needs a turn outranks walking. Spending one think
             // interval turning (720 deg/s covers any angle in well under that) converts a
             // guaranteed whiff into a hit.
@@ -931,6 +1019,12 @@ namespace CluckWars.Gameplay
                 return;
             }
 
+            if (TryJumpSteer(selfPos, toTarget, out var leap))
+            {
+                _controller.BotTick(new Vector2(leap.x, leap.z), Runner.DeltaTime);
+                return;
+            }
+
             // Steer along the NavMesh path (walls + solid piles are obstacles);
             // fall back to the direct line when no path resolves.
             var steer = BaseKeepOutRules.SteerAround(selfPos, ResolveSteerPoint(selfPos), _keepOut, _keepOutCount,
@@ -940,6 +1034,95 @@ namespace CluckWars.Gameplay
             if (dir.sqrMagnitude < 0.0001f) dir = toTarget;
             dir.Normalize();
             _controller.BotTick(new Vector2(dir.x, dir.z), Runner.DeltaTime);
+        }
+
+        /// <summary>A bot this near its takeoff point is on it.</summary>
+        private const float TakeoffReach = 0.4f;
+
+        /// <summary>
+        /// Jump (BL-344): <see cref="BotJumpRules"/>, the rule the match simulator walks by, casts the kit's Jump through the same
+        /// <see cref="AbilityController.BotTryActivate"/> as every other bot cast. True when <paramref name="dir"/> replaces the
+        /// NavMesh steering this tick: towards the takeoff point, or the first tick of the dash (<see cref="Navigate"/> steers the rest).
+        /// A Jump cast any other way (a retreat plan) keeps the NavMesh steering.
+        /// </summary>
+        private bool TryJumpSteer(Vector3 selfPos, Vector3 toTarget, out Vector3 dir)
+        {
+            dir = default;
+            if (_abilities == null || toTarget.sqrMagnitude < 0.0001f) return false;
+            int slot = SlotOfJob(AbilityJob.Jump);
+            if (slot == AbilityController.InvalidSlot || _abilities.IsSlotActive(slot)) return false;
+
+            var jump = _abilities.GetSlot(slot);
+            bool ready = _abilities.IsReady(slot) && jump.IsUsable(_controller) && ControlRules.CanMove(_controller.CurrentControlState)
+                         && (!_abilities.AnyAbilityActive || jump.BotIgnoresOneAtATime);
+            if (!ready)
+            {
+                StopApproaching();
+                return false;
+            }
+
+            var from = new Vector2(selfPos.x, selfPos.z);
+            var to = new Vector2(_moveTarget.x, _moveTarget.z);
+            float surge = _controller.UnderdogSurgeActive ? ChickenMovement.UnderdogSurgeSpeedFactor : 1f;
+            float dashMetres = BotJumpRules.DashMetres(EstimateMoveSpeed() * surge, jump.OracleFacts.SpeedMultiplier,
+                jump.ResolveActiveDuration(_controller));
+            bool atTakeoff = _jumpPlan == JumpPlan.Approach && Vector2.Distance(from, _jumpTakeoff) <= TakeoffReach;
+            if (atTakeoff || Runner.SimulationTime >= _jumpPlanAt || (_moveTarget - _jumpPlanTarget).sqrMagnitude > 1f)
+            {
+                _jumpTerrain.SetRivalWalls(_keepOut, _keepOutCount, _controller.HomeCornerIndex);
+                _jumpPlan = BotJumpRules.Plan(_jumpTerrain, from, to, dashMetres, ready, out _jumpTakeoff);
+                _jumpPlanTarget = _moveTarget;
+                _jumpPlanAt = Runner.SimulationTime + BotJumpRules.ReplanSeconds;
+            }
+
+            if (_jumpPlan == JumpPlan.Approach)
+            {
+                var round = BaseKeepOutRules.SteerAround(selfPos, new Vector3(_jumpTakeoff.x, selfPos.y, _jumpTakeoff.y), _keepOut, _keepOutCount,
+                    _controller.HomeCornerIndex, PinwheelLayout.ArenaClampLimit(MapGenerator.ArenaHalfSize));
+                dir = Planar.Flat(round - selfPos).normalized;
+                _approachingTakeoff = true;
+                return true;
+            }
+            StopApproaching();
+            if (_jumpPlan != JumpPlan.Jump || !_abilities.BotTryActivate(slot)) return false;
+            _jumpPlan = JumpPlan.Walk;
+
+            dir = toTarget.normalized;
+            _ruleDash = true;
+            _jumpWasActive = true;
+            _dashDirection = new Vector2(dir.x, dir.z);
+            _dashLanding = BotJumpRules.Landing(from, to, dashMetres);
+            _log?.Debug(Source, $"{Who} cast slot {slot} ('{jump.name}') to jump towards its target.");
+            return true;
+        }
+
+        // The path computed before an approach starts from a point the bot has since left.
+        private void StopApproaching()
+        {
+            if (!_approachingTakeoff) return;
+            _approachingTakeoff = false;
+            ForgetPath();
+        }
+
+        private void ForgetPath() => _lastPathTarget = Vector3.positiveInfinity;
+
+        private bool IsJumpActive()
+        {
+            if (_abilities == null) return false;
+            int slot = SlotOfJob(AbilityJob.Jump);
+            return slot != AbilityController.InvalidSlot && _abilities.IsSlotActive(slot);
+        }
+
+        // Any Jump that ends, however it was cast, leaves the path pointing from the take-off side.
+        private void TrackJumpEnd()
+        {
+            bool active = IsJumpActive();
+            if (_jumpWasActive && !active)
+            {
+                _ruleDash = false;
+                ForgetPath();
+            }
+            _jumpWasActive = active;
         }
 
         /// <summary>
@@ -1034,8 +1217,8 @@ namespace CluckWars.Gameplay
         // A rival is considered only through what the bot sees of it (BotSightRules, ARCH-DATA-15): not given up, not faded, not in a shell.
         // The bot has no reaction delay, as P0 runs at 0 (MatchReport, "Reaction delay baseline").
 
-        private const float Eps = 1e-4f;                   // as ScriptedPolicy.Eps
-        private const float MinFightSeconds = 0.25f;       // as the literal in ScriptedPolicy.WorthAFight
+        internal const float Eps = 1e-4f;                  // ScriptedPolicy.Eps reads it
+        internal const float MinFightSeconds = 0.25f;      // ScriptedPolicy.WorthAFight reads it
 
         private HitStealFacts _hit;
         private BiteFacts     _bite;
@@ -1152,7 +1335,7 @@ namespace CluckWars.Gameplay
                 }
             }
             float gain = BotHitStealRules.Gain(Mathf.Max(_hit.Stun, _hit.Shove), StealableOf(rival), Mathf.Max(0f, Room), false);
-            float walk = Mathf.Max(0f, dist - _hitReach) / Mathf.Max(0.1f, EstimateMoveSpeed());
+            float walk = Mathf.Max(0f, dist - _hitReach) / Mathf.Max(MinEstimateSpeed, EstimateMoveSpeed());
             return BotHitStealRules.WorthHunting(gain, LockLeftOn(rival), walk);
         }
 
@@ -1170,7 +1353,7 @@ namespace CluckWars.Gameplay
                     if (!float.IsPositiveInfinity(reach) && reach > _fightReach) _fightReach = reach;
                 }
             }
-            float walk = Mathf.Max(0f, dist - _fightReach) / Mathf.Max(0.1f, EstimateMoveSpeed());
+            float walk = Mathf.Max(0f, dist - _fightReach) / Mathf.Max(MinEstimateSpeed, EstimateMoveSpeed());
             const float reaction = 0f;
             bool fresh = BotEnforcerRules.HitFresh(FreshLeftOf(rival) - walk, reaction);
             float room = Mathf.Max(0f, Room);
@@ -1493,7 +1676,7 @@ namespace CluckWars.Gameplay
         {
             var gm     = GameManager.Instance;
             var config = gm != null ? gm.Config : null;
-            float rate = config != null ? Mathf.Max(0.5f, config.DepositRatePerSecond) : 9f;
+            float rate = config != null ? Mathf.Max(MinDepositRate, config.DepositRatePerSecond) : 9f;
             return cargo / rate;
         }
     }

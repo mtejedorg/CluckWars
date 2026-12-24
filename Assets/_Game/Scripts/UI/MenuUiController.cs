@@ -515,6 +515,10 @@ namespace CluckWars.UI
             Bind<Button>(_mainMenu, "BalanceEditorBtn", b => b.clicked += OpenBalanceEditor);
             Bind<Button>(_mainMenu, "PlayAgainBtn", b => b.clicked += OnPlayAgainFromMenu);
 
+            // Roster sizes come from MatchConfig, so these two labels are filled here, not by "@key" in the UXML.
+            Bind<Label>(_mainMenu, "MainSubtitle", l => l.text = UiText.Format(UiKeys.MainSubtitle, ("players", Seats("players"))));
+            Bind<Label>(_mainMenu, "MainMenuHint", l => l.text = UiText.Format(UiKeys.MainSoloHint, ("cpu", CpuCount)));
+
             BuildSettingsSheet();
             BuildDisconnectSheet();
         }

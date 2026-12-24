@@ -138,7 +138,6 @@ namespace CluckWars.Tests
 
         [TestCase("public void RPC_ApplyStun(", "ControlReapplyRules.IncomingExtends(remaining, seconds)", "StunTimer = TickTimer.CreateFromSeconds")]
         [TestCase("public void RPC_ApplyRoot(", "ControlReapplyRules.IncomingExtends(remaining, duration)", "RootTimer = TickTimer.CreateFromSeconds")]
-        [TestCase("public void RPC_ApplyAbilitySlow(", "ControlReapplyRules.MergeSlow(", "_abilitySlowUntil  = merged.Until")]
         public void ControlRpc_MergesAfterThePassive_BeforeWritingTheTimer(string signature, string merge, string write)
         {
             string body = AssassinExecuteCreditTests.MethodBody(ControllerPath, signature);
@@ -148,6 +147,23 @@ namespace CluckWars.Tests
             Assert.Greater(passive, 0, $"{signature} no longer shortens through ApplyPassiveControlDuration");
             Assert.Greater(rule, passive, $"{signature} must merge AFTER the passive shortened the incoming effect (A1)");
             Assert.Greater(timer, rule, $"{signature} writes its timer without consulting ControlReapplyRules (the A1 bug)");
+        }
+
+        [Test]
+        public void AbilitySlowRpc_LandsThroughTheMerge_BeforeWritingTheTimer()
+        {
+            // The slow's passive step and its merge both live in ControlLanding (BL-161); the RPC must call it, then write from it.
+            string body = AssassinExecuteCreditTests.MethodBody(ControllerPath, "public void RPC_ApplyAbilitySlow(");
+            int land  = body.IndexOf("ControlLanding.LandAbilitySlow(", StringComparison.Ordinal);
+            int timer = body.IndexOf("_abilitySlowUntil  = landed.Next.Until", StringComparison.Ordinal);
+            Assert.Greater(land, 0, "RPC_ApplyAbilitySlow no longer lands through ControlLanding");
+            Assert.Greater(timer, land, "RPC_ApplyAbilitySlow writes its timer without the landing (the A1 bug)");
+
+            string landing = System.IO.File.ReadAllText("Assets/_Game/Scripts/Gameplay/ControlLanding.cs");
+            int passive = landing.IndexOf("IncomingSeconds(duration, ControlKind.Slow", StringComparison.Ordinal);
+            int rule    = landing.IndexOf("ControlReapplyRules.MergeSlow(", StringComparison.Ordinal);
+            Assert.Greater(passive, 0, "the landing no longer shortens through IncomingSeconds");
+            Assert.Greater(rule, passive, "the slow must merge AFTER the passive shortened it (A1)");
         }
     }
 }

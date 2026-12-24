@@ -213,7 +213,7 @@ namespace CluckWars.Tests
         public void TheFeedback_ReadsTheKitsHooks_AndBindsAndUnbindsTheFourEvents_OnTheLocalChickenAlone()
         {
             string code = Code(Scripts + "Visuals/WarriorFeedback.cs");
-            foreach (var read in new[] { "IsFreshFor(", "LockLeftOn(", "CountOn(", "DecayLeftOn(", "StealAmountOn(", "HasInputAuthority" })
+            foreach (var read in new[] { "IsFreshFor(", "LockLeftOn(", "CountOn(", "DecayLeftOn(", "StealAmountOn(", "ChickenController.Local" })
                 StringAssert.Contains(read, code, read);
             foreach (var ev in new[] { "HitStealTaken", "FreshHit", "DebtGained", "DebtCashed" })
             {

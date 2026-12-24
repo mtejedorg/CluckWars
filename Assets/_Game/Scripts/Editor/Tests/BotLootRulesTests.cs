@@ -1,3 +1,7 @@
+using System.Linq;
+using CluckWars.Abilities;
+using CluckWars.Balance;
+using CluckWars.EditorTools;
 using CluckWars.Gameplay;
 using NUnit.Framework;
 using UnityEngine;
@@ -32,6 +36,60 @@ namespace CluckWars.Tests
             Assert.IsTrue(BotLootRules.CanIntercept(40f, 35f, 2.5f, 5f, 11f, 10.8f, 15f), "a bird far from home: the Thief cuts him off (2.95 s against 3.01 s)");
             Assert.IsTrue(BotLootRules.CanIntercept(40f, 4f, 2.5f, 5f, 11f, 10.8f, 4f), "already inside reach");
             Assert.IsTrue(BotLootRules.CanIntercept(40f, 10f, 2.5f, 5f, 11f, 0f, 30f), "unknown speed counts as catchable");
+        }
+
+        // BL-246: CanIntercept against numbers read from the shipped assets (the cases above are literals). The class stats are what the game's bot and the simulator feed it
+        // (the live BotController call needs a NetworkRunner and is not covered here).
+        [Test]
+        public void CanIntercept_ShippedThiefAgainstEveryShippedKit_FlipsExactlyAtTheDerivedBoundary()
+        {
+            var context = MatchContext.From(new OracleInputs
+            {
+                Map = UnityEditor.AssetDatabase.LoadAssetAtPath<OracleMapSO>(OracleMapBaker.AssetPath),
+                Abilities = TestAssets.Load<AbilityRegistrySO>(TestAssets.AbilityRegistryPath),
+                Classes = TestAssets.Load<ChickenClassRegistrySO>(TestAssets.ChickenClassRegistryPath),
+                Match = TestAssets.Load<MatchConfigSO>(TestAssets.MatchConfigPath),
+            }, OracleMapBaker.ArenaHalf(), OracleMenu.BotArrivalRadius());
+            var thief = context.Kits.Single(k => k.Passive.Loot.IsThief);
+            float wall = TestAssets.Load<MatchConfigSO>(TestAssets.MatchConfigPath).BaseKeepOutRadius;
+            var steal = thief.Abilities.First(a => a.Job == AbilityJob.Steal);
+            float reach = steal.Reach * BotTactics.CommitReachFraction;
+            float thiefSpeed = thief.Farm.MoveSpeed;
+            Assert.Greater(thiefSpeed, 0.01f);
+            Assert.Greater(reach, 0f);
+            Assert.Greater(wall, 0f);
+
+            const float thiefToBase = 40f;
+            const float far = 1000f;   // the Thief is nowhere near the bird, so only the race decides
+            foreach (var kit in context.Kits)
+            {
+                float markSpeed = kit.Farm.MoveSpeed;
+                // The bird must be exactly this far from his base for both walks to take the same time: (thiefToBase - wall - reach) / thiefSpeed = (m - wall) / markSpeed.
+                float boundary = wall + (thiefToBase - wall - reach) * markSpeed / thiefSpeed;
+                Assert.IsTrue(BotLootRules.CanIntercept(thiefToBase, boundary + 0.05f, wall, reach, thiefSpeed, markSpeed, far), $"{kit.Label}: a little farther from home than the boundary: the Thief cuts him off");
+                Assert.IsFalse(BotLootRules.CanIntercept(thiefToBase, boundary - 0.05f, wall, reach, thiefSpeed, markSpeed, far), $"{kit.Label}: a little nearer to home than the boundary: he is home first");
+                Assert.IsTrue(BotLootRules.CanIntercept(thiefToBase, wall + reach, wall, reach, thiefSpeed, markSpeed, reach), $"{kit.Label}: already inside reach is always catchable");
+            }
+        }
+
+        [Test]
+        public void EstimatedSlowFactor_ReadsTheReplicatedFlags()
+        {
+            Assert.AreEqual(1f, BotLootRules.EstimatedSlowFactor(ControlVfx.None, 0.5f, 0.8f));
+            Assert.AreEqual(1f, BotLootRules.EstimatedSlowFactor(ControlVfx.Stunned | ControlVfx.Rooted, 0.5f, 0.8f), "not a slow");
+            Assert.AreEqual(0.8f, BotLootRules.EstimatedSlowFactor(ControlVfx.Slowed, 0.5f, 0.8f), "a pile or a bump");
+            Assert.AreEqual(0.5f, BotLootRules.EstimatedSlowFactor(ControlVfx.Slowed | ControlVfx.Snared, 0.5f, 0.8f), "an ability slow");
+        }
+
+        [Test]
+        public void CanIntercept_ASlowedMarkBecomesCatchable()
+        {
+            var slow = UnityEditor.AssetDatabase.LoadAssetAtPath<CluckWars.Abilities.SlowAbilitySO>("Assets/_Game/Data/Abilities/Slow.asset");
+            Assert.IsNotNull(slow);
+            float factor = BotLootRules.EstimatedSlowFactor(ControlVfx.Slowed | ControlVfx.Snared, slow.SlowFactor, ChickenController.PileSlowFactor);
+            // The Thief needs 2.95 s; the bird 22 m out needs 1.81 s free, longer once slowed.
+            Assert.IsFalse(BotLootRules.CanIntercept(40f, 22f, 2.5f, 5f, 11f, 10.8f, 30f), "free, he is home first");
+            Assert.IsTrue(BotLootRules.CanIntercept(40f, 22f, 2.5f, 5f, 11f, 10.8f * factor, 30f), "under the shipped Slow, the Thief cuts him off");
         }
 
         [Test]
@@ -76,6 +134,29 @@ namespace CluckWars.Tests
         {
             Assert.IsFalse(BotLootRules.NextMarkedStealWouldNotFit(4f, 14f, 10f));
             Assert.IsTrue(BotLootRules.NextMarkedStealWouldNotFit(5f, 14f, 10f));
+        }
+
+        [Test]
+        public void MarkSpeedFactor_AStunnedOrRootedMarkStandsStill_AndCountsAsCatchable()
+        {
+            // BL-255 (Maestro 2026-12-04): a stunned or rooted bird is not walking home.
+            Assert.AreEqual(0f, BotLootRules.MarkSpeedFactor(ControlVfx.Stunned, 1f));
+            Assert.AreEqual(0f, BotLootRules.MarkSpeedFactor(ControlVfx.Rooted | ControlVfx.Slowed, 0.55f));
+            Assert.AreEqual(0.55f, BotLootRules.MarkSpeedFactor(ControlVfx.Slowed | ControlVfx.Snared, 0.55f));
+            Assert.AreEqual(1f, BotLootRules.MarkSpeedFactor(ControlVfx.None, 1f));
+            // A rooted bird far from the Thief and close to home: its speed 0 makes it catchable.
+            Assert.IsTrue(BotLootRules.CanIntercept(40f, 4f, 2.5f, 3f, 11f, 12f * BotLootRules.MarkSpeedFactor(ControlVfx.Rooted, 1f), 38f));
+            Assert.IsFalse(BotLootRules.CanIntercept(40f, 4f, 2.5f, 3f, 11f, 12f * BotLootRules.MarkSpeedFactor(ControlVfx.None, 1f), 38f));
+        }
+
+        [Test]
+        public void SpendStealToMoveMark_OnlyForAnOverdueMarkTheBotLetGo_WithStealReady()
+        {
+            // BL-240 (Maestro 2026-12-04): the bot spends Steal elsewhere so an abandoned Overdue mark moves.
+            Assert.IsTrue(BotLootRules.SpendStealToMoveMark(true, false, true), "overdue, abandoned, Steal ready: spend it");
+            Assert.IsFalse(BotLootRules.SpendStealToMoveMark(false, false, true), "a younger mark stays whatever Steal does: the cast would be wasted");
+            Assert.IsFalse(BotLootRules.SpendStealToMoveMark(true, true, true), "a pursued mark keeps Steal for the marked rival");
+            Assert.IsFalse(BotLootRules.SpendStealToMoveMark(true, false, false), "Steal on cooldown: the mark already moves");
         }
     }
 }

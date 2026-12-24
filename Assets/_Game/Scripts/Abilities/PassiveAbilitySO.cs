@@ -78,8 +78,13 @@ namespace CluckWars.Abilities
         // value in a .asset changes the text; PerkTextTests fails if the two ever disagree.
         // If a perk's MECHANIC changes (not just its numbers), rewrite its template.
 
-        /// <summary>Passives are described by <see cref="PerkLine"/>/<see cref="PerkDetail"/> (they need the MatchConfig), not by an ability template.</summary>
-        public override string DescriptionText => Description;
+        /// <summary>
+        /// The player-facing one-liner for a passive: <see cref="PerkLine"/>, built from this passive's own fields, never the
+        /// hand-typed <c>Description</c> (CODE-TEXT-06). The line template needs no MatchConfig for any shipped passive (a
+        /// MatchConfig-dependent number such as Thief's <c>{goal}</c> lives in the detail only), so none is passed here; use
+        /// <see cref="PerkDetail"/> with the injected MatchConfig for the longer text.
+        /// </summary>
+        public override string DescriptionText => PerkLine();
 
         /// <summary>UiKeys template for the one-line perk summary, or null if this passive has none.</summary>
         public virtual string PerkLineKey => null;

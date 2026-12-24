@@ -31,10 +31,10 @@ Four chickens, one farm, forty-five seconds. Collect food, bank it at your base,
 6. First to bank **40 food** wins. If nobody does, the most food banked at **45 seconds** wins. A tie at the top that KOs do not settle crowns every tied bird.
 
 ### The map
-80 food in total (twice the win target): four 5-food piles at the doorsteps, four 10-food piles at the contested edges, one 20-food pile in the centre. Piles do not respawn. Eight radial walls with one opening each make a safe lap and a risky lap.
+140 food in total (three and a half times the win target): four 10-food piles at the doorsteps, four 15-food piles at the contested edges, one 40-food pile in the centre. Piles do not respawn. Eight radial walls with one opening each make a safe lap and a risky lap.
 
 ### The last 10 seconds
-Once per round, with 10 seconds left, one of four events fires: Golden Pile, Underdog Surge, Bounty on the Leader or Restock.
+Once per round, with 10 seconds left, one of three events fires: Golden Pile, Underdog Surge or Restock.
 
 ### Platforms
 - **Windows** (primary dev target)
@@ -130,7 +130,7 @@ Networking, UGS, audio, input and logging all sit behind interfaces. See the [te
 
 ## Where it stands
 
-**Shipped (GDD §13):** Balance Oracle, tiered 80-food map with walls, control and steal combat, the 29-ability pool, ability input rework (instant preview, fizzle, cancel, gamepad), steal-proof state, ties at the top.
+**Shipped (GDD §13):** Balance Oracle, tiered 140-food map with walls, control and steal combat, the 29-ability pool, ability input rework (instant preview, fizzle, cancel, gamepad), steal-proof state, ties at the top.
 
 **Known gaps:** three specialization signatures are unassigned, the endgame rule beyond the last-10-seconds event is deferred, and the arena is probably too big for four players in 45 seconds. A human playtest is the next step and has to answer the last one.
 

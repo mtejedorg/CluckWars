@@ -85,11 +85,11 @@ namespace CluckWars.Tests
         public void SlowImmunity_RefusesTheTimedAndTheZoneSlow_ButNotStunRootOrShove_SourceGuard()
         {
             string cc = Src(ControllerPath);
-            StringAssert.Contains("duration = IsSlowImmune ? 0f : ApplyPassiveControlDuration(duration, ControlKind.Slow);",
-                Between(cc, "public void RPC_ApplyAbilitySlow(", "public void RPC_ApplyStun("), "the timed slow");
+            StringAssert.Contains("IsControlImmune, IsSlowImmune,",
+                Between(cc, "public void RPC_ApplyAbilitySlow(", "public void RPC_ApplyStun("), "the timed slow (behaviour: SlowImmunityRpcTests)");
             StringAssert.Contains("if (IsSlowImmune) return;", Between(cc, "private void CheckAbilityZoneSlow()", "for (int i = 0;"), "zone / aura slow");
             // Stun, root and shove keep reading the full control-immunity window only.
-            StringAssert.Contains("if (IsControlImmune) return 0f;", Between(cc, "private float ApplyPassiveControlDuration", "// ---- Networking helpers"));
+            StringAssert.Contains("IsControlImmune, slowImmune: false,", Between(cc, "private float ApplyPassiveControlDuration", "// ---- Networking helpers"));
             StringAssert.DoesNotContain("IsSlowImmune", Between(cc, "private float ApplyPassiveControlDuration", "// ---- Networking helpers"));
             StringAssert.Contains("if (IsControlImmune) return;", Between(cc, "public void ApplyKnockback", "var p = Passive;"));
             // Theft and the execution read the steal-proof window, which the walk does not open.

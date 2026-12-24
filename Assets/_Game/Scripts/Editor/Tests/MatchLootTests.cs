@@ -928,6 +928,63 @@ namespace CluckWars.Tests
             Assert.IsFalse(LootRules.Eligible(false, false, false, false, 0f, 6f, false, false), "the ordinary draw does not");
         }
 
+        // ---- BL-246: the speculative mark's two exits, driven through the simulator -------------------------------------------------------------
+
+        // Seat 1 is empty and outside every wall; the stalled draw (2 s) marks him, the only eligible bird (seat 2 stands inside his own wall with 60 food, so he is not a candidate).
+        // At 4 s seat 2 walks out carrying 60: a real candidate exists, so the speculative mark on the empty bird ends as Empty and goes to him.
+        [Test]
+        public void BL246_ASpeculativeMark_EndsAsEmpty_WhenARivalWorthMarkingStartsCarrying()
+        {
+            var map = MatchTestKit.OpenMap(Half);
+            var kits = new[] { Thief(Rule(LootPassive(), minCargo: 6f, stall: 2f)), Idle("empty"), Idle("loaded"), null };
+            var setup = MatchTestKit.Setup(map, kits, MatchTestKit.Stand, Half);
+            setup.Rules.Farm.ClockSeconds = 7f;
+            setup.Rules.Farm.WinTarget = 10000f;
+            setup.Rules.KeepOutRadius = 2.5f;
+            setup.StartCargo = new[] { 0f, 0f, 60f, 0f };
+            kits[2].Farm.DepositRate = 0f;
+            setup.Policies[1] = MatchTestKit.Policy((v, s) => MatchIntent.Idle(Vector2.zero));   // walks out of his wall at once and waits at the centre, empty
+            setup.Policies[2] = MatchTestKit.Policy((v, s) => v.Time < 4f ? MatchTestKit.StandAt(v, s) : MatchIntent.Idle(Vector2.zero));
+            var seen = WatchMark(setup);
+            var r = MatchSim.Run(setup, 3);
+            Assert.AreEqual(1, TargetAt(seen, 3.5f), "the stalled draw marked the empty bird (the loaded one is inside his wall, not a candidate)");
+            Assert.AreEqual(2, TargetAt(seen, 6f), "the loaded rival walked out: the speculative mark ended and the redraw picked him");
+            Assert.AreEqual(1, r.Counters[0].LootEndedEmpty, "ended as Empty, once");
+        }
+
+        // Seat 1 is marked empty at 2 s, picks food up at 4 s (and keeps it); at 7 s seat 2 walks out of his wall with 60 food. A mark still speculative would end as Empty
+        // for that real candidate (the test above); one that cleared its flag at the first food is an ordinary mark on a carrier and stays.
+        [Test]
+        public void BL246_ASpeculativeMark_StopsBeingSpeculative_WhenTheMarkedBirdPicksFoodUp()
+        {
+            var map = MatchTestKit.OpenMap(Half);
+            var kits = new[] { Thief(Rule(LootPassive(), minCargo: 6f, stall: 2f)), Idle("picker"), Idle("loaded"), null };
+            var setup = MatchTestKit.Setup(map, kits, MatchTestKit.Stand, Half);
+            setup.Rules.Farm.ClockSeconds = 10f;
+            setup.Rules.Farm.WinTarget = 10000f;
+            setup.Rules.KeepOutRadius = 2.5f;
+            setup.StartCargo = new[] { 0f, 0f, 60f, 0f };
+            kits[1].Farm.DepositRate = 0f;
+            kits[2].Farm.DepositRate = 0f;
+            setup.Policies[1] = MatchTestKit.Policy((v, s) => v.Time < 3f ? MatchIntent.Idle(Vector2.zero) : MatchTestKit.PeckAt(v, s, OracleMapSO.PersonalIndex(1)));
+            setup.Policies[2] = MatchTestKit.Policy((v, s) => v.Time < 7f ? MatchTestKit.StandAt(v, s) : MatchIntent.Idle(Vector2.zero));
+            float carriedAt = -1f;
+            var seen = new List<(float, int)>();
+            setup.Policies[0] = MatchTestKit.Policy((v, s) =>
+            {
+                seen.Add((v.Time, v.Seats[s].LootTarget));
+                if (carriedAt < 0f && v.Seats[1].Cargo > 0.01f) carriedAt = v.Time;
+                return MatchTestKit.StandAt(v, s);
+            });
+            var r = MatchSim.Run(setup, 3);
+            Assert.AreEqual(1, TargetAt(seen, 2.8f), "the stalled draw marked the empty bird");
+            Assert.Greater(carriedAt, 0f, "the marked bird picked food up");
+            Assert.Less(carriedAt, 6.5f, "before the loaded rival walks out");
+            Assert.AreEqual(1, TargetAt(seen, 9.5f), "a real candidate appeared, but the mark is an ordinary one on a carrier now: it stays");
+            Assert.AreEqual(0, r.Counters[0].LootEndedEmpty);
+            Assert.AreEqual(0, r.Counters[0].LootEndedHome);
+        }
+
         [Test]
         public void TheFirstMark_WaitsForTheOpeningSeconds()
         {
@@ -1097,10 +1154,9 @@ namespace CluckWars.Tests
                             drawn += run.Results[i].Counters[seat].LootOffered;
                             taken += run.Results[i].Counters[seat].LootTaken;
                         }
-                        // SeatCheck seats four Thieves, who live off marks and forage nothing: nobody carries food, so v2 draws no mark there.
-                        if (design != MatchDesignKind.Mixed) continue;
-                        Assert.Greater(drawn, 0, $"{population} {design}: no mark was ever drawn");
-                        if (design == MatchDesignKind.Mixed) Assert.Greater(taken, 0, $"{population} {design}: no mark was ever consumed (a wiring smell, not a balance finding)");
+                        // BL-246: SeatCheck seats four Thieves. Since the 2026-11-27 stalled draw a mark lands on a random rival after StallSeconds even when nobody carries food.
+                        Assert.Greater(drawn, 0, $"{population} {design}: no mark was ever drawn (taken {taken})");
+                        Assert.Greater(taken, 0, $"{population} {design}: no mark was ever consumed (a wiring smell, not a balance finding)");
                     }
             }
         }

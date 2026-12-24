@@ -60,7 +60,7 @@ public class P5 {
     typeof(MatchOverlaysController).GetField("_disconnectReturnDelay", BindingFlags.NonPublic|BindingFlags.Instance).SetValue(ctrl, 30f); // time for both sizes
     typeof(MatchOverlaysController).GetMethod("HandleShutdown", BindingFlags.NonPublic|BindingFlags.Instance).Invoke(ctrl, new object[] { ShutdownReason.PhotonCloudTimeout });
     return "forced PhotonCloudTimeout"; }
-  public static string Banner(string on) { if (on == "1") { EventBannerFeed.Show("FINAL 10!", "BOUNTY ON THE LEADER!"); var hud = Object.FindFirstObjectByType<MatchHud>(); if (hud != null) typeof(MatchHud).GetField("_bannerExpireTime", BindingFlags.NonPublic|BindingFlags.Instance).SetValue(hud, Time.unscaledTime + 40f); } else EventBannerFeed.Hide(); return "banner " + on; }
+  public static string Banner(string on) { if (on == "1") { EventBannerFeed.Show("FINAL 10!", "UNDERDOG SURGE!"); var hud = Object.FindFirstObjectByType<MatchHud>(); if (hud != null) typeof(MatchHud).GetField("_bannerExpireTime", BindingFlags.NonPublic|BindingFlags.Instance).SetValue(hud, Time.unscaledTime + 40f); } else EventBannerFeed.Hide(); return "banner " + on; }
   public static string Scene() { return UnityEngine.SceneManagement.SceneManager.GetActiveScene().name; }
   public static string Setup(string el, string w, string h) { var ps = Doc(el).panelSettings; var rt = new RenderTexture(int.Parse(w), int.Parse(h), 24, RenderTextureFormat.ARGB32); rt.Create();
     ps.targetTexture = rt; ps.clearColor = true; ps.colorClearValue = new Color(0.12f, 0.16f, 0.1f, 1f); return "rt"; }

@@ -79,7 +79,10 @@ namespace CluckWars.Tests
         {
             // The receiver refuses a timed slow while slow-immune; the egg is control-immune, which implies slow immunity.
             string cc = System.IO.File.ReadAllText("Assets/_Game/Scripts/Gameplay/ChickenController.cs");
-            StringAssert.Contains("duration = IsSlowImmune ? 0f : ApplyPassiveControlDuration(duration, ControlKind.Slow);", cc);
+            // The behaviour is tested in SlowImmunityRpcTests (through ControlLanding, which the RPC calls); this pins the hand-off.
+            StringAssert.Contains("IsControlImmune, IsSlowImmune,", cc, "the RPC passes both immunities to ControlLanding.LandAbilitySlow");
+            StringAssert.Contains("kind == ControlKind.Slow && slowImmune",
+                System.IO.File.ReadAllText("Assets/_Game/Scripts/Gameplay/ControlLanding.cs"), "the walk refuses slows only");
             StringAssert.Contains("IsControlImmune || (Runner != null && EffectWindow.IsOpen(SlowImmuneTimer, Runner))", cc);
         }
 

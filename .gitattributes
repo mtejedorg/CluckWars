@@ -17,6 +17,11 @@
 * text=auto eol=lf
 
 # --- Code -------------------------------------------------------------------
+# cmd.exe misparses LF-only batch files (labels, goto); everything else in tools/ stays LF.
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+*.ps1       text eol=lf
+*.sh        text eol=lf
 *.cs        text diff=csharp eol=lf
 *.csproj    text eol=lf
 *.shader    text eol=lf

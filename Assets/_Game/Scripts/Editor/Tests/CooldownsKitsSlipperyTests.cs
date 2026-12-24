@@ -167,7 +167,8 @@ namespace CluckWars.Tests
             string cc = Src(ControllerPath);
             // The one writer of SlowSource.Ability, carrying the strength hook.
             string choke = Between(cc, "private void ApplyAbilitySlow(float factor)", "/// <summary>");
-            StringAssert.Contains("ModifyIncomingSlowFactor(factor, this)", choke);
+            StringAssert.Contains("ApplySlow(SlowSource.Ability, ResistedSlowFactor(factor));", choke);
+            StringAssert.Contains("p.ModifyIncomingSlowFactor(factor, this)", cc, "the resist ResistedSlowFactor applies");
             StringAssert.Contains("ApplySlow(SlowSource.Ability,", choke);
             Assert.AreEqual(1, Regex.Matches(cc, @"ApplySlow\(SlowSource\.Ability").Count, "only ApplyAbilitySlow writes the Ability source");
             StringAssert.Contains("ApplyAbilitySlow(_abilitySlowFactor);", cc, "the timed ability slow");
@@ -176,7 +177,8 @@ namespace CluckWars.Tests
             StringAssert.Contains("ApplySlow(SlowSource.Pile, PileSlowFactor);", cc);
             StringAssert.Contains("ApplySlow(SlowSource.Collision, CollisionSlowFactor);", cc);
             // Each control RPC passes its own kind to the duration hook.
-            StringAssert.Contains("ApplyPassiveControlDuration(duration, ControlKind.Slow)", Between(cc, "public void RPC_ApplyAbilitySlow(", "public void RPC_ApplyStun("));
+            StringAssert.Contains("ControlLanding.LandAbilitySlow(", Between(cc, "public void RPC_ApplyAbilitySlow(", "public void RPC_ApplyStun("));
+            StringAssert.Contains("IncomingSeconds(duration, ControlKind.Slow,", System.IO.File.ReadAllText("Assets/_Game/Scripts/Gameplay/ControlLanding.cs"), "the timed slow's own kind");
             StringAssert.Contains("ApplyPassiveControlDuration(seconds, ControlKind.Stun)", Between(cc, "public void RPC_ApplyStun(", "public void RPC_ApplyRoot("));
             StringAssert.Contains("ApplyPassiveControlDuration(duration, ControlKind.Root)", Between(cc, "public void RPC_ApplyRoot(", "ControlRejectionLimiter"));
         }

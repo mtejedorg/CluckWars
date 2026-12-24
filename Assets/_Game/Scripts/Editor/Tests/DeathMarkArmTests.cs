@@ -228,7 +228,8 @@ namespace CluckWars.Tests
             // never extends a running one, so nothing is applied.
             const string Controller = "Assets/_Game/Scripts/Gameplay/ChickenController.cs";
             string choke = AssassinExecuteCreditTests.MethodBody(Controller, "private float ApplyPassiveControlDuration(");
-            StringAssert.Contains("if (IsControlImmune) return 0f;", choke);
+            StringAssert.Contains("IsControlImmune, slowImmune: false,", choke);
+            StringAssert.Contains("if (controlImmune) return 0f;", System.IO.File.ReadAllText("Assets/_Game/Scripts/Gameplay/ControlLanding.cs"));
             string stun = AssassinExecuteCreditTests.MethodBody(Controller, "public void RPC_ApplyStun(");
             int scaled = stun.IndexOf("seconds = ApplyPassiveControlDuration(seconds, ControlKind.Stun);", System.StringComparison.Ordinal);
             int applied = stun.IndexOf("IsStunned = true;", System.StringComparison.Ordinal);

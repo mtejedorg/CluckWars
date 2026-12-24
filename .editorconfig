@@ -19,6 +19,9 @@ indent_size = 4
 [*.sln]
 end_of_line = crlf
 
+[*.{bat,cmd}]
+end_of_line = crlf
+
 # Markdown allows trailing whitespace as a hard line break — don't strip it.
 [*.md]
 trim_trailing_whitespace = false

@@ -1,7 +1,7 @@
 key,en
 main.title,CLUCK WARS
-main.subtitle,4-PLAYER FARMYARD FREE-FOR-ALL
-main.soloHint,Solo: you vs 3 CPU chickens.
+main.subtitle,{players}-PLAYER FARMYARD FREE-FOR-ALL
+main.soloHint,Solo: you vs {cpu} CPU chickens.
 main.build,v{version}
 dev.buildStamp,{version}+{build}
 btn.playSolo,PLAY SOLO
@@ -86,7 +86,7 @@ perk.bully.detail,"Moves recharge {pct}% faster, except Peck, which is {peck}% s
 perk.enforcer.line,Hit a bird and it owes you. Each debt makes your Steal take {steal} more food.
 perk.enforcer.detail,"Every stun or shove that lands makes that bird owe you one debt. Hit a bird that is pecking, or pecked food up in the last {fresh} seconds, and it owes one more. Each debt makes your Steal take {steal} more food, up to {cap} debts. Debts go away after {secs} seconds with no new one. Your Peck is {peck}% slower."
 perk.thief.line,Rob the bird with your loot bag for {bounty} extra food. {prize} extra food if time runs out. Carry {cap} food.
-perk.thief.detail,"One rival carries your loot bag, and only you and that bird can see it. Rob that bird: you grab the food it holds, and {bounty} new food drops into your beak, as far as it fits. A new bag shows up just before your Steal is ready again. If time runs out before anyone reaches {goal}, you get {prize} extra food at home. You carry up to {cap} food."
+perk.thief.detail,"One rival carries your loot bag, and only you and that bird can see it. Rob that bird: you grab the food it holds, and {bounty} new food drops into your beak, as far as it fits. Your next bag looks for a rival carrying enough food. While it looks, your Steal button shows an empty ring. If time runs out before anyone reaches {goal}, you get {prize} extra food at home. You carry up to {cap} food."
 perk.slippery.line,Ability slows on you are {pct}% weaker and end {pct}% sooner.
 perk.slippery.detail,Stuns still land in full. Pile and bump slows still apply.
 perk.bulwark.line,Barely budges when shoved.
@@ -152,9 +152,9 @@ lobby.value.arena,Sunny Farm
 lobby.value.mode,Free-for-all
 lobby.value.goal,{n} food
 lobby.count,{n}/{max}
-lobby.status.solo,Solo · 3 CPU
+lobby.status.solo,Solo · {cpu} CPU
 lobby.status.waiting,Waiting…
-lobby.hint.solo,Hit START MATCH — 3 CPU rivals are waiting.
+lobby.hint.solo,Hit START MATCH — {cpu} CPU rivals are waiting.
 lobby.status.enterCode,Need a code
 lobby.waitingFor,WAITING FOR P{n}
 lobby.waitingForPlayer,WAITING FOR A PLAYER
@@ -215,6 +215,9 @@ hud.event.header,FINAL {n}!
 hud.event.goldenPile,GOLDEN PILE!
 hud.event.underdogSurge,UNDERDOG SURGE!
 hud.event.restock,PILES RESTOCKED!
+hud.banner.leaderNew,NEW LEADER!
+hud.banner.leaderTied,TIED FOR THE LEAD!
+hud.banner.leaderPair,{a} & {b}
 hud.pop.safe,SAFE
 hud.pop.missed,MISSED
 hud.pop.stun,STUN

@@ -6,7 +6,7 @@ type: design
 # Balance Oracle v2, part 2: the abstract match simulator
 
 Status: approved 2026-11-22 with Maestro's answers below. Nothing here is implemented.
-Plan: `docs/superpowers/plans/2026-11-22-match-simulator-plan.md`.
+Plan: the plan on backlog item BL-207.
 Branch: `develop` (= `balance`). Backlog: BL-207 (this), BL-208 (part 3), BL-209 (kill in base, reserve), BL-210 (LeaderPickWeight).
 Parent design: `docs/superpowers/specs/2026-11-20-balance-oracle-v2-design.md` (called "the part 1 spec" below).
 Consulted: `mechanics-designer` (opus) on the combat model, `librarian` (sonnet) for the shipped numbers.

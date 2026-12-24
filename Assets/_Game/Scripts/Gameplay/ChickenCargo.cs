@@ -200,7 +200,7 @@ namespace CluckWars.Gameplay
         // on every peer, so no RPC and no VFX crossing the wire.
         private ChangeDetector _cargoDetector;
         private PropertyReader<float> _cargoReader;
-        private SilentCargoWrite _silentWrite;   // lab-only no-pop refill, see SetCargoWithoutPop
+        private SilentCargoWrite _silentWrite;   // no-pop writes: SetCargoWithoutPop (lab) and food handed back after the end
         private int _stealCreditFrame = -1;      // I5: frame of this thief own steal credit (local, presentation only)
         private PrefabRegistrySO _prefabRegistry;
         private MatchConfigSO _matchConfig;
@@ -418,7 +418,32 @@ namespace CluckWars.Gameplay
             // regardless of control state.
             UpdatePileSlow();
 
-            TryDepositAtNearbyBase();
+            if (GameManager.BankOpenNow) TryDepositAtNearbyBase();
+            else KeepUnsentDeposit();
+        }
+
+        /// <summary>The bank has closed (BL-318): what was debited for a flush not sent yet goes back into the hold.</summary>
+        private void KeepUnsentDeposit()
+        {
+            if (_pendingBaseFood > 0f)
+            {
+                AddToHold(_pendingBaseFood);
+                SilenceReturnAfterEnd();
+            }
+            _pendingBaseFood = 0f;
+            _activeBaseTarget = null;
+            _baseDepositTicks = 0;
+        }
+
+        /// <summary>
+        /// Call after writing returned food back into <see cref="Cargo"/>: once the match has ended, that write raises no
+        /// cargo pop on the parked chicken (BL-318). State authority's own presentation only, like every silent write.
+        /// </summary>
+        private void SilenceReturnAfterEnd()
+        {
+            var gm = GameManager.Instance;
+            if (gm == null || gm.Object == null || !gm.Object.IsValid || gm.State != MatchState.Ended) return;
+            _silentWrite.Arm(Time.frameCount);
         }
 
         /// <summary>
@@ -1040,7 +1065,11 @@ namespace CluckWars.Gameplay
             }
 
             if (settled.Credited <= 0f && settled.Overflow <= 0f) return;
-            if (settled.ToCargo > 0f) Cargo += settled.ToCargo;
+            if (settled.ToCargo > 0f)
+            {
+                Cargo += settled.ToCargo;
+                SilenceReturnAfterEnd();
+            }
             WarnOverflow("a bounced deposit", settled.Overflow);
             _log?.Info(Source, $"Deposit of {settled.Credited + settled.Overflow:0.00} bounced by {playerBase.name}: back in the hold " +
                                $"(cargo +{settled.ToCargo:0.00}) → Cargo={Cargo:0.0}.");

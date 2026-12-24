@@ -224,14 +224,35 @@ namespace CluckWars.Tests
             // The copies this replaced: `<context>.Container.Inject(this)` and `ProjectContext.Instance.Container.TryResolve`.
             // Renderer features are assets with no injection point; they borrow the project logger for one error line.
             var direct = new Regex(@"\.Container\s*\.\s*(Inject|InjectGameObject|Resolve|TryResolve)\b|FindFirstObjectByType\s*<\s*SceneContext\s*>");
-            var allowed = new[] { "/Injection/SelfInject.cs", "/Visuals/CWHazeFeature.cs", "/Visuals/MarkScreenFeature.cs" };
+            var allowed = new[] { "/Injection/SelfInject.cs" };
+            // BL-169: only the nested logger class of each feature is exempt, not the whole file.
+            var loggerOnly = new[] { "/Visuals/CWHazeFeature.cs", "/Visuals/MarkScreenFeature.cs" };
+            const string loggerAnchor = "private static class Log";
             var hits = new List<string>();
+            int loggerFilesSeen = 0;
             foreach (var path in RuntimeSourceGuardTests.RuntimeFiles())
             {
                 if (path.Contains("/Installers/")) continue;                 // installers are where containers are used
                 if (Array.Exists(allowed, path.EndsWith)) continue;
-                if (direct.IsMatch(RuntimeSourceGuardTests.Code(path))) hits.Add(path);
+                string code = RuntimeSourceGuardTests.Code(path);
+                if (Array.Exists(loggerOnly, path.EndsWith))
+                {
+                    loggerFilesSeen++;
+                    Assert.AreEqual(1, direct.Matches(code).Count, path + " must hold exactly one container call (the logger's)");
+                    int start = code.IndexOf(loggerAnchor, StringComparison.Ordinal);
+                    Assert.GreaterOrEqual(start, 0, path + ": '" + loggerAnchor + "' not found; if the logger was renamed, update this test");
+                    int open = code.IndexOf('{', start), depth = 0, end = -1;
+                    for (int i = open; i >= 0 && i < code.Length; i++)
+                    {
+                        if (code[i] == '{') depth++;
+                        else if (code[i] == '}' && --depth == 0) { end = i; break; }
+                    }
+                    Assert.GreaterOrEqual(end, 0, path + ": the logger class has no closing brace");
+                    code = code.Remove(start, end - start + 1);
+                }
+                if (direct.IsMatch(code)) hits.Add(path);
             }
+            Assert.AreEqual(loggerOnly.Length, loggerFilesSeen, "both renderer features must be scanned");
             Assert.IsEmpty(hits,
                 "Use SelfInject.Ensure(this, _log != null) and an [Inject] Construct (docs/CONVENTIONS.md \"Self-injection\"):\n" +
                 string.Join("\n", hits));

@@ -216,7 +216,8 @@ namespace CluckWars.Tests
         public void ControlImmunity_RefusesStunRootSlowShoveAndTheZoneSlow_SourceGuard()
         {
             string cc = Src("Gameplay/ChickenController.cs");
-            StringAssert.Contains("if (IsControlImmune) return 0f;", Between(cc, "private float ApplyPassiveControlDuration", "// ---- Networking helpers"), "stun, root, ability slow");
+            StringAssert.Contains("IsControlImmune, slowImmune: false,", Between(cc, "private float ApplyPassiveControlDuration", "// ---- Networking helpers"), "stun, root, ability slow");
+            StringAssert.Contains("if (controlImmune) return 0f;", Src("Gameplay/ControlLanding.cs"), "the one place control immunity zeroes an incoming effect");
             StringAssert.Contains("if (IsControlImmune) return;", Between(cc, "public void ApplyKnockback", "var p = Passive;"), "shove");
             StringAssert.Contains("if (IsSlowImmune) return;", Between(cc, "private void CheckAbilityZoneSlow()", "for (int i = 0;"), "the Slow aura (control immunity implies slow immunity)");
             StringAssert.Contains("=> victim != null && !victim.IsStealProof", Src("Gameplay/StealRules.cs"), "theft");

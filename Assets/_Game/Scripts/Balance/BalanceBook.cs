@@ -340,7 +340,8 @@ namespace CluckWars.Balance
         /// <summary>
         /// Fields a delta may not touch, by declaring type. They are not balance numbers: they change loadout legality
         /// (which every peer judges, ARCH-NET-11), classification and presentation keys, room capacity (networking,
-        /// ARCH-NET-14), or a value pushed into a static at install (<c>TargetingMode</c> into <c>AbilityTargeting.Mode</c>).
+        /// ARCH-NET-14), a value pushed into a static at install (<c>TargetingMode</c> into <c>AbilityTargeting.Mode</c>), or nothing
+        /// at all (a field no runtime code reads).
         /// The tick rate lives in <c>NetworkProjectConfig.fusion</c>, not in any SO, so no SO field carries it.
         /// </summary>
         public static readonly IReadOnlyDictionary<Type, string[]> DeniedFields = new Dictionary<Type, string[]>
@@ -358,6 +359,8 @@ namespace CluckWars.Balance
             [typeof(MatchConfigSO)] = new[]
             {
                 nameof(MatchConfigSO.MaxPlayers), nameof(MatchConfigSO.TargetingMode), nameof(MatchConfigSO.LoadoutMode),
+                // Read by no runtime code (BL-316): a delta that "changed" them would change nothing but the reported hash.
+                nameof(MatchConfigSO.SpoilerBounty), nameof(MatchConfigSO.DeathStunSeconds),
             },
         };
 

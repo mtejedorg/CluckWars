@@ -621,15 +621,19 @@ namespace CluckWars.Tests
                 string body = AssassinExecuteCreditTests.MethodBody(ControllerPath, $"public void {rpc}(");
                 int judge   = body.IndexOf($"AcceptControlClaim(nameof({rpc}), ControlKind.{kind},", StringComparison.Ordinal);
                 int reject  = body.IndexOf("return;", StringComparison.Ordinal);
-                int apply   = body.IndexOf("ApplyPassiveControlDuration(", StringComparison.Ordinal);
+                // The slow's passive step moved into ControlLanding (BL-161); stun and root still call the chokepoint.
+                int apply   = body.IndexOf(kind == ControlKind.Slow ? "ControlLanding.LandAbilitySlow(" : "ApplyPassiveControlDuration(", StringComparison.Ordinal);
                 Assert.Greater(judge, 0, $"{rpc} no longer judges its claim (or judges it as the wrong kind)");
                 Assert.Greater(reject, judge, $"{rpc}: a rejected claim must return before anything is applied");
                 Assert.Greater(apply, reject);
             }
 
             string judgeBody = AssassinExecuteCreditTests.MethodBody(ControllerPath, "private ControlClaimRules.Verdict JudgeControl(");
-            StringAssert.Contains("claim.SenderSpeaksForCaster = RpcClaim.SenderSpeaksFor(caster, info);", judgeBody,
-                "the one sender rule (A19): local invoke = simulated here, off the wire = the caster's state authority");
+            StringAssert.Contains("ControlClaimRules.BuildClaim(kind, seconds, factor, obs)", judgeBody, "the claim is built by the rule, from observed facts");
+            StringAssert.Contains("obs.IsInvokeLocal = info.IsInvokeLocal;", judgeBody,
+                "the one sender rule (A19, RpcClaim.SpeaksFor inside BuildClaim): local invoke = simulated here, off the wire = the caster's state authority");
+            StringAssert.Contains("obs.CasterSimulatedHere = caster.Object.HasStateAuthority;", judgeBody);
+            StringAssert.Contains("obs.SenderIsCasterAuthority = RpcClaim.SenderIsStateAuthority(caster.Object, info);", judgeBody);
             StringAssert.Contains("ScanRootZones(caster, v,", judgeBody, "a root from a far caster is judged against its own zones");
             StringAssert.Contains("ControlClaimRules.Evaluate(claim, ceiling)", judgeBody);
 

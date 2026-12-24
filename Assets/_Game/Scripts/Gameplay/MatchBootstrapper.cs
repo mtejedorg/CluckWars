@@ -84,7 +84,7 @@ namespace CluckWars.Gameplay
             _log = log;
         }
 
-        private LoadoutMode ActiveLoadoutMode => _matchConfig != null ? _matchConfig.LoadoutMode : LoadoutMode.Free;
+        private LoadoutMode ActiveLoadoutMode => _matchConfig != null ? _matchConfig.LoadoutMode : LoadoutMode.Fixed;
 
 
         private NetworkObject ResolveChickenPrefab()

@@ -67,7 +67,7 @@ PICK class + passive + abilities → SPAWN at your base corner → farm the tier
 round, when 10 playable seconds are left (never during the 3-2-1-GO intro), the authority rolls
 one of three events and the HUD shows **"FINAL 10!"** over its name: **Golden Pile** (a 25-food
 pile near the centre), **Underdog Surge** (the lowest-banked chicken moves ×1.4) or
-**Restock** (every pile +10, up to its max). All three end with the round: PLAY AGAIN despawns the
+**Restock** (centre pile +25, each contested pile +10, up to their max; personal piles nothing; BL-343). All three end with the round: PLAY AGAIN despawns the
 golden pile and clears the surge flag. A fourth event, Bounty on the Leader (execute pays ×2 on the
 top-banked chicken), was removed on 2026-11-20 (Maestro, D7b): an event that only matters to the
 Assassin makes no sense; the leader is now favoured by the mark pick instead (§6.4). The event used to be a hard-coded T-60 s, which in a
@@ -457,10 +457,10 @@ There is **no HP and no Resistance** — durability is expressed through *contro
 
 | Class | Move | Cargo | Peck cooldown / cast | SCT | Fantasy |
 |---|---|---|---|---|---|
-| **Fatty** 🐔 | 10.125 | 35 | 0.71 s / 0.7 s | 30 s / 2 trips | *"Slow, but it all fits in the beak."* |
+| **Fatty** 🐔 | 10.9 | 35 | 0.71 s / 0.7 s | 30 s / 2 trips | *"Slow, but it all fits in the beak."* |
 | **Speedy** 🐤 | 12.15 | 10 | 0.71 s / 0.4 s | 30 s / 4 trips | *"If you can't catch me, you can't rob me."* |
-| **Warrior** ⚔️ | 10.8 (10.125 until 2026-11-25) | 20 (14 until 2026-11-25) | 0.71 s / 0.4 s (0.79 s / 0.5 s until 2026-11-25; `Warrior.asset`) | 35 s / 3 trips (not re-measured since the 2026-11-25 change) | *"The farm is a battlefield."* |
-| **Assassin** 🗡️ | 11.1 | 10 | n/a (cannot forage) | 40 s / 4 trips | *"Blink and your food is gone."* |
+| **Warrior** ⚔️ | 11.3 (10.8 until 2026-11-27, 10.125 until 2026-11-25) | 20 (14 until 2026-11-25) | 0.71 s / 0.4 s (0.79 s / 0.5 s until 2026-11-25; `Warrior.asset`) | 35 s / 3 trips (not re-measured since the 2026-11-25 change) | *"The farm is a battlefield."* |
+| **Assassin** 🗡️ | 11.4 | 10 | n/a (cannot forage) | 40 s / 4 trips | *"Blink and your food is gone."* |
 
 > **Move speeds are the x1.35 values** from the 2026-08-14 arena rescale (38 m -> 51.3 m).
 > Arena and speed scaled together, so SCT was unchanged then — travel time is `distance / speed`
@@ -471,7 +471,7 @@ There is **no HP and no Resistance** — durability is expressed through *contro
 > report (§2.1), never this table. The SCT column is the original design target, not a gate.
 
 **The load-bearing detail:** Speedy and Assassin share cargo (10), and until 2026-11-05 shared Move Speed too (12.15; the
-Assassin is 11.1 since Maestro's 2026-11-05 ruling, legal because he does not forage), but they
+Assassin is 11.4 now (11.1 after Maestro's 2026-11-05 ruling, flattened on 2026-11-27), legal because he does not forage), but they
 target 30 s vs 40 s — the gap is that Speedy forages (Peck every 0.71 s) and the Assassin
 cannot forage at all (the oracle report has no farming number for him: "does not forage"). The
 Assassin is a fast chicken who is *genuinely bad at farming*; that is the mechanical reason he
@@ -686,7 +686,7 @@ The victim's authority times the arm itself (verdict `NotArmed`, allowance 0.5 s
 within one capped network latency, verdict `NotStunned`). **Cooldowns:** 4 s at GO, 4 s after a miss, 8 s after a kill (5 s / 10 s until 2026-11-05). That allows
 at most 4 kills in a 45 s round (press 4, kill 7.3, press 15.3, kill 18.6, press 26.6, kill 29.9, press 37.9, kill 41.2; a 5th press
 at 49.2 is past the end; it was 3 kills at 5 s / 10 s); any miss costs 9 s (5 s window plus the 4 s fail cooldown; 8 s until 2026-11-23). **Stun** cooldown is 7 s, longer than the 5 s window: never a second stun in one hunt,
-and the stun is ready for the next. **Jump** (Shadowstep) lasts 0.18 s: dash 3 x 11.1 x 0.18 = 5.99 m (6.56 m at the old 12.15 speed; the reach figures below predate both changes). **Reach framing (2026-11-05, later):** Stun's reach plus Death Mark's `KillRange` stays 11.6 m. Ambush era: 3.6 + 8 = 11.6 m; now Stun 5.4 m + `KillRange` 6.2 m = 11.6 m (`MarkKill.asset`; Stun's reach grew 1.8 m, so the kill range gave 1.8 m back). `KillRange` is the planar distance at the Kill press; the code has no lunge term. The percentages below were computed for the Ambush era (10.2 m reach, 1.0 s stun) and are not recomputed. With Underdog Surge the dash is 8.39 m (9.19 m at 12.15), under the 9.85 m gap between two pinwheel arms, so it cannot cross two arms even with Underdog.
+and the stun is ready for the next. **Jump** (Shadowstep) lasts 0.18 s: dash 3 x 11.4 x 0.18 = 6.16 m (5.99 m at the old 11.1 speed, 6.56 m at 12.15; the reach figures below predate both changes). **Reach framing (2026-11-05, later):** Stun's reach plus Death Mark's `KillRange` stays 11.6 m. Ambush era: 3.6 + 8 = 11.6 m; now Stun 5.4 m + `KillRange` 6.2 m = 11.6 m (`MarkKill.asset`; Stun's reach grew 1.8 m, so the kill range gave 1.8 m back). `KillRange` is the planar distance at the Kill press; the code has no lunge term. The percentages below were computed for the Ambush era (10.2 m reach, 1.0 s stun) and are not recomputed. With Underdog Surge the dash is 8.62 m (8.39 m at 11.1, 9.19 m at 12.15), under the 9.85 m gap between two pinwheel arms, so it cannot cross two arms even with Underdog.
 **Walk home.** With a 3 s arm a victim within about 21-29 m of home (class and stun length dependent) who walks home is safe: about
 29-36% of marks. **D5 (changed twice on 2026-11-05):** Egg Shell is a 1 s slow-immune walk (stun, theft and execution still land) then a 2 s egg (steal-proof, unkillable and stun-immune), so one well-timed button covers part of the kill span for Hoarder and Bulwark (open for Maestro). **Bounty economy (D4):** the Assassin earns only from executes (victim cargo
 plus the flat `ExecuteBounty` 15 (17 until 2026-11-25, 15 until 2026-11-24 and again now, 5 until 2026-11-23; raised with the Thief's loot mark because the Thief now robs the same victims), the same whoever the victim is; the leader Bounty comeback event and `LeaderExecuteBountyMultiplier` were removed on 2026-11-20). `MatchConfig.SpoilerBounty` 15 is read by no
@@ -837,7 +837,7 @@ Ability text follows the `Description` field of each shipped `.asset`. Every num
 | **Shove** | PUSH | 5 s | everyone | Shoves every rival within 5.4 m away (knockback force 16.2). Was Cluck Shock (4.5 m). |
 | **Slow** | SLOW | 6 s | everyone | Aura: slows every rival within 6.48 m to 55% speed for 3 s (a Slippery bird: to 73%, and only for the first 1.8 s). Was Feather Aura (5.4 m, "every chicken"). |
 | **Speed** | FAST | 4 s | everyone | A 1.5 s sprint at 1.3x movement speed (1.5x until 2026-11-05). Was Speed Burst; no longer Speedy-only. |
-| **Jump** | JUMP | 2 s | everyone but Speedy | Dashes forward at 3x speed for 0.18 s (about 6 m for the Sneaky at 11.1, 5.5 m for the Warrior), straight over walls. Unchanged (Shadowstep); Speedy never gets terrain traversal (§5.2). |
+| **Jump** | JUMP | 2 s | everyone but Speedy | Dashes forward at 3x speed for 0.18 s (about 6.2 m for the Sneaky at 11.4, 6.1 m for the Warrior at 11.3), straight over walls. Unchanged (Shadowstep); Speedy never gets terrain traversal (§5.2). |
 | **Egg Shell** | EGG | 8 s | everyone | **Walk, then egg, on one press.** Phase 1 (`WalkSeconds` 1): walk at 0.5x speed, immune to ability slows only (timed slow, zone, Slow aura); stun, root, shove, theft and execution still land. Phase 2 (`EggSeconds` 2, starts automatically): cannot move; immune to stun, slow, root and shove; steal-proof and unkillable. Duration 3 s, cooldown 8 s from the cast. Press again to end it. Was Shield (until 2026-11-07), before that Turtle Mode (Fatty-only). |
 | **Hide** | HIDE | 4.5 s | everyone | Fades you to a ghostly outline for 2 s (opacity 0.2; 4 s until 2026-11-05). Using a move breaks it. **Bots lose track of you** (2026-11-22): they act on the spot where they last saw you. Was Invisibility (Sneaky-only). |
 | **Peck** | PECK | 0.8 s | none (pre-equip) | Start a cast (0.4 to 0.7 s by class, §5.2) rooted at the pile you stand at; when it ends you take a beakful, unless a stun, shove, execution or your own move cut it. Forced for every forager. |
@@ -1155,7 +1155,7 @@ variation is a configurable layer, never a code fork.
 
 ## 13. Implementation status (v0.4, Phase 6 added)
 
-Reflects the four committed v0.4 plans (`docs/superpowers/plans/`).
+Reflects the four committed v0.4 plans (the plans on backlog items BL-332 to BL-335).
 
 - **Balance Oracle** — v2 shipped 2026-11-20 (§2.1): farming simulation, report, sweep and solver
   (`Assets/_Game/Scripts/Balance/`); it reports, it does not gate. The v1 SCT gate was deleted.

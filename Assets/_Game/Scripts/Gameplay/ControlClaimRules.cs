@@ -489,6 +489,61 @@ namespace CluckWars.Gameplay
             public bool InsideCastersRootZone;
         }
 
+        /// <summary>
+        /// The raw facts the victim's authority reads from the Runner, the resolved caster and the <c>RpcInfo</c> to judge a
+        /// claim (BL-161): plain values, so <see cref="BuildClaim"/> runs in EditMode exactly as in the match.
+        /// </summary>
+        public struct Observation
+        {
+            /// <summary>A live, valid chicken resolved from the caster id. False: every other field is ignored.</summary>
+            public bool CasterResolved;
+            public bool CasterIsVictim;
+            public bool CasterIsDecoy;
+            /// <summary><c>RpcInfo.IsInvokeLocal</c>: invoked on this peer, not received.</summary>
+            public bool IsInvokeLocal;
+            /// <summary>This peer holds the caster's state authority (<c>caster.Object.HasStateAuthority</c>).</summary>
+            public bool CasterSimulatedHere;
+            /// <summary><c>caster.Object.StateAuthority == info.Source</c>.</summary>
+            public bool SenderIsCasterAuthority;
+            /// <summary><c>ChickenCargo.DriftSpeed</c> of the caster and of the victim.</summary>
+            public float CasterDrift;
+            public float VictimDrift;
+            /// <summary><c>ChickenCombat.SenderLatency</c>: 0 for a local invoke, else the floored and capped RTT.</summary>
+            public float SenderLatency;
+            /// <summary><c>Runner.DeltaTime</c>.</summary>
+            public float TickSeconds;
+            public Vector3 CasterPosition;
+            public Vector3 VictimPosition;
+        }
+
+        /// <summary>
+        /// The claim the victim's authority builds from <paramref name="o"/>: the part of
+        /// <c>ChickenController.JudgeControl</c> that needs no Runner. Nothing beyond kind, seconds and factor is set when the
+        /// caster is unresolved (<see cref="Evaluate"/> then answers <see cref="Verdict.CasterUnresolved"/>).
+        /// </summary>
+        /// <remarks>
+        /// <c>SenderSpeaksForCaster</c> is <see cref="RpcClaim.SpeaksFor"/> on the three facts.
+        /// <c>RpcClaim.SenderSpeaksFor(caster, info)</c> is the same rule behind a null and <c>Object.IsValid</c> check, and
+        /// <c>JudgeControl</c> only gets here once the caster is non-null with a valid object, so the two are equivalent.
+        /// The Root-zone scan is not part of this: it needs the live zones, and <c>JudgeControl</c> runs it afterwards with
+        /// the <see cref="Claim.RangeMargin"/> computed here.
+        /// </remarks>
+        public static Claim BuildClaim(ControlKind kind, float seconds, float factor, in Observation o)
+        {
+            var claim = new Claim { Kind = kind, Seconds = seconds, SlowFactor = factor };
+            if (!o.CasterResolved) return claim;
+
+            claim.CasterResolved = true;
+            claim.CasterIsVictim = o.CasterIsVictim;
+            claim.CasterIsDecoy = o.CasterIsDecoy;
+            claim.SenderSpeaksForCaster = RpcClaim.SpeaksFor(o.IsInvokeLocal, o.CasterSimulatedHere, o.SenderIsCasterAuthority);
+            // A local invoke has no wire time; a remote one is floored and capped (ExecuteRules).
+            // Two ticks cover the cast resolving a tick before the RPC is applied.
+            claim.RangeMargin = StealRules.RangeMargin(o.CasterDrift + o.VictimDrift, o.SenderLatency + 2f * o.TickSeconds);
+            claim.PlanarDistance = Planar.Distance(o.CasterPosition, o.VictimPosition);
+            return claim;
+        }
+
         /// <summary>Decides a control claim against the pool's ceiling for its kind.</summary>
         public static Verdict Evaluate(in Claim c, in Ceiling ceiling)
         {
