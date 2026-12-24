@@ -11,6 +11,13 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2026-12-24 - Alpha `v0.1+26503375` on `main`, progression into `develop`, open branches brought up to date
+
+- **Alpha:** `develop` at `b2c7fe3d` merged into `main` (`4ab53d2b`) and tagged `v0.1+26503375` (candidate `v0.1-rc+26503375`, production build Windows + Android APK). Asked for by Maestro; the human test BL-124 was not done first. No Play bundle built.
+- **Progression:** `feature/progression` merged into `develop` (`409ad5e5`) after the alpha was cut, so `main` does not carry it. Protocol version 4.
+- **Open branches:** the new `develop` was merged into PR 4, 5, 7 and 8 and `feature/chicken-sfx` (a merge, never a rebase); PR 8 now targets `develop`. `feature/couch-tv` was merged by its own session: protocol 5, fingerprint `7f93681a`.
+- **Verified:** batch EditMode after each merge: PR 7 (maps) 5197/5197, PR 5 (audio) 5191/5191, `feature/chicken-sfx` 5188/5188; PR 4 and PR 8 are docs only. **Not played live:** none of it.
+
 ## 2026-12-23 - Audit feedback: Thief steal, Restock, bot Jump (BL-342, 343, 344/330; branch `feature/audit-feedback-2026-12-23`)
 
 - **Numbers (BL-342):** nothing changed. Thief `StealMultiplier` stays 1.6: 2.0 was decided (S1a), then put on hold until Maestro reads the Oracle runs made after the bot Jump (`Captures/oracle/jump-2026-12-23/`, 2026-12-23). Piles unchanged (personal 10, contested 15, centre 40).
