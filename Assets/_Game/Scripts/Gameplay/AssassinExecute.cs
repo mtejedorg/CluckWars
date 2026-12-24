@@ -238,6 +238,9 @@ namespace CluckWars.Gameplay
                     bool takesCargo = StealRules.CanStealFrom(target);
                     if (takesCargo)
                     {
+                        // Progression hears of this steal when the loot lands, not here: the victim's
+                        // authority may still refuse the transfer, so ChickenCargo.RPC_CreditExecuteLoot
+                        // announces what the assassin's cargo actually received (never the bounty).
                         _cargo.ExpectExecuteLoot(target);
                         target.Cargo.RPC_TransferAllToExecutor(Id);
                     }

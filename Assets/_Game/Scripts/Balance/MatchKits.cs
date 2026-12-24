@@ -73,7 +73,8 @@ namespace CluckWars.Balance
                     {
                         SecondsLeft = match.ComebackEventSecondsLeft,
                         GoldenPileFood = GameManager.GoldenPileFood,
-                        RestockFood = GameManager.RestockFood,
+                        RestockContestedFood = match.RestockContestedFood,
+                        RestockCentreFood = match.RestockCentreFood,
                         GoldenRingMin = GameManager.GoldenPileRingMin,
                         GoldenRingMax = GameManager.GoldenPileRingMax,
                     },

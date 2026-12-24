@@ -45,6 +45,14 @@ namespace CluckWars.Gameplay
             return StealMath.Clamp(amount, freeRoom, victimStealable);
         }
 
+        /// <summary>
+        /// The take the hit-steal event reports (BL-313). The observer looks once per rendered frame, so every take credited within one frame (the
+        /// victims of one cast, even across simulation ticks) adds up into the one pop: <paramref name="frame"/> equal to
+        /// <paramref name="lastFrame"/> adds <paramref name="credited"/> to <paramref name="lastTake"/>, a new frame starts over.
+        /// </summary>
+        public static float EventTake(float lastTake, int lastFrame, int frame, float credited) =>
+            frame == lastFrame ? lastTake + credited : credited;
+
         /// <summary>True while a victim's lock still runs at <paramref name="now"/>.</summary>
         public static bool Locked(float now, float lockUntil) => now < lockUntil;
     }

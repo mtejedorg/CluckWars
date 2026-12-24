@@ -67,7 +67,7 @@ PICK class + passive + abilities → SPAWN at your base corner → farm the tier
 round, when 10 playable seconds are left (never during the 3-2-1-GO intro), the authority rolls
 one of three events and the HUD shows **"FINAL 10!"** over its name: **Golden Pile** (a 25-food
 pile near the centre), **Underdog Surge** (the lowest-banked chicken moves ×1.4) or
-**Restock** (every pile +10, up to its max). All three end with the round: PLAY AGAIN despawns the
+**Restock** (centre pile +25, each contested pile +10, up to their max; personal piles nothing; BL-343). All three end with the round: PLAY AGAIN despawns the
 golden pile and clears the surge flag. A fourth event, Bounty on the Leader (execute pays ×2 on the
 top-banked chicken), was removed on 2026-11-20 (Maestro, D7b): an event that only matters to the
 Assassin makes no sense; the leader is now favoured by the mark pick instead (§6.4). The event used to be a hard-coded T-60 s, which in a
@@ -1155,7 +1155,7 @@ variation is a configurable layer, never a code fork.
 
 ## 13. Implementation status (v0.4, Phase 6 added)
 
-Reflects the four committed v0.4 plans (`docs/superpowers/plans/`).
+Reflects the four committed v0.4 plans (the plans on backlog items BL-332 to BL-335).
 
 - **Balance Oracle** — v2 shipped 2026-11-20 (§2.1): farming simulation, report, sweep and solver
   (`Assets/_Game/Scripts/Balance/`); it reports, it does not gate. The v1 SCT gate was deleted.

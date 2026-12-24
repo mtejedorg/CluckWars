@@ -35,3 +35,4 @@ MonoBehaviour:
   Radius: 6.48
   SlowFactor: 0.55
   SlowSeconds: 3
+  _unlockKey: ability.slow

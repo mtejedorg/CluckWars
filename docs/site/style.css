@@ -164,7 +164,7 @@ ul.tight li, ol.tight li { margin-bottom: 4px; }
   body { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
   .site-nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 0;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background: rgba(18, 11, 5, 0.95); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
     border-top: 1px solid var(--rule);
@@ -208,4 +208,47 @@ ul.tight li, ol.tight li { margin-bottom: 4px; }
   .tw.more-right { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
   .tw.more-left { -webkit-mask-image: linear-gradient(to left, #000 82%, transparent); mask-image: linear-gradient(to left, #000 82%, transparent); }
   .tw.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent); mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent); }
+}
+
+/* Progression page: tabs, phase chips, timeline nodes, source lines, boxes */
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.tabs[hidden], .tabpanel[hidden] { display: none; }
+.tab { font: inherit; font-weight: 700; padding: 8px 16px; border-radius: 9px 9px 0 0; cursor: pointer; background: linear-gradient(180deg, #3a2816, #241809); border: 1px solid var(--border); color: var(--dim); }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { background: linear-gradient(180deg, var(--gold), var(--gold-deep)); border-color: #8a6410; color: #241606; }
+.timeline { list-style: none; margin: 0 0 1em; padding: 0 0 0 18px; border-left: 3px solid var(--border); }
+.node { position: relative; margin: 0 0 12px; background: linear-gradient(180deg, var(--card1), var(--card2)); border: 1px solid var(--border); border-radius: 11px; }
+.node::before { content: ""; position: absolute; left: -29px; top: 16px; width: 13px; height: 13px; border-radius: 50%; background: var(--gold); border: 2px solid var(--ground); }
+.node[data-phase="weekly"]::before { background: var(--utility); }
+.node[data-phase="daily"]::before { background: var(--defense); }
+.node[data-phase="records"]::before { background: var(--control); }
+.node[data-phase="mastery"]::before { background: var(--steal); }
+.node[data-phase="decision"]::before { background: var(--gold); }
+.node[data-phase="retired"]::before { background: var(--mute); }
+.node[hidden] { display: none; }
+.node summary { cursor: pointer; list-style: none; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.node summary::-webkit-details-marker { display: none; }
+.node summary::before { content: "+"; font-family: var(--mono); color: var(--gold); width: 1em; }
+.node details[open] > summary::before { content: "-"; }
+.node summary b { color: var(--text); }
+.node summary .when { font-family: var(--mono); font-size: 0.8rem; color: var(--mute); }
+.node .body { padding: 0 14px 12px 14px; }
+.node .body p { margin: 0 0 0.6em; }
+.node dl { display: grid; grid-template-columns: 6.5em 1fr; gap: 4px 12px; margin: 0 0 0.6em; font-size: 0.92rem; }
+.node dt { color: var(--gold-deep); font-weight: 700; }
+.node dd { margin: 0; }
+.box { border: 1px solid var(--gold-deep); background: rgba(245, 200, 66, 0.07); border-radius: 12px; padding: 14px 16px; margin: 0 0 1em; }
+.box h3 { margin-bottom: 6px; }
+.box > :last-child { margin-bottom: 0; }
+.rules { margin: 0 0 1em; padding: 0; list-style: none; }
+.rules li { padding: 6px 0; border-bottom: 1px solid rgba(106, 74, 40, 0.45); }
+.rules li:last-child { border-bottom: 0; }
+.rules code:first-child { color: var(--gold); background: none; padding: 0; margin-right: 6px; }
+.notes { list-style: none; margin: 0; padding: 0; }
+.notes li { padding: 8px 0; border-bottom: 1px solid rgba(106, 74, 40, 0.45); }
+.notes time { font-family: var(--mono); color: var(--gold); margin-right: 8px; }
+@media (max-width: 720px) {
+  .site-nav a { font-size: 0.8rem; }
+  .node dl { grid-template-columns: 1fr; }
+  .tab { min-height: 44px; }
 }

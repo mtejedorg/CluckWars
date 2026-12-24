@@ -118,7 +118,7 @@ namespace CluckWars.Visuals
         /// <summary>Whole seconds to the arm, rounded up (3, 2, 1) while arming; 0 once armed.</summary>
         public int ArmCountdownSeconds;
         /// <summary>Scale of the kill-live beat on the victim's clock and the Assassin's marker: a pop at the arm, then (victim
-        /// clock, standings skull) a pulse while armed; 1 otherwise and under reduced motion.</summary>
+        /// clock, standings red X) a pulse while armed; 1 otherwise and under reduced motion.</summary>
         public float LiveScale;
 
         // Hunt marker (Assassin).
@@ -144,7 +144,7 @@ namespace CluckWars.Visuals
         // Standings.
         public int SkullCorner;
         public float SkullAlpha;
-        /// <summary>The standings skull shows the kill as live (red, pulsing by <see cref="LiveScale"/>), every role.</summary>
+        /// <summary>The standings red X shows the kill as live (red, pulsing by <see cref="LiveScale"/>), every role.</summary>
         public bool SkullLive;
 
         // Draw highlight (Assassin): step <see cref="DrawStep"/> of <see cref="DrawSteps"/>, the last one is the target's row.
@@ -168,7 +168,7 @@ namespace CluckWars.Visuals
         /// <summary>The clock's number: the arm countdown while arming ("LIVE IN 3"), the window's seconds once armed ("LIVE 1s").</summary>
         public int ClockSeconds;
         public float Dim, Cold, Red;
-        /// <summary>The hunter's rival arrow carries the skull badge, and shows even while the hunter is invisible.</summary>
+        /// <summary>The hunter's rival arrow carries the red X badge, and shows even while the hunter is invisible.</summary>
         public float HunterBadgeAlpha;
         public bool ForceShowHunter;
 
@@ -736,7 +736,7 @@ namespace CluckWars.Visuals
             o.ClockAlpha = 1f;
             o.ClockSeconds = _clockSeconds;
 
-            // The hunter's arrow carries the skull while it is beyond the inner circle and the victim cannot just look at it.
+            // The hunter's arrow carries the red X while it is beyond the inner circle and the victim cannot just look at it.
             bool beyond = input.HunterDistance > r;
             bool badge = beyond && (input.HunterHiddenFromView || input.HunterInvisible);
             o.HunterBadgeAlpha = badge ? 1f : 0f;

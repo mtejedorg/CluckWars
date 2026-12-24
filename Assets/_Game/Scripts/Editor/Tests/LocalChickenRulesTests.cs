@@ -55,7 +55,7 @@ namespace CluckWars.Tests
                      {
                          "Visuals/MatchCamera.cs", "Input/TouchControlsController.cs",
                          "UI/MatchHud.cs", "UI/MatchHudController.cs", "UI/MatchOverlaysController.cs", "UI/DebugHud.cs",
-                         "Diagnostics/AutoTestDriver.cs", "Diagnostics/PerfProbe.cs",
+                         "Diagnostics/AutoTestDriver.cs", "Diagnostics/PerfProbe.cs", "Visuals/WarriorFeedback.cs",
                      })
             {
                 string src = TestSources.ReadClass($"Assets/_Game/Scripts/{file}");

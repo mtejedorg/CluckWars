@@ -73,7 +73,7 @@ Maestro (earlier): support BOTH orientations on phones; spec first.
 - Test strategy: `docs/TEST_STRATEGY.md` (a fix needs a rule failing on the old behaviour; mode x round matrix solo/shared2/shared4/hostleave x 3 rounds; `selftest.ps1` green).
 - Every build must come from one commit for all peers (SHA parity).
 
-## F. Fable review outcome (docs/proposals/FABLE_REVIEW_AND_CODE_PLAN_2026-10-22.md), Maestro's answers 2026-10-22
+## F. Fable review outcome (the plan on backlog item BL-110), Maestro's answers 2026-10-22
 
 | # | Decision | Who |
 |---|---|---|

@@ -565,7 +565,7 @@ var DP_PASSIVE={cdr:['CooldownMultiplier',function(v){return 1-v/100;}],steal:['
   peckSlow:['PeckCooldownMultiplier',function(v){return 1+v/100;}],hitStun:['HitStealStun',function(v){return v;}],hitShove:['HitStealShove',function(v){return v;}],
   hitLock:['HitStealLockSeconds',function(v){return v;}],fresh:['FreshSeconds',function(v){return v;}],debtSteal:['DebtSteal',function(v){return v;}],
   debtCap:['DebtCap',function(v){return v;}],debtSecs:['DebtSeconds',function(v){return v;}]};
-var DP_DENY={AllowedClasses:1,PeckSlotPreEquippedBy:1,SignaturePreEquippedBy:1,Category:1,BotRole:1,AccentKey:1,TerrainTraversal:1,JumpTier:1,CastMotion:1,Retired:1,Subclass:1,FreshBiteShare:1,MaxPlayers:1,TargetingMode:1,LoadoutMode:1};
+var DP_DENY={AllowedClasses:1,PeckSlotPreEquippedBy:1,SignaturePreEquippedBy:1,Category:1,BotRole:1,AccentKey:1,TerrainTraversal:1,JumpTier:1,CastMotion:1,Retired:1,Subclass:1,FreshBiteShare:1,MaxPlayers:1,TargetingMode:1,LoadoutMode:1,SpoilerBounty:1,DeathStunSeconds:1};
 function r4(v){return Math.round(v*10000)/10000;}
 function buildDelta(){
   var assets={},kits={},build=[],issues=[],count=0;

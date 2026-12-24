@@ -52,7 +52,7 @@ namespace CluckWars.UI
 
         private void LateUpdate() { if (_stage != null) RunOnStage(_stage.Tick); }
 
-        private void OnDisable() { DisposeStage(); DisposeJuice(); }
+        private void OnDisable() { ReleaseProgression(); DisposeStage(); DisposeJuice(); }
 
         private void OnDestroy() { DisposeStage(); DisposeJuice(); }
 

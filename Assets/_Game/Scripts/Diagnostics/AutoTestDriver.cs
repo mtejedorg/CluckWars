@@ -182,6 +182,10 @@ namespace CluckWars.Diagnostics
             }
             yield return new WaitForSecondsRealtime(1f);   // the first page's slide-in
 
+            // A fresh profile starts on the onboarding ramp, which locks classes and abilities; the auto-test
+            // must see the full roster. Honoured by the menu only in dev-tools builds.
+            menu.AutoTestBypassRamp = true;
+
             var mode = _cfg.AutoHost ? SessionMode.Host : _cfg.AutoJoin != null ? SessionMode.Join : SessionMode.Solo;
             _log.Info(Source, $"AutoTest {role}: {mode} button, class {_cfg.Class}.");
             if (!menu.AutoTestChooseMode(mode)) yield break;

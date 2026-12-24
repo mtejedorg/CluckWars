@@ -38,7 +38,7 @@
 
 /* The hunter-side marker's paw is the Hunting glyph (Glyph_Hunting, cream: the controller tints it the state colour), now a
    corner badge (MarkPaw, top-left, the mirror of the lock badge) so the disc centre can hold the count for the whole hunt.
-   The victim's badge (.cw-hunter-skull-glyph below) keeps the skull. */
+   The victim's badge (.cw-hunter-skull-glyph below) keeps the red X. */
 .cw-mark-skull {
     width: 36px; height: 36px;
     background-image: url("project://database/Assets/_Game/Art/UI/Icons/States/Glyph_Hunting.png");
@@ -131,7 +131,7 @@
     border-top-color: rgb(254, 245, 224); border-bottom-color: rgb(254, 245, 224);
 }
 
-/* The victim's hunter-skull badge: 44 px ink disc, 3 px border in the hunter's colour (set by the controller), cream skull. */
+/* The victim's hunter badge: 44 px ink disc, 3 px border in the hunter's colour (set by the controller), the red X (Glyph_Skull.png, untinted). */
 .cw-hunter-skull {
     position: absolute; left: 0; top: 0;
     width: 44px; height: 44px;
@@ -146,7 +146,7 @@
     width: 30px; height: 30px;
     background-image: url("project://database/Assets/_Game/Art/UI/Icons/Glyph_Skull.png");
     -unity-background-scale-mode: scale-to-fit;
-    -unity-background-image-tint-color: rgb(254, 245, 224);
+    -unity-background-image-tint-color: rgb(255, 255, 255);
 }
 
 /* ============================================================================

@@ -39,3 +39,4 @@ MonoBehaviour:
   PeckCooldownMultiplier: 1
   DurationMultiplier: 0.75
   OutgoingDurationMultiplier: 1.3
+  _unlockKey: passive.relentless

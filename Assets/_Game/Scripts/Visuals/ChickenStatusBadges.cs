@@ -504,7 +504,7 @@ namespace CluckWars.Visuals
         ///
         /// A *removed* chicken (<c>ChickenCombat.IsRemoved</c>) deliberately gets no stun
         /// badge: removal runs on its own respawn clock, not the control-stun timer, and
-        /// it is already told unambiguously by the nameplate's skull and the §3.4 execute
+        /// it is already told unambiguously by the nameplate's red X and the §3.4 execute
         /// treatment.
         /// </summary>
         private int CollectActive()
