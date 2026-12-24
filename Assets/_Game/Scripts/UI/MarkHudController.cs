@@ -13,7 +13,7 @@ namespace CluckWars.UI
     /// <summary>
     /// Draws the Death Mark's screen-space HUD (<c>Assets/UI/MarkHud.uxml</c>, sortingOrder 85) from
     /// <see cref="MarkFeedback.Current"/>: the Assassin's hunt marker (over the target, pointer down; or pinned to the
-    /// clear-viewport edge, pointer at it, with the distance), and the victim's skull badge on the hunter's rival arrow.
+    /// clear-viewport edge, pointer at it, with the distance), and the victim's red X badge on the hunter's rival arrow.
     /// </summary>
     /// <remarks>
     /// Presentation only: every decision is <see cref="MarkPresentationModel"/>'s; this places and tints. It runs after

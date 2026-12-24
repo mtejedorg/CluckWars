@@ -143,7 +143,7 @@ namespace CluckWars.UI
             _markToastText = _root.Q<Label>("MarkToastText");
             if (_drawHighlight == null || _markToast == null || _markClock == null || _markClockText == null || _lbRows[0].Skull == null)
                 _log?.Error(Source, "MatchTopBar.uxml is missing a Death Mark element (LbDrawHighlight, MarkToast, MarkClock, " +
-                    "MarkClockText or LbSkull0-3): the mark's draw, standings skull, toast or clock pill will not show.");
+                    "MarkClockText or LbSkull0-3): the mark's draw, standings X, toast or clock pill will not show.");
             _winTargetBadge = _root.Q<Label>("WinTargetBadge");
             // The @key placeholders (ordinals, the timer's --:--) come from the wording dictionary.
             UiText.ResolveTree(_root);
@@ -242,9 +242,9 @@ namespace CluckWars.UI
                 UiElements.SetShown(skull, on);
                 if (on)
                 {
-                    // Every role sees the kill go live here: the skull turns red and pulses from the arm to the end.
+                    // Every role sees the kill go live here: the red X pulses from the arm to the end (the art is already red, so no tint).
                     skull.style.opacity = o.SkullAlpha;
-                    skull.style.unityBackgroundImageTintColor = o.SkullLive ? FeedbackTuning.MarkSkullLiveColor : FeedbackTuning.MarkSkullInkColor;
+                    skull.style.unityBackgroundImageTintColor = Color.white;
                     float s = o.SkullLive ? o.LiveScale : 1f;
                     skull.style.scale = new Scale(new Vector3(s, s, 1f));
                 }
@@ -254,7 +254,7 @@ namespace CluckWars.UI
 
             if (_markToast != null)
             {
-                // The MARKED! toast, or the local player's BACK IN! after an execute (same plate, ink, no skull).
+                // The MARKED! toast, or the local player's BACK IN! after an execute (same plate, ink, no red X).
                 float alpha = o.ToastAlpha, scale = o.ToastScale;
                 bool backIn = alpha <= 0f && BackInToast(LocalRespawnCue.SecondsSince, out alpha, out scale);
                 bool toast = alpha > 0f;

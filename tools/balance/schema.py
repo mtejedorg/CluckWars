@@ -18,6 +18,7 @@ DENIED = {
     "Subclass",                                                  # PassiveAbilitySO
     "FreshBiteShare",                                            # EnforcerPassiveSO (the game plays no food bite)
     "MaxPlayers", "TargetingMode", "LoadoutMode",                # MatchConfigSO
+    "SpoilerBounty", "DeathStunSeconds",                         # MatchConfigSO, read by no runtime code (BL-316)
 }
 
 NAME = re.compile(r"^  m_Name: (.+)$", re.M)

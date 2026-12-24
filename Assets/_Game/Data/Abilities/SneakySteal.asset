@@ -33,3 +33,4 @@ MonoBehaviour:
   PeckSlotPreEquippedBy: 0
   SignaturePreEquippedBy: 0
   SameVictimCooldownSeconds: 10
+  _unlockKey: ability.sneaky_steal

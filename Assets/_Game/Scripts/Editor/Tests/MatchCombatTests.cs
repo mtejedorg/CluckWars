@@ -408,24 +408,50 @@ namespace CluckWars.Tests
         // ---- jump ----
 
         [Test]
-        public void Jump_CrossingAWall_CostsOneJump_AndWaitsForTheCooldown()
+        public void Jump_CrossingAWall_CostsOneJump_AndWalksRoundWhileItRecharges()
         {
-            const float cooldown = 20f, speed = 4f;
+            const float cooldown = 100f, speed = 4f;
             // A wall across the x axis between seat 0's base (+x) and the goal on the far side.
             var map = MatchTestKit.OneWallMap(Half, new Vector2(0f, -10f), new Vector2(0f, 10f), 1f);
             bool goingWest = true;
+            float turnedBackTo = float.MinValue;
             var jumper = MatchTestKit.Policy((v, s) =>
             {
                 float x = v.Seats[s].Pos.x;
                 if (goingWest && x < -15f) goingWest = false;
+                if (!goingWest) turnedBackTo = Mathf.Max(turnedBackTo, x);
                 return new MatchIntent { Goal = new Vector2(goingWest ? -20f : 20f, 0f), PeckPile = -1, CastSlot = -1, CastTarget = -1 };
             });
             var kit = MatchTestKit.Fighter("jumper", speed, new[] { MatchTestKit.Jump(3f, 0.3f, cooldown) });
             var r = Duel(kit, Attacker(), jumper, MatchTestKit.Stand, 45f, map: map);
 
             var jumps = r.Events.Where(e => e.Kind == MatchEventKind.CastStart && e.Seat == 0 && e.Other == -1).Select(e => e.Time).ToList();
-            Assert.AreEqual(2, jumps.Count, "one Jump per crossing, none for the free walking in between");
-            Assert.GreaterOrEqual(jumps[1], jumps[0] + cooldown - 1e-3f, "the second crossing waits for the cooldown");
+            Assert.AreEqual(1, jumps.Count, "one Jump for the first crossing, none for the free walking in between");
+            Assert.IsFalse(goingWest, "it reached the far side");
+            Assert.Greater(turnedBackTo, 15f, "on cooldown it walked round the wall instead of waiting at it");
+        }
+
+        [Test]
+        public void Jump_ASecondCrossing_WaitsForTheCooldown()
+        {
+            const float cooldown = 20f, speed = 4f, turnAt = 8f;
+            var map = MatchTestKit.OneWallMap(Half, new Vector2(0f, -10f), new Vector2(0f, 10f), 1f);
+            bool goingWest = true;
+            int crossings = 0;
+            var jumper = MatchTestKit.Policy((v, s) =>
+            {
+                float x = v.Seats[s].Pos.x;
+                if (goingWest ? x < -turnAt : x > turnAt) { goingWest = !goingWest; crossings++; }
+                return new MatchIntent { Goal = new Vector2(goingWest ? -20f : 20f, 0f), PeckPile = -1, CastSlot = -1, CastTarget = -1 };
+            });
+            var kit = MatchTestKit.Fighter("jumper", speed, new[] { MatchTestKit.Jump(3f, 0.3f, cooldown) });
+            var r = Duel(kit, Attacker(), jumper, MatchTestKit.Stand, 45f, map: map);
+
+            var jumps = r.Events.Where(e => e.Kind == MatchEventKind.CastStart && e.Seat == 0 && e.Other == -1).Select(e => e.Time).ToList();
+            Assert.GreaterOrEqual(jumps.Count, 2, "a later crossing jumps again");
+            Assert.Greater(crossings, jumps.Count, "some crossing was made on cooldown");
+            for (int i = 1; i < jumps.Count; i++)
+                Assert.GreaterOrEqual(jumps[i], jumps[i - 1] + cooldown - 1e-3f, "the next Jump waits for the cooldown");
         }
 
         [Test]
@@ -628,7 +654,7 @@ namespace CluckWars.Tests
 
         private static ComebackSettings Comeback => new ComebackSettings
         {
-            SecondsLeft = 8f, GoldenPileFood = 20f, RestockFood = 7f, GoldenRingMin = 3f, GoldenRingMax = 5f,
+            SecondsLeft = 8f, GoldenPileFood = 20f, RestockContestedFood = 3f, RestockCentreFood = 7f, GoldenRingMin = 3f, GoldenRingMax = 5f,
         };
 
         private const float SurgeFactor = 1.25f;
@@ -720,22 +746,41 @@ namespace CluckWars.Tests
         }
 
         [Test]
-        public void Restock_AddsFoodToEveryPile_UpToItsMaximum()
+        public void Restock_FillsTheSharedPilesOnly_TheCentreByMore()
         {
             ulong seed = Seeds(80).First(x => x.result.Comeback == CluckWars.Gameplay.MatchEventKind.Restock).seed;
-            var levels = new List<float>();
-            var forager = MatchTestKit.Policy((v, s) =>
-            {
-                levels.Add(v.PileFood[OracleMapSO.CentreIndex]);
-                return MatchTestKit.PeckAt(v, s, OracleMapSO.CentreIndex);
-            });
             const float bite = 2f;
-            ComebackRun(seed, forager, MatchTestKit.Stand, MatchTestKit.Fighter("forager", 100f, new MatchAbility[0], null, bite, 0.4f, 0.2f));
+            var rose = new Dictionary<int, float>();
 
-            var jumps = new List<float>();
-            for (int i = 1; i < levels.Count; i++) if (levels[i] - levels[i - 1] > 1e-3f) jumps.Add(levels[i] - levels[i - 1]);
-            Assert.AreEqual(1, jumps.Count, "one restock, and pecks only take food away");
-            Assert.That(jumps[0], Is.InRange(Comeback.RestockFood - bite - 1e-3f, Comeback.RestockFood + 1e-3f), "the centre pile gained the restock (less a bite that landed the same tick)");
+            foreach (int pile in new[] { OracleMapSO.CentreIndex, OracleMapSO.ContestedIndex(0), OracleMapSO.PersonalIndex(0) })
+            {
+                var levels = new List<float>();
+                var forager = MatchTestKit.Policy((v, s) =>
+                {
+                    levels.Add(v.PileFood[pile]);
+                    return MatchTestKit.PeckAt(v, s, pile);
+                });
+                Duel(MatchTestKit.Fighter("forager", 100f, new MatchAbility[0], null, bite, 0.4f, 0.2f), Attacker(), forager, MatchTestKit.Stand, ComebackClock, setup =>
+                {
+                    setup.Rules.Comeback = Comeback;
+                    setup.Rules.SurgeSpeedFactor = SurgeFactor;
+                }, seed: seed);
+
+                var jumps = new List<float>();
+                var before = new List<float>();
+                for (int i = 1; i < levels.Count; i++)
+                    if (levels[i] - levels[i - 1] > 1e-3f) { jumps.Add(levels[i] - levels[i - 1]); before.Add(levels[i - 1]); }
+
+                if (pile == OracleMapSO.PersonalIndex(0)) { Assert.IsEmpty(jumps, "a personal pile gets nothing back"); continue; }
+                float add = pile == OracleMapSO.CentreIndex ? Comeback.RestockCentreFood : Comeback.RestockContestedFood;
+                // Capped at the pile's maximum, so the rise is at most the amount.
+                Assert.AreEqual(1, jumps.Count, $"pile {pile}: one restock, and pecks only take food away");
+                float max = levels[0];   // a pile starts full
+                Assert.That(jumps[0], Is.InRange(Mathf.Min(add, max - before[0]) - bite - 1e-3f, add + 1e-3f),
+                    $"pile {pile}: the restock, capped by the pile, less a bite landing the same tick");
+                rose[pile] = jumps[0];
+            }
+            Assert.Greater(rose[OracleMapSO.CentreIndex], rose[OracleMapSO.ContestedIndex(0)], "the centre gets more than a contested pile");
         }
 
         [Test]

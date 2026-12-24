@@ -17,4 +17,4 @@ Tools: Read, Grep, Unity bridge (screenshot, game-view capture to assess visual 
 ## Feel targets (GDD)
 - Movement snappy, low latency; Speedy noticeably faster than Warrior; Fatty heavy and planted.
 - Abilities: clear windup, decisive impact, legible recovery; no two feel the same.
-- Hit reactions visible but not disruptive. Death stun (5 s) feels like a real punishment.
+- Hit reactions visible but not disruptive. A killed bird is out 3 s (`RemovalSeconds`, `MarkKill.asset`) and it feels like a real punishment.

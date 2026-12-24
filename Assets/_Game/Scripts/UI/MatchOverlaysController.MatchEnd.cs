@@ -1,6 +1,7 @@
 using CluckWars.Injection;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using CluckWars.Abilities;
 using CluckWars.Diagnostics;
 using CluckWars.Gameplay;
@@ -8,6 +9,7 @@ using CluckWars.Input;
 using CluckWars.Localization;
 using CluckWars.Logging;
 using CluckWars.Networking;
+using CluckWars.Progression;
 using CluckWars.Services;
 using CluckWars.Settings;
 using Fusion;
@@ -40,31 +42,114 @@ namespace CluckWars.UI
 
         private SafeAreaPadding _safeArea;
 
+        /// <summary>
+        /// The one progression line on the results panel. The panel opens here in <c>Update</c>, before
+        /// <c>GameManager.LateUpdate</c> announces <c>RoundEnded</c> that frame, so the award arrives a
+        /// frame after the panel: until then the line is simply absent (no spinner, no placeholder).
+        /// </summary>
+        private void RefreshGrainLine(bool panelShown)
+        {
+            if (_meGrain == null) return;
+
+            bool show = ShowsGrainLine(panelShown, _progression, _staleGrainRoundId, out var award);
+            if (show && award.RoundId != _meGrainRoundId)
+            {
+                _meGrain.text = GrainLineText(award.Grain, award.BonusGrain);
+                _meGrainRoundId = award.RoundId; // built once per award, not per frame
+            }
+            UiElements.SetShown(_meGrain, show);
+        }
+
+        /// <summary>
+        /// Whether the results panel shows "+N Grain": the panel is up, progression is loaded and has
+        /// recorded a round since this panel was created, and the award is positive.
+        /// </summary>
+        /// <param name="staleRoundId">
+        /// The award that existed when the panel was created. The service clears <c>LatestAward</c> when a
+        /// round opens, but a player who joins a session already on its results screen hears no round open,
+        /// so the previous session's award would otherwise show here.
+        /// </param>
+        /// <remarks>
+        /// <c>RoundAward.Grain</c> is the balance delta. If the device clock went backwards the new
+        /// round can take an earlier round's rested slot, so the delta can be zero or negative; the
+        /// line is then hidden rather than rendered as "+-N". The journal and balance stay exact.
+        /// </remarks>
+        public static bool ShowsGrainLine(bool panelShown, IProgressionService progression, string staleRoundId,
+            out RoundAward award)
+        {
+            award = default;
+            if (!panelShown || progression == null || !progression.IsReady) return false;
+
+            var latest = progression.LatestAward;
+            if (!latest.HasValue || latest.Value.Grain <= 0) return false;
+            if (staleRoundId != null && string.Equals(latest.Value.RoundId, staleRoundId, StringComparison.Ordinal))
+                return false;
+
+            award = latest.Value;
+            return true;
+        }
+
+        /// <summary>
+        /// "+37 Grain", and "+37 Grain, +15 bonus" when the round also completed a weekly goal or the daily task
+        /// (<paramref name="bonusGrain"/> above 0). Both parts come from the dictionary; invariant digits, no
+        /// separators, no icon (LilitaOne has ~225 glyphs).
+        /// </summary>
+        public static string GrainLineText(int grain, int bonusGrain = 0)
+        {
+            string grainText = grain.ToString(CultureInfo.InvariantCulture);
+            if (bonusGrain <= 0) return UiText.Format(UiKeys.ProgressionResultsGrain, ("n", grainText));
+            // One key for the whole line, so a language pack owns the separator and the order of the two parts.
+            return UiText.Format(UiKeys.ProgressionResultsGrainBonus,
+                ("n", grainText), ("bonus", bonusGrain.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        // The overlay carries this class from the Ended edge until the panel is filled (EndSettleSeconds later): the podium,
+        // the rows and the banner texts are hidden, so the previous round's text never shows and no half-settled total does.
+        private const string SettlingClass = "cw-me--settling";
+
+        // When this panel first saw Ended (unscaled time), or -1 while it is not up. The panel fills EndSettleSeconds
+        // after this, the same moment RoundAnnouncer takes the journal's snapshot, so panel and journal agree (BL-272).
+        private float _matchEndEdgeAt = -1f;
+
+        // The podium step's title line (D5b), one per step, created on first use under the step's name.
+        private readonly Label[] _podTitles = new Label[4];
+
         private void RefreshMatchEnd(GameManager gm)
         {
-            bool show = gm != null && gm.State == MatchState.Ended;
+            // BL-318: the screen waits out the bank grace, so banner, podium and rows come from the same frozen totals.
+            bool show = gm != null && gm.State == MatchState.Ended &&
+                        (_matchEndPopulated || BaseDepositRules.ResultsReady(gm.SecondsSinceEnd));
             UiElements.SetShown(_matchEndOverlay, show);
+            RefreshGrainLine(show);
             if (!show)
             {
                 if (_matchEndPopulated) DisposeStage();
                 _matchEndPopulated = false;
+                _matchEndEdgeAt = -1f;
                 _podiumBedStarted = false;
                 _celebration?.Stop();
                 return;
             }
 
-            // Scores freeze once the match ends, so build the podium + rows once on entry; only
+            // A base's total is another object than the GameManager: a deposit settle in flight can land a few frames
+            // after Ended (BL-272). The panel therefore waits RoundAnnouncer.EndSettleSeconds from the edge it sees, the
+            // very moment the journal takes its snapshot, and shows its ribbon only until then.
+            if (_matchEndEdgeAt < 0f) _matchEndEdgeAt = Time.unscaledTime;
+
+            // Scores freeze once the match ends, so build the podium + rows once, when they have settled; only
             // the action buttons track live state (authority can migrate with the host).
-            if (!_matchEndPopulated)
+            if (!_matchEndPopulated && Time.unscaledTime - _matchEndEdgeAt >= RoundAnnouncer.EndSettleSeconds)
             {
                 PopulateMatchEnd(gm);
                 _matchEndPopulated = true;
-                _podiumShownAt = Time.unscaledTime;
             }
+            _matchEndOverlay?.EnableInClassList(SettlingClass, !_matchEndPopulated);
 
+            // BL-281: timed from the Ended edge, like the fade-out it follows, not from the populated panel. The bed reads no
+            // totals, and 0.6 s is later than the 0.5 s settle window, so it never starts over an empty panel.
             // The match loop fades out at the round's end (GameManager); the menu loop comes in under the podium
             // and stays through the solo PLAY AGAIN countdown (the match loop replaces it at GO).
-            if (!_leavingToLobby && MatchPresentationRules.StartsPodiumBed(true, _podiumBedStarted, Time.unscaledTime - _podiumShownAt))
+            if (!_leavingToLobby && MatchPresentationRules.StartsPodiumBed(true, _podiumBedStarted, Time.unscaledTime - _matchEndEdgeAt))
             {
                 _podiumBedStarted = true;
                 _audio.StartMenuBed();
@@ -103,7 +188,7 @@ namespace CluckWars.UI
 
         private void PopulateMatchEnd(GameManager gm)
         {
-            var ranked = MatchStandings.Ranked(CollectStandings(), gm.WinnerCorner);
+            var ranked = MatchStandings.Ranked(CollectStandings(gm.EndTotals), gm.WinnerCorner);
             int[] places = MatchStandings.Places(ranked);
             int winnerIdx = ranked.FindIndex(e => e.Corner == gm.WinnerCorner);
             if (gm.WinnerCorner >= 0 && winnerIdx < 0)
@@ -113,8 +198,8 @@ namespace CluckWars.UI
             bool draw = MatchStandings.IsDraw(ranked);
             bool hasWinner = gm.WinnerCorner >= 0 && winnerIdx >= 0 && !draw;
             var winner = hasWinner ? ranked[winnerIdx] : default;
-            // The crown rides the centre step's bird; Ranked puts the declared winner there unless someone
-            // out-banked them (not a real outcome: GameManager names the most food), then nobody is crowned.
+            // The crown rides the centre step's bird; Ranked always puts the declared winner there, even when a
+            // rival banked past them in the grace after the end (BL-318).
             // A tie for 1st nothing visible settles crowns EVERY tied-1st bird (Maestro, round 4): "TIED AT THE TOP!".
             bool[] crowned = MatchStandings.Crowned(ranked, gm.WinnerCorner);
             for (int slot = 0; slot < _crownSlots.Length; slot++)
@@ -166,7 +251,7 @@ namespace CluckWars.UI
                 else
                 {
                     int target = Mathf.Max(1, _matchConfig.FoodTargetToWin);
-                    bool reached = hasWinner && MatchStandings.GoalReached(winner.Total, target);
+                    bool reached = MatchStandings.GoalNoteSaysReached(hasWinner, gm.EndedOnTarget);
                     _meTargetNote.style.display = DisplayStyle.Flex;
                     _meTargetNote.text = UiText.Format(
                         reached ? UiKeys.PostmatchTargetReached : UiKeys.PostmatchTargetTimeout, ("n", target));
@@ -220,7 +305,7 @@ namespace CluckWars.UI
                 int idx = draw ? slot : slot < MatchStandings.PodiumRankBySlot.Length ? MatchStandings.PodiumRankBySlot[slot] : int.MaxValue;
                 bool filled = idx < order.Count;
                 v.Root.EnableInClassList("cw-me-pod--hidden", !filled);
-                if (!filled) { ShowPodChicken(slot, v, null, false); continue; }
+                if (!filled) { ShowPodChicken(slot, v, null, false); ShowPodTitle(slot, v, null); continue; }
 
                 var e = order[idx];
                 int place = draw ? 0 : places[idx];
@@ -235,11 +320,28 @@ namespace CluckWars.UI
                     v.Name.text = e.IsLocal && youChip != null ? youChip : MatchStandings.DisplayName(e);
                     v.Name.EnableInClassList(PlayerPalette.YouMarkClass, e.IsLocal);
                 }
+                ShowPodTitle(slot, v, PlateTitleFor(e.IsBot, e.PlateTitleKey));
                 if (v.Score != null) v.Score.text = MatchStandings.Score(e).ToString();
                 if (v.Place != null) v.Place.text = place > 0 ? place.ToString() : string.Empty;
                 ShowPodChicken(slot, v, e.HasChicken ? e.Class : (ChickenClass?)null, cheer: slot < _crownSlots.Length && _crownSlots[slot]);
             }
             ApplyPodiumScales();
+        }
+
+        /// <summary>The title line under a podium step's name (D5b); hidden when <paramref name="title"/> is null.</summary>
+        private void ShowPodTitle(int slot, PodView v, string title)
+        {
+            var label = _podTitles[slot];
+            if (label == null)
+            {
+                if (title == null || v.Plate == null || v.Name == null) return;
+                label = new Label { pickingMode = PickingMode.Ignore };
+                label.AddToClassList("cw-me-pod__title");
+                v.Plate.Insert(v.Plate.IndexOf(v.Name) + 1, label);
+                _podTitles[slot] = label;
+            }
+            label.text = title ?? string.Empty;
+            UiElements.SetShown(label, title != null);
         }
 
         /// <summary>
@@ -384,6 +486,13 @@ namespace CluckWars.UI
             name.AddToClassList("cw-me-rowname");
             name.EnableInClassList(PlayerPalette.YouMarkClass, e.IsLocal);
             mid.Add(name);
+            string plateTitle = PlateTitleFor(e.IsBot, e.PlateTitleKey);
+            if (plateTitle != null)
+            {
+                var title = new Label(plateTitle);
+                title.AddToClassList("cw-me-rowtitle");
+                mid.Add(title);
+            }
             if (e.HasChicken)
             {
                 var classRow = new VisualElement();
@@ -433,7 +542,7 @@ namespace CluckWars.UI
         /// One entry per base that a chicken stands on or that banked food (a player who left keeps
         /// their score; an unclaimed corner in a 2-3 player match does not get a row of zeros).
         /// </summary>
-        private static List<MatchStandings.Entry> CollectStandings()
+        private static List<MatchStandings.Entry> CollectStandings(IReadOnlyDictionary<int, float> endTotals)
         {
             var bases = PlayerBase.ActiveBases;
             var list  = new List<MatchStandings.Entry>(bases.Count);
@@ -443,10 +552,15 @@ namespace CluckWars.UI
                 if (b == null) continue;
                 var c = ChickenForCorner(b.CornerIndex);
                 if (!MatchStandings.Listed(c != null, b.FoodTotal)) continue;
+                string plateName = string.Empty, plateTitleKey = string.Empty;
+                if (c != null) c.TryReadPlate(out plateName, out plateTitleKey);
+                // A corner with no end-moment snapshot falls back to its live total.
+                float atEnd = endTotals.TryGetValue(b.CornerIndex, out float snapshot) ? snapshot : b.FoodTotal;
                 list.Add(c != null
                     ? new MatchStandings.Entry(b.CornerIndex, b.FoodTotal, GetKillsForCorner(b.CornerIndex),
-                        c.HasInputAuthority, c.IsBot, c.Class)
-                    : new MatchStandings.Entry(b.CornerIndex, b.FoodTotal, 0, false, false, ChickenClass.Warrior, hasChicken: false));
+                        c.HasInputAuthority, c.IsBot, c.Class, plateName: plateName, plateTitleKey: plateTitleKey, endTotal: atEnd)
+                    : new MatchStandings.Entry(b.CornerIndex, b.FoodTotal, 0, false, false, ChickenClass.Warrior, hasChicken: false,
+                        endTotal: atEnd));
             }
             return list;
         }

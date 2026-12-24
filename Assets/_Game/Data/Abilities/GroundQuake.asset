@@ -34,3 +34,4 @@ MonoBehaviour:
   RootSeconds: 1.8
   PeckSlotPreEquippedBy: 0
   SignaturePreEquippedBy: 0
+  _unlockKey: ability.ground_quake

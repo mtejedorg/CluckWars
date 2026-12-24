@@ -36,7 +36,7 @@ class.assassin.short,SNEAKY
 role.warrior,Brawler
 role.speedy,Hit & Run
 role.fatty,Hauler
-role.assassin,Saboteur
+role.assassin,Trickster
 class.quote,"""{quote}"""
 callout.warrior.strong,Good at everything.
 callout.warrior.weak,Great at nothing.
@@ -52,7 +52,7 @@ ability.ambush.desc,Stuns rivals within {r}m for {secs}s.
 ability.wingslam.desc,Stun every rival within {r}m for {secs}s.
 ability.bellyflop.desc,"Launch your whole weight forward and land hard, stunning rivals within {r}m for {secs}s."
 ability.cluckshock.desc,Push every rival within {r}m away.
-ability.divebomb.desc,"Dive forward in a lunge and rob {n} food from every rival you touch."
+ability.divebomb.desc,"Dive forward in a lunge and swipe {n} food from every rival you touch."
 ability.doppelganger.desc,Spawns a decoy copy beside you for {secs}s to soak up rival attacks.
 ability.dustkick.desc,Kicks dust backwards: chasers within {r}m slow to {pct}% speed for {secs}s.
 ability.eggshell.desc,"Hide in an egg for {secs} seconds. You can't move, but nobody can push you, stop you or steal your food."
@@ -83,10 +83,10 @@ perk.relentless.line,Your stuns and slows last {out}% longer.
 perk.relentless.detail,"Your stuns and slows last {out}% longer. Stuns, getting stuck and timed slows on you end {in}% sooner."
 perk.bully.line,"Moves recharge {pct}% faster, except Peck, which is {peck}% slower. A stun takes {stun} food, a shove {shove}."
 perk.bully.detail,"Moves recharge {pct}% faster, except Peck, which is {peck}% slower. A stun that lands takes {stun} food from that rival, a shove that moves it takes {shove}. The same rival can only be hit for food every {lock} seconds."
-perk.enforcer.line,Hit a bird and it owes you. Each debt makes your Steal take {steal} more food.
-perk.enforcer.detail,"Every stun or shove that lands makes that bird owe you one debt. Hit a bird that is pecking, or pecked food up in the last {fresh} seconds, and it owes one more. Each debt makes your Steal take {steal} more food, up to {cap} debts. Debts go away after {secs} seconds with no new one. Your Peck is {peck}% slower."
-perk.thief.line,Rob the bird with your loot bag for {bounty} extra food. {prize} extra food if time runs out. Carry {cap} food.
-perk.thief.detail,"One rival carries your loot bag, and only you and that bird can see it. Rob that bird: you grab the food it holds, and {bounty} new food drops into your beak, as far as it fits. Your next bag looks for a rival carrying enough food. While it looks, your Steal button shows an empty ring. If time runs out before anyone reaches {goal}, you get {prize} extra food at home. You carry up to {cap} food."
+perk.enforcer.line,Hit a bird and win a snack from it. Each snack makes your Steal take {steal} more food.
+perk.enforcer.detail,"Every stun or shove that lands wins you one snack from that bird. Hit a bird that is pecking, or pecked food up in the last {fresh} seconds, and you win one more. Each snack makes your Steal take {steal} more food, up to {cap} snacks. Snacks go away after {secs} seconds with no new one. Your Peck is {peck}% slower."
+perk.thief.line,Steal from the bird with your loot bag for {bounty} extra food. {prize} extra food if time runs out. Carry {cap} food.
+perk.thief.detail,"One rival carries your loot bag, and only you and that bird can see it. Steal from that bird: you grab the food it holds, and {bounty} new food drops into your beak, as far as it fits. Your next bag looks for a rival carrying enough food. While it looks, your Steal button shows an empty ring. If time runs out before anyone reaches {goal}, you get {prize} extra food at home. You carry up to {cap} food."
 perk.slippery.line,Ability slows on you are {pct}% weaker and end {pct}% sooner.
 perk.slippery.detail,Stuns still land in full. Pile and bump slows still apply.
 perk.bulwark.line,Barely budges when shoved.
@@ -96,7 +96,7 @@ perk.hoarder.detail,Carries at least {cap} food.
 perk.featherfoot.line,Bank {pct}% faster. Piles and bumps never slow you.
 perk.featherfoot.detail,"You bank food {pct}% faster, and food piles and bumping into rivals never slow you down."
 perk.spoiler.line,Your Hunt goes after the bird with the most food {x} times more often. Carry {cap} food.
-perk.spoiler.detail,"The bird with the most food at home is {x} times as likely to be hunted. A kill fills your beak with food: you carry up to {cap} food."
+perk.spoiler.detail,"The bird with the most food at home is {x} times as likely to be hunted. A pounce fills your beak with food: you carry up to {cap} food."
 loadout.row.shared,ANY BIRD
 loadout.row.class,{cls} ONLY
 loadout.detail.empty,Tap a move for the details.
@@ -232,15 +232,15 @@ hud.pop.hatch,HATCH!
 hud.pop.poof,POOF!
 hud.pop.fast,FAST!
 hud.pop.hop,HOP!
-hud.pop.robbed,ROB -{n}
+hud.pop.robbed,STOLEN -{n}
 hud.pop.grabbed,+{n}
 hud.pop.push,PUSH
 hud.pop.marked,MARKED!
 hud.pop.lootTake,LOOT +{n}
 hud.pop.hitTake,TAKE +{n}
-hud.pop.debt,OWES x{n}
+hud.pop.debt,SNACKS x{n}
 hud.pop.fresh,FRESH!
-hud.pop.debtCash,PAY UP +{n}
+hud.pop.debtCash,SNACK TIME +{n}
 hud.status.stun,STUN
 hud.status.stuck,STUCK
 hud.status.slow,SLOW
@@ -250,7 +250,7 @@ hud.badge.hidden,HIDDEN
 hud.badge.fast,FAST
 hud.badge.loot,LOOT
 hud.badge.fresh,FRESH
-hud.badge.owe,YOU OWE x{n}
+hud.badge.owe,SNACKS x{n}
 hud.hex.stealAmount,+{n}
 hud.hint.hold.touch,Hold to see the reach · Let go to use it · Slide to the edge to cancel
 hud.hint.hold.pad,Hold to see the reach · Let go to use it · Click the left stick to cancel
@@ -279,6 +279,136 @@ disconnect.rejoining,Rejoining…
 disconnect.rejoinFailed,The match is over or full.
 btn.rejoin,REJOIN
 btn.backToMenu,BACK TO MENU
+lobby.dailyTask.head,TODAY'S TASK
+ramp.locked,LOCKED
+ramp.step.fallback,Step {n}
+ramp.class.locked,{cls} is locked. Next: {objective}
+profile.title,PROFILE
+profile.back,BACK
+profile.notReady,Your profile is not ready yet.
+profile.reroll,NEW NAME
+profile.reroll.hint,"Names are given, not chosen. Roll again for another."
+profile.caption.title,TITLE
+profile.caption.emblem,EMBLEM
+profile.caption.banner,BANNER
+profile.caption.records,RECORDS
+profile.caption.career,CAREER
+profile.caption.recent,RECENT ROUNDS
+profile.caption.bests,PERSONAL BESTS
+profile.caption.byClass,BY CLASS
+profile.recent.empty,Play a round and it shows up here.
+profile.title.none,NO TITLE
+profile.filter.all,ALL
+profile.filter.losing,WHILE LOSING
+profile.records.none,No records yet.
+profile.records.noMatch,Nothing matches that filter.
+profile.record.earned,EARNED
+profile.record.earnedOn,EARNED {day}
+profile.record.best,BEST {value} OF {target}
+profile.record.withTitle,Title: {title}.
+profile.stat.rounds,ROUNDS
+profile.stat.wins,WINS
+profile.stat.grain,GRAIN
+profile.stat.banked,BANKED
+profile.stat.stolen,STOLEN
+profile.stat.rivalsRobbed,RIVALS SWIPED
+profile.best.banked,MOST BANKED
+profile.best.stolen,MOST STOLEN
+profile.best.robbed,MOST SWIPED
+profile.mastery.name,{class} MASTERY {level}
+profile.mastery.meta,"{rounds} ROUNDS, {wins} WINS"
+profile.mastery.next,Best round: {best} banked. {more} more rounds to mastery {next}.
+profile.mastery.max,Best round: {best} banked. Mastery is at its highest.
+profile.mastery.label,{class} {level}
+progression.grain.balance,{n} GRAIN
+progression.results.grain,+{n} Grain
+progression.results.bonus,+{n} bonus
+progression.results.grainBonus,"+{n} Grain, +{bonus} bonus"
+progression.daily.play_a_round.name,Play a Round
+progression.daily.play_a_round.desc,"Finish one round, win or lose."
+progression.daily.bank_5.name,Bank {n}
+progression.daily.bank_5.desc,Bank {n} or more in one round.
+progression.daily.moves_10.name,Use {n} Moves
+progression.daily.moves_10.desc,Use your moves {n} times in one round.
+progression.daily.hits_3.name,Land {n} Hits
+progression.daily.hits_3.desc,Land {n} hits with any move in one round.
+progression.daily.bank_10.name,Bank {n}
+progression.daily.bank_10.desc,Bank {n} or more in one round.
+progression.goal.bank_total.name,Bank {n}
+progression.goal.bank_total.desc,Bank {n} total this week.
+progression.goal.play_rounds.name,Play {n} Rounds
+progression.goal.play_rounds.desc,Play {n} rounds this week.
+progression.goal.use_moves.name,Use {n} Moves
+progression.goal.use_moves.desc,Use your moves {n} times this week.
+progression.goal.land_hits.name,Land {n} Hits
+progression.goal.land_hits.desc,Land {n} hits with any move this week.
+progression.goal.good_rounds.name,{n} Good Rounds
+progression.goal.good_rounds.desc,Bank {bar} or more in {n} rounds this week.
+progression.goal.class_mission.name,Class Mission
+progression.goal.class_mission.desc,Play {n} rounds as {class} this week.
+progression.ramp.first_cluck.name,First Cluck
+progression.ramp.first_cluck.objective,Bank {n} food in total.
+progression.ramp.getting_robbed.name,Fill the Coop
+progression.ramp.getting_robbed.objective,Bank {n} food in total.
+progression.ramp.your_loadout.name,Sticky Beak
+progression.ramp.your_loadout.objective,Steal {n} food from rivals.
+progression.ramp.other_chickens.name,Other Chickens
+progression.ramp.other_chickens.objective,Play one round with each new bird.
+progression.record.full_coop.name,Full Coop
+progression.record.full_coop.desc,Bank {n} in a single round.
+progression.record.the_unbanked.name,The Unbanked
+progression.record.the_unbanked.desc,Win a round banking under {n}.
+progression.record.featherweight_hauler.name,Featherweight Hauler
+progression.record.featherweight_hauler.desc,Bank {n} in a single round as Speedy.
+progression.record.devoted.name,Devoted
+progression.record.devoted.desc,Reach mastery {n} on any class.
+progression.record.whole_flock.name,Whole Flock
+progression.record.whole_flock.desc,Win a round with every class.
+progression.record.three_time_thief.name,Three-Time Thief
+progression.record.three_time_thief.desc,Steal from {n} different rivals in one round as Warrior.
+progression.record.highway_hen.name,Highway Hen
+progression.record.highway_hen.desc,Steal {n} in a single round as Sneaky.
+progression.record.empty_beak.name,Empty Beak
+progression.record.empty_beak.desc,Steal more than you bank in one round as Sneaky.
+progression.record.group.foraging,Foraging
+progression.record.group.thievery,Thievery
+progression.record.group.denial,Denial
+progression.record.group.mastery,Mastery
+progression.banner.barnwood,Barnwood
+progression.banner.harvest,Harvest
+progression.banner.midnight,Midnight
+progression.ramp.head,OPEN MORE BIRDS
+progression.ramp.step,STEP {n} OF {total}
+progression.ramp.line,{name}: {objective}
+progression.ramp.done,ALL BIRDS OPEN
+progression.ramp.offer.objective,Play a round as a bird marked NEW.
+progression.ramp.new,NEW
+progression.ramp.kit.progress,{done} OF {total} BIRDS TRIED
+progression.kit.bully,Bully
+progression.kit.enforcer,Enforcer
+progression.kit.hoarder,Hoarder
+progression.kit.bulwark,Bulwark
+progression.kit.slippery,Slippery
+progression.kit.featherfoot,Featherfoot
+progression.kit.spoiler,Spoiler
+progression.kit.thief,Thief
+progression.locked.kit,{kit} is locked. Next: {objective}
+progression.locked.kit.queue,{kit} is locked. Play a round as {prev} first.
+progression.locked.kit.wait,{kit} is locked. Play a round as a NEW bird first.
+progression.locked.class,{class} is locked. Next: {objective}
+progression.week.head,THIS WEEK
+progression.goal.line,{done}/{target}
+progression.goal.reward,+{n} Grain
+progression.goal.tier.reached,STEP {tier} DONE. NEXT AT {target}
+progression.goal.complete,ALL DONE
+progression.goal.classMission.label,CLASS MISSION
+progression.goal.classMission.line,Play {target} rounds as {class}: {done}/{target}
+progression.week.summary,{done} OF {total} GOALS DONE
+progression.chip.done,DONE
+progression.daily.reward,+{n} Grain
+progression.daily.card,{name}: {reward}
+progression.identity.grain,{n} GRAIN
+progression.grain.total,TOTAL GRAIN
 btn.balanceEditor,BALANCE EDITOR
 dev.balance.title,BALANCE EDITOR: this device only
 dev.balance.close,CLOSE

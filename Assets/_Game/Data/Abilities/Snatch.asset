@@ -35,3 +35,4 @@ MonoBehaviour:
   SnatchRange: 5.16
   StealAmount: 5
   KnockbackStrength: 0
+  _unlockKey: ability.snatch

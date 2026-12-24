@@ -31,3 +31,4 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 256
   SidestepImpulse: 11
+  _unlockKey: ability.feint

@@ -56,7 +56,7 @@ namespace CluckWars.Balance
         private const int ExactPiles = 4;
         private const float DetourFactor = 1.25f;
         /// <summary>Walk to a far pile with a Speed burst when it is at least this many metres.</summary>
-        private const float SprintMetres = 6f;
+        private const float SprintMetres = BotController.MinSprintWorthDistance;
 
         private readonly int _seat;
         private readonly PolicyParams _p;
