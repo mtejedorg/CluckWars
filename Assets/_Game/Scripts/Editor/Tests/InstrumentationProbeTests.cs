@@ -8,7 +8,7 @@ using UnityEngine;
 namespace CluckWars.Tests
 {
     /// <summary>
-    /// Test-session instrumentation items 2-5 (docs/TEST_SESSION_PLAN_2026-10.md §2): the hitch classifier and its
+    /// Test-session instrumentation items 2-5 (the plan on backlog item BL-336 §2): the hitch classifier and its
     /// percentile window, the Sync heartbeat line (ordering + fixed decimals) and its tick-boundary rule, the Visual
     /// probe's classification rules and line text, and the first-use marks. The merge script parses these lines.
     /// </summary>

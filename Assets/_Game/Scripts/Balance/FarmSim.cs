@@ -144,7 +144,9 @@ namespace CluckWars.Balance
                 if (_rules.Event == FarmFoodEvent.GoldenPile)
                     _left[OracleMapSO.CentreIndex] += _rules.GoldenPileFood;
                 else if (_rules.Event == FarmFoodEvent.Restock)
-                    for (int p = 0; p < _left.Length; p++) _left[p] += _rules.RestockFood;
+                    for (int p = 0; p < _left.Length; p++)
+                        _left[p] += CluckWars.Gameplay.RestockRules.AmountFor(p == OracleMapSO.CentreIndex, _map.Places[p].Kind == OraclePlaceKind.Personal,
+                                                                            _rules.RestockContestedFood, _rules.RestockCentreFood);
             }
 
             private void Step(int s)

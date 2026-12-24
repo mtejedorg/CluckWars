@@ -116,7 +116,9 @@ namespace CluckWars.UI
 
         private void RefreshMatchEnd(GameManager gm)
         {
-            bool show = gm != null && gm.State == MatchState.Ended;
+            // BL-318: the screen waits out the bank grace, so banner, podium and rows come from the same frozen totals.
+            bool show = gm != null && gm.State == MatchState.Ended &&
+                        (_matchEndPopulated || BaseDepositRules.ResultsReady(gm.SecondsSinceEnd));
             UiElements.SetShown(_matchEndOverlay, show);
             RefreshGrainLine(show);
             if (!show)
@@ -186,7 +188,7 @@ namespace CluckWars.UI
 
         private void PopulateMatchEnd(GameManager gm)
         {
-            var ranked = MatchStandings.Ranked(CollectStandings(), gm.WinnerCorner);
+            var ranked = MatchStandings.Ranked(CollectStandings(gm.EndTotals), gm.WinnerCorner);
             int[] places = MatchStandings.Places(ranked);
             int winnerIdx = ranked.FindIndex(e => e.Corner == gm.WinnerCorner);
             if (gm.WinnerCorner >= 0 && winnerIdx < 0)
@@ -196,8 +198,8 @@ namespace CluckWars.UI
             bool draw = MatchStandings.IsDraw(ranked);
             bool hasWinner = gm.WinnerCorner >= 0 && winnerIdx >= 0 && !draw;
             var winner = hasWinner ? ranked[winnerIdx] : default;
-            // The crown rides the centre step's bird; Ranked puts the declared winner there unless someone
-            // out-banked them (not a real outcome: GameManager names the most food), then nobody is crowned.
+            // The crown rides the centre step's bird; Ranked always puts the declared winner there, even when a
+            // rival banked past them in the grace after the end (BL-318).
             // A tie for 1st nothing visible settles crowns EVERY tied-1st bird (Maestro, round 4): "TIED AT THE TOP!".
             bool[] crowned = MatchStandings.Crowned(ranked, gm.WinnerCorner);
             for (int slot = 0; slot < _crownSlots.Length; slot++)
@@ -249,7 +251,7 @@ namespace CluckWars.UI
                 else
                 {
                     int target = Mathf.Max(1, _matchConfig.FoodTargetToWin);
-                    bool reached = hasWinner && MatchStandings.GoalReached(winner.Total, target);
+                    bool reached = MatchStandings.GoalNoteSaysReached(hasWinner, gm.EndedOnTarget);
                     _meTargetNote.style.display = DisplayStyle.Flex;
                     _meTargetNote.text = UiText.Format(
                         reached ? UiKeys.PostmatchTargetReached : UiKeys.PostmatchTargetTimeout, ("n", target));
@@ -540,7 +542,7 @@ namespace CluckWars.UI
         /// One entry per base that a chicken stands on or that banked food (a player who left keeps
         /// their score; an unclaimed corner in a 2-3 player match does not get a row of zeros).
         /// </summary>
-        private static List<MatchStandings.Entry> CollectStandings()
+        private static List<MatchStandings.Entry> CollectStandings(IReadOnlyDictionary<int, float> endTotals)
         {
             var bases = PlayerBase.ActiveBases;
             var list  = new List<MatchStandings.Entry>(bases.Count);
@@ -552,10 +554,13 @@ namespace CluckWars.UI
                 if (!MatchStandings.Listed(c != null, b.FoodTotal)) continue;
                 string plateName = string.Empty, plateTitleKey = string.Empty;
                 if (c != null) c.TryReadPlate(out plateName, out plateTitleKey);
+                // A corner with no end-moment snapshot falls back to its live total.
+                float atEnd = endTotals.TryGetValue(b.CornerIndex, out float snapshot) ? snapshot : b.FoodTotal;
                 list.Add(c != null
                     ? new MatchStandings.Entry(b.CornerIndex, b.FoodTotal, GetKillsForCorner(b.CornerIndex),
-                        c.HasInputAuthority, c.IsBot, c.Class, plateName: plateName, plateTitleKey: plateTitleKey)
-                    : new MatchStandings.Entry(b.CornerIndex, b.FoodTotal, 0, false, false, ChickenClass.Warrior, hasChicken: false));
+                        c.HasInputAuthority, c.IsBot, c.Class, plateName: plateName, plateTitleKey: plateTitleKey, endTotal: atEnd)
+                    : new MatchStandings.Entry(b.CornerIndex, b.FoodTotal, 0, false, false, ChickenClass.Warrior, hasChicken: false,
+                        endTotal: atEnd));
             }
             return list;
         }

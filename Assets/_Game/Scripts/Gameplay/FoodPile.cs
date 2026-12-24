@@ -206,8 +206,8 @@ namespace CluckWars.Gameplay
 
         /// <summary>
         /// Set by <c>MapGenerator</c> via <c>onBeforeSpawned</c> on the arena-centre pile only, so every peer
-        /// agrees from tick zero which pile is "the prize". Visual-only (Phase 8 C S1: <c>FoodPileVisuals</c>
-        /// draws the warm ground glow under it); no gameplay rule reads it.
+        /// agrees from tick zero which pile is "the prize". <c>FoodPileVisuals</c> draws the warm ground glow under it
+        /// (Phase 8 C S1), and the Restock event gives it more than a contested pile (<see cref="RestockRules"/>).
         /// </summary>
         [Networked] public bool IsCentre { get; set; }
 

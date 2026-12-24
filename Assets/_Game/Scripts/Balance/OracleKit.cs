@@ -62,8 +62,10 @@ namespace CluckWars.Balance
         public float EventSecondsLeft;
         /// <summary>Added to the centre pile.</summary>
         public float GoldenPileFood;
-        /// <summary>Added to every pile.</summary>
-        public float RestockFood;
+        /// <summary>Added to each contested pile by the Restock event (<see cref="CluckWars.Gameplay.RestockRules"/>).</summary>
+        public float RestockContestedFood;
+        /// <summary>Added to the centre pile by the Restock event; personal piles get nothing.</summary>
+        public float RestockCentreFood;
         /// <summary>Move-speed factor while standing in reach of a non-empty pile; zero or less means 1 (no slow).</summary>
         public float PileSlowFactor;
     }

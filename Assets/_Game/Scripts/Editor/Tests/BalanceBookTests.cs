@@ -190,14 +190,19 @@ namespace CluckWars.Tests
             int maxPlayers = _match.MaxPlayers;
             var mode = _match.TargetingMode;
             var classes = Ability("Snatch").AllowedClasses;
-            var verdict = _book.Evaluate("{\"schema\":1,\"assets\":{\"MatchConfig\":{\"MaxPlayers\":8,\"TargetingMode\":1,\"LoadoutMode\":1}," +
+            int bounty = _match.SpoilerBounty;
+            float deathStun = _match.DeathStunSeconds;
+            var verdict = _book.Evaluate("{\"schema\":1,\"assets\":{\"MatchConfig\":{\"MaxPlayers\":8,\"TargetingMode\":1,\"LoadoutMode\":1," +
+                                         "\"SpoilerBounty\":" + (bounty + 1) + ",\"DeathStunSeconds\":" + ((int)deathStun + 1) + "}," +
                                          "\"Snatch\":{\"AllowedClasses\":1},\"Thief\":{\"Subclass\":1}}}", "t");
             Assert.IsTrue(verdict.IsAccepted);
             Assert.IsTrue(_book.Apply(verdict, BalanceOrigin.Remote));
             Assert.AreEqual(maxPlayers, _match.MaxPlayers);
             Assert.AreEqual(mode, _match.TargetingMode);
             Assert.AreEqual(classes, Ability("Snatch").AllowedClasses);
-            Assert.AreEqual(5, verdict.Ignored.Count, string.Join(" | ", verdict.Ignored));
+            Assert.AreEqual(bounty, _match.SpoilerBounty);
+            Assert.AreEqual(deathStun, _match.DeathStunSeconds);
+            Assert.AreEqual(7, verdict.Ignored.Count, string.Join(" | ", verdict.Ignored));
             Assert.AreEqual(BalanceBook.BaselineHash, _book.Hash, "a delta with nothing accepted is the baseline");
         }
 
