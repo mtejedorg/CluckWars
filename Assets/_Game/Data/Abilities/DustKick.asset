@@ -34,3 +34,4 @@ MonoBehaviour:
   RearArcAngle: 75
   SlowFactor: 0.55
   SlowSeconds: 2.5
+  _unlockKey: ability.dust_kick

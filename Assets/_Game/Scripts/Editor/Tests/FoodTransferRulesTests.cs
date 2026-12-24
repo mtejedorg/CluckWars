@@ -519,7 +519,7 @@ namespace CluckWars.Tests
                         flush.IndexOf("_pendingBaseFood = 0f", System.StringComparison.Ordinal), "an invalid base returns the food before the counter is zeroed (R-5)");
 
             string add = Body(BasePath, "public void RPC_AddFood(");
-            Assert.AreEqual(2, Regex.Matches(add, @"banked: false, Id, requestId\)").Count, "both refusals bounce");
+            Assert.AreEqual(3, Regex.Matches(add, @"banked: false, Id, requestId\)").Count, "every refusal bounces");
             Assert.AreEqual(1, Regex.Matches(add, @"banked: true, Id, requestId\)").Count);
             Assert.Less(add.IndexOf("FoodTotal += amount", System.StringComparison.Ordinal),
                         add.IndexOf("banked: true", System.StringComparison.Ordinal));

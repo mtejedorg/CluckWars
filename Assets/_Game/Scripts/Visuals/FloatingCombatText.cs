@@ -41,7 +41,7 @@ namespace CluckWars.Visuals
         /// <summary>
         /// Corn glyph used by the cargo popups (§3.2's <c>-5 🌽</c>). Kept as one named
         /// constant because the built-in <c>TextMesh</c> font falls back to a system font
-        /// for emoji: <see cref="ChickenNameplate"/> already ships ☠/🌱/🐌 this way, but if
+        /// for emoji: <see cref="ChickenNameplate"/> already ships X/🌱/🐌 this way, but if
         /// a target device tofus this glyph, blanking it here fixes every cargo popup at
         /// once instead of hunting call sites.
         /// </summary>
@@ -233,7 +233,7 @@ namespace CluckWars.Visuals
 
         /// <summary>
         /// The cargo popup for <paramref name="controller"/>'s change of <paramref name="delta"/>: on the
-        /// owner's own screen it is the catalog word (<c>ROB -n</c> / <c>+n</c>, D7b), everywhere else the
+        /// owner's own screen it is the catalog word (<c>STOLEN -n</c> / <c>+n</c>, D7b), everywhere else the
         /// unchanged <see cref="SpawnCargoDelta"/>. Exactly one pop per event on any peer.
         /// </summary>
         public static void SpawnCargoPop(ChickenController controller, Vector3 worldPos, float delta)

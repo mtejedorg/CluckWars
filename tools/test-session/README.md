@@ -1,6 +1,6 @@
 # tools/test-session - multi-device test-session collection
 
-Collection tooling for the session in `docs/TEST_SESSION_PLAN_2026-10.md`. No game code. Works in
+Collection tooling for the session in the plan on backlog item BL-336. No game code. Works in
 PowerShell 7 and Windows PowerShell 5.1 (`powershell -ExecutionPolicy Bypass -File ...` if scripts are blocked).
 Everything is UTC and lands in `Captures/session-<yyyyMMdd-HHmmss>/` (git-ignored).
 

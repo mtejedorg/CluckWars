@@ -48,11 +48,11 @@ An upper assembly may reference lower ones, never the reverse. Editor tools (`As
 | Assembly | Defined in (`Scripts/`) | Folders attached by `.asmref` | References | Woven by Fusion | `.cs` files |
 |---|---|---|---|---|---|
 | `CluckWars.Core` | `Logging` | `Bootstrap`, `Diagnostics/Shared`, `Geometry`, `Injection`, `Localization`, `Services` | Zenject; prebuilt: Zenject-usage.dll | no | 28 |
-| `CluckWars.Gameplay` | `Gameplay` | `Abilities`, `Audio`, `Balance`, `Networking`, `Settings` | CluckWars.Core, Fusion.Unity, Zenject, Unity.AI.Navigation | yes | 216 |
-| `CluckWars.Presentation` | `Visuals` | `Input`, `UI` | CluckWars.Core, CluckWars.Gameplay, Fusion.Unity, Zenject, Unity.InputSystem, Unity.RenderPipelines.Core.Runtime, Unity.RenderPipelines.Universal.Runtime, UnityEngine.UI | yes | 156 |
+| `CluckWars.Gameplay` | `Gameplay` | `Abilities`, `Audio`, `Balance`, `Networking`, `Progression`, `Settings` | CluckWars.Core, Fusion.Unity, Zenject, Unity.AI.Navigation | yes | 255 |
+| `CluckWars.Presentation` | `Visuals` | `Input`, `UI` | CluckWars.Core, CluckWars.Gameplay, Fusion.Unity, Zenject, Unity.InputSystem, Unity.RenderPipelines.Core.Runtime, Unity.RenderPipelines.Universal.Runtime, UnityEngine.UI | yes | 161 |
 | `CluckWars.Diagnostics` | `Diagnostics` | `AbilityLab` | CluckWars.Core, CluckWars.Gameplay, CluckWars.Presentation, Fusion.Unity, Zenject, Unity.InputSystem | yes | 33 |
-| `CluckWars.App` | `App` | `Installers` | CluckWars.Core, CluckWars.Gameplay, CluckWars.Presentation, CluckWars.Diagnostics, Fusion.Unity, Zenject, Unity.Services.Core, Unity.Services.Authentication, Unity.Services.Multiplayer, Unity.Services.RemoteConfig | yes | 5 |
-| `Assembly-CSharp-Editor` | built-in (any `Editor` folder) | - | all `autoReferenced` assemblies | no | 342 |
+| `CluckWars.App` | `App` | `Installers` | CluckWars.Core, CluckWars.Gameplay, CluckWars.Presentation, CluckWars.Diagnostics, Fusion.Unity, Zenject, Unity.Services.Core, Unity.Services.Authentication, Unity.Services.Multiplayer, Unity.Services.RemoteConfig | yes | 6 |
+| `Assembly-CSharp-Editor` | built-in (any `Editor` folder) | - | all `autoReferenced` assemblies | no | 366 |
 | `Assembly-CSharp` | built-in (everything else) | - | all `autoReferenced` assemblies | yes | 0 |
 
 `.cs` counts cover `Assets/_Game` only. `AssembliesToWeave` in `Assets/Photon/Fusion/Resources/NetworkProjectConfig.fusion`: `Fusion.Unity`, `Assembly-CSharp`, `Assembly-CSharp-firstpass`, `Fusion.Addons.Physics`, `Fusion.Addons.FSM`, `CluckWars.Gameplay`, `CluckWars.Presentation`, `CluckWars.Diagnostics`, `CluckWars.App`.
@@ -98,20 +98,21 @@ Per-folder `.cs` counts (every folder under `Assets/_Game/Scripts` that holds a 
 | `Bootstrap` | `CluckWars.Core` | 1 |
 | `Diagnostics` | `CluckWars.Diagnostics` | 28 |
 | `Diagnostics/Shared` | `CluckWars.Core` | 9 |
-| `Editor` | `Assembly-CSharp-Editor` | 19 |
-| `Editor/Tests` | `Assembly-CSharp-Editor` | 315 |
-| `Gameplay` | `CluckWars.Gameplay` | 105 |
+| `Editor` | `Assembly-CSharp-Editor` | 20 |
+| `Editor/Tests` | `Assembly-CSharp-Editor` | 338 |
+| `Gameplay` | `CluckWars.Gameplay` | 114 |
 | `Gameplay/Session` | `CluckWars.Gameplay` | 2 |
 | `Geometry` | `CluckWars.Core` | 1 |
 | `Injection` | `CluckWars.Core` | 1 |
 | `Input` | `CluckWars.Presentation` | 15 |
-| `Installers` | `CluckWars.App` | 2 |
+| `Installers` | `CluckWars.App` | 3 |
 | `Localization` | `CluckWars.Core` | 2 |
 | `Logging` | `CluckWars.Core` | 4 |
 | `Networking` | `CluckWars.Gameplay` | 5 |
+| `Progression` | `CluckWars.Gameplay` | 30 |
 | `Services` | `CluckWars.Core` | 10 |
 | `Settings` | `CluckWars.Gameplay` | 2 |
-| `UI` | `CluckWars.Presentation` | 55 |
+| `UI` | `CluckWars.Presentation` | 60 |
 | `Visuals` | `CluckWars.Presentation` | 86 |
 <!-- END GENERATED: script-folders -->
 
@@ -150,6 +151,10 @@ Non-script file counts by folder (depth 3):
 | `Data/Abilities/Passives` | 9 `.asset` |
 | `Data/Balance` | 2 `.asset` |
 | `Data/Classes` | 4 `.asset` |
+| `Data/Progression` | 1 `.asset` |
+| `Data/Progression/Goals` | 6 `.asset` |
+| `Data/Progression/Ramp` | 4 `.asset` |
+| `Data/Progression/Records` | 8 `.asset` |
 | `Editor` | 8 `.cs` |
 | `Materials` | 1 `.mat` |
 | `Prefabs` | 6 `.prefab` |
@@ -178,9 +183,10 @@ Non-script file counts by folder (depth 3):
 | `Scripts/Networking` | Gameplay | `INetworkService` (all Fusion runner lifecycle), `PlayerNetworkInput` (the per-tick input struct; its aim byte is always 0 since 2026-11-20), `AimRules` (aim decode, the soft-lock pick; no device aims any more), `DisconnectRules`, `NetworkProtocol` (the one `Version` integer that is part of the Photon app version; bumped by hand with every networked layout or RPC signature change, ARCH-NET-21) |
 | `Scripts/Audio` | Gameplay | `IAudioService` with `UnityAudioService` / `NullAudioService`, `AudioTicker`, `SfxId`, `AudioRegistrySO`, `UiAudioSO`, `ProceduralAudioBank`, `MissingSfxReporter` |
 | `Scripts/Balance` | Gameplay | The Balance Oracle, which reports and proposes and never blocks (decision 2026-11-20): `OracleMapSO` (the shipped arena baked as data, built by `Editor/OracleMapBaker`), `OraclePaths` (wall-aware shortest paths for the bake), `OracleKit` and `OracleKits` (assets resolved to kits, through `BalanceBook.Preview` copies for a proposal), `FarmSim` (fixed-tick farming run on the baked map), `OracleRunner` (economy per kit, Spoiler and Thief tables), `SneakyTables`, `OracleReport`, `OracleReferenceSO` (the accepted reference the drift guard compares to), `OracleSweep` (food sweep per pile setup), `OracleSolver` (proposes free values as a balance delta), `FoodRules` (the starting pile food rules); the match simulator (CODE-DESIGN-01): `MatchSim` (seeded four-chicken match on the baked map), `MatchSight` (the bot sight rule the simulator shares), `MatchCombat` (casts, contact, shoves and the timer tie-break), `MatchStats` (per-seat counters), `MatchPolicy` (the `IMatchPolicy` a seat decides with), `FarmOnlyPolicy` (the farming policy), `ScriptedPolicy` (P0, the policy that calls the game's own bot functions), `UtilityPolicy` (P1, a scored policy), `MatchRunner` (runs designs and populations over seeds), `MatchReport` (the match report and its sensitivity tables), `MatchWhatIf` (the what-if report: named schema-1 deltas run against the baseline with the same seeds, read-only; a delta may carry `"roster"`, a swap of a passive for an unregistered one), `OracleRoster` (that roster swap: lets `Enforcer` take a seat; BL-222), `MatchSweep` (the sensitivity sweep and robustness tags), `MatchSolverTerm` (the guarded match term of the solver), `OracleNav` (wall-aware steering on the baked map), `MatchRng` (seeded streams), `MatchKit` and `MatchKits` (kits with their declared ability facts, read through `BalanceBook.Preview` copies); the live-ops balance layer: `BalanceBook` (holds and applies a server-published delta), `BalanceJson` (strict reader), `BalanceRefresher` (boot cache + background fetch), `BalanceCache`, `BalanceSourceChoice`; the dev-tools-only local path (ARCH-DATA-14): `BalanceBook.Local.cs` (partial, local apply entry points), `BalanceLocalOverride` (apply window, stored/applied state), `BalanceLocalStore` (dev-only local file), `BalanceSctCheck` (the oracle's before and after numbers for a local apply, with the `OracleMapSO` the book was handed; reports, never blocks) |
+| `Scripts/Progression` | Gameplay (by `.asmref`; rules ARCH-PRG-01 to ARCH-PRG-07) | The meta layer, 30 files, no Fusion types: the event contract (`IMatchEventSink`, `GuardedMatchEventSink`, `NullMatchEventSink`, `MatchTracker`, `ProfileEvent`), the profile and its store (`ProgressionService` / `IProgressionService`, `ProgressionLedger`, `ProgressionIdentity`, `IdentityFold`, `JournalStore`, `NameGenerator`, `NameplateComposer`), the rules (`ProgressionRules`, `MasteryRules`, `ProgressionUnlocks`, `UnlocksFold`, `UnlockKeyTable`), the round hand-off (`RoundOutcome`, `RoundTypes`), the public plate rule (`PublicNameplateRules`: which title a rival sees), the onboarding ramp (`RampController`, `RampStepSO`; step 4 offers kits, ARCH-PRG-06) and goals (`GoalRotation`, `GoalTemplateSO`, `DailyTask`), `RecordDefinitionSO`, `ProgressionConfigSO`, `IAbilityCategoryIndex`. The menu side is in `Scripts/UI` (`MenuUiController.Progression.cs`, `ProfileController.cs`, `ProgressionText.cs`); assets in `Data/Progression` |
 | `Scripts/Settings` | Gameplay | `PlayerPreferences` (persisted display options, the `KeyboardScheme` choice and the dev-tools gate), `LastSetup` (last committed menu choices) |
 | `Scripts/Visuals` | Presentation (asmdef) | Local-only presentation: chicken visuals/VFX/animator/nameplates/badges, telegraphs and range overlays, `StatusEffects` table, `FeedbackTuning`, `FeedbackPaletteSO`, `MatchCamera`, fence fade, surround haze (`CWHazeFeature`, `SurroundHazeMapSO`), Death Mark screen pass (`MarkScreenFeature`), rival indicators and the floor arrows (`RivalIndicator`, `FloorRivalArrows`, `FloorArrowRules`, `MarkedTargetArrowRules`), the Death Mark / Hunt hunter feedback (`MarkFeedback`, `HuntBrackets`, `HuntRules`), the Thief loot mark feedback (`LootFeedback`, `LootPresentationRules`, `LootHexRules`), the Warrior kits' feedback (`WarriorFeedback`, `WarriorFeedbackRules`), `HudControlZones`, per-beat `*BeatRules`, `OwnSoundRules`, `ChickenModelPresenter` |
-| `Scripts/UI` | Presentation | UI Toolkit controllers (`MenuUiController` and its partials, `MatchOverlaysController` and its partials, `MatchHudController`, `MarkHudController` and its partials `MarkHudController.Loot` and `MarkHudController.Warrior`), `CoinBagGlyph` (the loot bag drawn by code), `UiElements`, ability icon/palette mapping, pure layout/flow rules (`MatchStandings`, `WaitingRoomRules`, `SafeAreaPadding`, `OrientationPolicy`), `DebugHud`, and `MatchHud` (a UGUI canvas built in code for the hit flash and the comeback banner) |
+| `Scripts/UI` | Presentation | UI Toolkit controllers (`MenuUiController` and its partials, including `MenuUiController.Progression.cs`, with `ProgressionText` (pure: the progression texts, from `UiKeys`) and `PublicPlateBridge` (hands the local plate to `ISessionSelectionService`), with `ProfileController` for `Assets/UI/Profile.uxml`, `MatchOverlaysController` and its partials, `MatchHudController`, `MarkHudController` and its partials `MarkHudController.Loot` and `MarkHudController.Warrior`), `CoinBagGlyph` (the loot bag drawn by code), `UiElements`, ability icon/palette mapping, pure layout/flow rules (`MatchStandings`, `WaitingRoomRules`, `RampTileRules` (the top-left mark of a class tile: LOCKED, NEW or the mastery ring), `SafeAreaPadding`, `OrientationPolicy`), `DebugHud`, and `MatchHud` (a UGUI canvas built in code for the hit flash and the comeback banner) |
 | `Scripts/Input` | Presentation | `IInputProvider` and its providers (`KeyboardInputProvider`, `GamepadInputProvider`, `TouchInputProvider`, `CompositeInputProvider`); `TouchControlsController` and its `.Hud` partial; pure input and hex rules (`JoystickRules`, `HoldCancelRules`, `PeckLongPressRules` (tap pecks, long press flips Auto-Peck), `HudLayoutRules` (slot roles, per-device strip arrangement, hex tilt), `CasterStunCountdownRules`, `EggPhaseHexRules`, `HuntHexRules`, `PeckCastHexRules` (the Peck hex fill over the cast)) |
 | `Scripts/Diagnostics` | Diagnostics (asmdef) | `AutoTestDriver` (+ `.Aura`, `.Mark`, `.Warrior` partials), `AutoTestArgs`, `AutoTestConfig`, `AutoPlayBrain`, `AutoPlayInputProvider`, `FighterTactics` (pure: the fighter auto-play personality), `SimClock` (also holds `TickCadence`; the simulation-time clock of the auto-play and the probes), `InvariantProbe` / `RoundInvariants`, `PerfProbe` / `PerfRules`, `VisualProbe` / `VisualScanRules`, `UiLayoutProbe` / `UiLayoutRules` / `UiLayoutAllowList`, `SyncHeartbeat` / `SyncHeartbeatFormat`, `SessionStamp`, `DevBalanceEditor` (dev-only UI Toolkit local balance editor, implements `IDevBalanceEditor`; bound in `InstallDiagnostics`), `DevBuildStamp` (dev-only UI Toolkit overlay, version + build number bottom-right; bound in `ProjectInstaller.InstallDiagnostics`), `MenuShotsDriver`, `DebugHudSpawner`, `RevealBreadcrumbs`, `DiagnosticsObjects` (keeps a probe alive across scene loads) |
 | `Scripts/AbilityLab` | Diagnostics | The Ability Lab dev scene: `AbilityLabBootstrapper`, `AbilityLabPanel`, `AbilityLabHud`, `AbilityLabDummy`, `AbilityLabLoadout` |
@@ -196,16 +202,16 @@ Non-script file counts by folder (depth 3):
 | Match lifecycle and flow | `GameManager` (match state machine, timer, win check; spawned from `Assets/_Game/Prefabs/GameManager.prefab` by `MatchBootstrapper`), `MatchState`, `MatchBootstrapper` (match entry point in `Game.unity`), `MatchSignals`, `MatchFlowRules`, `MatchBackRules`, `MatchPresentationRules`, `MatchSummaryLines`, `MatchEventKind`, `ComebackRules`, `RoundTeleportRules`, `RoundStartCooldownRules`, `LocalJoinClock`, `ArenaReadiness`, `ArenaWarmup`, `ISessionSelectionService` and `SessionSelectionService` (both in `Gameplay/Session/`) |
 | Match telemetry | `MatchTelemetry` (pure formatting of the `steal`, `peckcut`, `kill` and `contact` lines under the `Telemetry` source tag; BL-208) |
 | Spawn corners and player identity | `CornerAssignment`, `CornerSlotRules`, `SpawnPlacement`, `PlayerColors` |
-| The chicken | `ChickenController` (motion, control windows, RPC entry points, `Local` / `LocalDriven`), `ChickenCargo`, `ChickenHitSteal`, `EnforcerDebts`, `ChickenCombat` (execute removal/respawn; hosts `SenderLatency` / `PeerLatency`), `ChickenMovement`, `ChickenTraversal`, `ChickenCapsule`, `ChickenMatchStats`, `ChickenLocalEvents`, `EventEdge`, `ListenerList`, `ControlState`, `EffectWindow`, `ContactHysteresis`, `RecentPositions`, `LocalChickenRules`, `IChickenModelPresenter`, `Doppelganger`, `SilentCargoWrite` |
+| The chicken | `ChickenController` (motion, control windows, RPC entry points, `Local` / `LocalDriven`), `ChickenCargo`, `ChickenHitSteal`, `EnforcerDebts`, `ChickenCombat` (execute removal/respawn; hosts `SenderLatency` / `PeerLatency`), `ChickenMovement`, `ChickenTraversal`, `ChickenCapsule`, `ChickenMatchStats`, `ChickenLocalEvents`, `EventEdge`, `ListenerList`, `ControlState`, `EffectWindow`, `ContactHysteresis`, `RecentPositions`, `LocalChickenRules`, `IChickenModelPresenter`, `Doppelganger`, `SilentCargoWrite`, `ChickenController.Plate.cs` (the logic of the public plate, the title a rival sees: stamp, read, fit; its two `[Networked]` fields are declared in `ChickenController.cs`, ARCH-NET-21) |
 | Chicken classes | `ChickenClass` (the enum), `ChickenClassInfo` (holds `ChickenClasses`), `ChickenStatsSO`, `ChickenClassRegistrySO` |
 | Ability runtime | `AbilityController` (slots, cooldowns, `LoadoutCodes`), `AbilityRegistrySO`, `AbilityActivationRules`, `AbilityAimForward`, `AbilityRunRules`, `AbilityEffectStack`, `AbilityCue`, `AbilityZone`, `AreaEffectRules`, `ZoneDiscMesh`, `FixedKit`, `PreEquippedLoadout`, `LoadoutClaimRules`, `PeckChainRules`, `PeckCastRules` (the Peck cast: when it ends naturally, when a stun or shove cuts it; pure), `TargetCooldowns`, `JumpResolver`, `LootMark` (the Thief's loot mark rules, shared with the match simulator) |
 | Warrior identity rules (BL-222, BL-226; both kits ship) | `HitStealRules` (the Bully's take on a Stun, Shove or Slow that affected a rival, and its per-victim lock), `BiteRules` (the Enforcer's fresh window: a hit on a rival that pecked within it takes no food and adds one extra debt), `DebtRules` (the Enforcer's per-enemy debts, which inflate its Steal); pure, shared by the simulator and the game. The game side: `HitAffectRules` (the one "did this Stun or Shove affect the rival" test; the caster runs it over the victim's replicated state), `HitStealLedger` (the Bully's per-victim lock, authority-local), `ChickenHitSteal` (the `NetworkBehaviour` that asks the victim for the hit-steal food through `ChickenCargo.StealFrom`), `DebtBook` (one debt slot and its pure moves over `DebtRules`), `EnforcerDebts` (the `NetworkBehaviour` holding the Enforcer's replicated per-rival debts, the fresh-hit bite and the debt cash), `FreshSpendBook` (which fresh state of a rival an Enforcer already bit; authority-local) |
 | Death Mark (Assassin execute) | `AssassinExecute`, `ExecuteRules`, `ExecuteRespawnRules`, `MarkPickRules` |
 | Thief loot mark | `ThiefLoot` (the `NetworkBehaviour` on the chicken: networked mark, state, age timer and the `LootTakenEventId` one-shot; runs only for a Thief), `MarkedStealBook` (the Thief's ledger of the one open marked steal; pure) |
-| Food, bases and transfers | `FoodPile`, `PlayerBase`, `FoodTransferRules` (holds `FoodRequests`), `PendingStealLedger`, `StealMath`, `StealRules`, `BaseDepositRules`, `BaseKeepOutRules`, `BaseWallRules`, `PileFootprintShape` |
+| Food, bases and transfers | `FoodPile`, `PlayerBase`, `FoodTransferRules` (holds `FoodRequests`), `PendingStealLedger`, `StealMath`, `StealRules`, `BaseDepositRules`, `BaseKeepOutRules`, `BaseWallRules`, `PileFootprintShape`, `RestockRules` (pure rule of the Restock comeback event: what each pile gets back and which piles are personal; `GameManager`, `MatchSim` and `FarmSim` read the amounts through `AmountFor`) |
 | RPC claims and control | `RpcClaim` (holds `RpcRejectionLimiter`; `SenderIsStateAuthority` is the one place a sender is compared with a state authority), `ControlClaimRules` (also `Observation` + `BuildClaim`: the claim the victim judges, from plain facts), `ControlLanding` (the Runner-free half of `RPC_ApplyAbilitySlow`: `IncomingSeconds`, `LandAbilitySlow`; pure), `ControlReapplyRules` |
 | Map and terrain | `MapGenerator`, `PinwheelLayout`, `SectorScatter`, `TerrainObstacle`, `TerrainTraversal`, `ArenaDensityMetric` |
-| Bots | `BotController` (solo-mode bot AI on the state authority), `BotTactics`, `BotLootRules` (pure rules for the Thief bot's loot mark: pursue, hold Steal, bank now; the game's bot and the simulator's P0 call the same functions), `BotHitStealRules` and `BotEnforcerRules` (pure rules for the Bully's hit-steal and the Enforcer's bite and debts; called by the simulator's policies and by `BotController`; BL-222, BL-226), `BotEngageRules` (when a Brawler bot may leave its work to chase a rival: it needs a Steal or a hit that pays, else it forages; called by `BotController` and by the simulator's P0; BL-224), `BotSightRules` (pure rule for what a bot knows of a rival: live while visible, last seen position while hidden; ARCH-DATA-15) |
+| Bots | `BotController` (solo-mode bot AI on the state authority), `BotTactics`, `BotLootRules` (pure rules for the Thief bot's loot mark: pursue, hold Steal, bank now; the game's bot and the simulator's P0 call the same functions), `BotHitStealRules` and `BotEnforcerRules` (pure rules for the Bully's hit-steal and the Enforcer's bite and debts; called by the simulator's policies and by `BotController`; BL-222, BL-226), `BotEngageRules` (when a Brawler bot may leave its work to chase a rival: it needs a Steal or a hit that pays, else it forages; called by `BotController` and by the simulator's P0; BL-224), `BotSightRules` (pure rule for what a bot knows of a rival: live while visible, last seen position while hidden; ARCH-DATA-15), `BotJumpRules` (pure rule for when a bot casts Jump, over an `IJumpTerrain`; `BotController` and `MatchSim` call it; BL-344), `NavJumpTerrain` (the game's `IJumpTerrain`: the NavMesh plus rival base walls) |
 | Shared config assets | `MatchConfigSO`, `PrefabRegistrySO`, `ColorSchemeSO` |
 
 **`Scripts/Abilities`** (45 files + 9 in `Passives/`): one `<Name>AbilitySO` per ability (30 concrete classes), the
@@ -388,7 +394,7 @@ All under `Assets/_Game/Scripts/` unless the path says otherwise. One line each,
 
 **Tuning**
 - `Visuals/FeedbackTuning.cs`: every timing/magnitude/colour constant of the feedback system.
-- `Gameplay/MatchConfigSO.cs`: match-wide tunables, including the three starting pile amounts (`PersonalPileFood`, `ContestedPileFood`, `CentrePileFood`; `MapGenerator` reads them by injection, the oracle measures them); asset `Assets/_Game/Data/MatchConfig.asset`.
+- `Gameplay/MatchConfigSO.cs`: match-wide tunables, including the three starting pile amounts (`PersonalPileFood`, `ContestedPileFood`, `CentrePileFood`; `MapGenerator` reads them by injection, the oracle measures them) and the Restock event's amounts (`RestockContestedFood`, `RestockCentreFood`; read by `GameManager` and, through `OracleKits` / `MatchKits`, by the simulators); asset `Assets/_Game/Data/MatchConfig.asset`.
 - `Visuals/FeedbackPaletteSO.cs`: the feedback colours; asset `Assets/_Game/Data/FeedbackPalette.asset`.
 
 **Diagnostics**
@@ -466,6 +472,10 @@ Every `.asset` under `Assets/_Game/Data`, with the class its `m_Script` GUID res
 | `Data/Balance` | `OracleMapSO` | `Balance/OracleMapSO.cs` | `OracleMap.asset` |
 | `Data/Balance` | `OracleReferenceSO` | `Balance/OracleReferenceSO.cs` | `OracleReference.asset` |
 | `Data/Classes` | `ChickenStatsSO` | `Gameplay/ChickenStatsSO.cs` | `Assassin.asset`, `Fatty.asset`, `Speedy.asset`, `Warrior.asset` |
+| `Data/Progression` | `ProgressionConfigSO` | `Progression/ProgressionConfigSO.cs` | `ProgressionConfig.asset` |
+| `Data/Progression/Goals` | `GoalTemplateSO` | `Progression/GoalTemplateSO.cs` | `BankTotal.asset`, `ClassMission.asset`, `GoodRounds.asset`, `LandHits.asset`, `PlayRounds.asset`, `UseMoves.asset` |
+| `Data/Progression/Ramp` | `RampStepSO` | `Progression/RampStepSO.cs` | `FirstCluck.asset`, `GettingRobbed.asset`, `OtherChickens.asset`, `YourLoadout.asset` |
+| `Data/Progression/Records` | `RecordDefinitionSO` | `Progression/RecordDefinitionSO.cs` | `Devoted.asset`, `EmptyBeak.asset`, `FeatherweightHauler.asset`, `FullCoop.asset`, `HighwayHen.asset`, `TheUnbanked.asset`, `ThreeTimeThief.asset`, `WholeFlock.asset` |
 
 Ability assets: 19 registered, 20 retired.
 <!-- END GENERATED: data -->
@@ -481,11 +491,11 @@ ScriptableObject assets outside `Assets/_Game/Data`: the URP assets in `Assets/S
 
 - **Where:** `Assets/_Game/Scripts/Editor/Tests`, flat (no subfolders), compiled into `Assembly-CSharp-Editor`. EditMode
   only: no `[UnityTest]` and no PlayMode test assembly at HEAD.
-- **Naming:** `<Subject>Tests.cs`, one fixture class per file. 242 `.cs` files: 237 `*Tests.cs` and 5 helpers.
+- **Naming:** `<Subject>Tests.cs`, one fixture class per file. 317 `.cs` files: 309 `*Tests.cs` and 8 helpers.
 - **Counts by kind (file names):** 68 `Phase*` files (tests written per roadmap phase/chunk, e.g.
-  `Phase8ChunkDRivalArrowTests.cs`), 14 `*RulesTests.cs` (pure rules), 3 `*GuardTests.cs` (source/weave guards:
-  `RuntimeSourceGuardTests`, `WeavingGuardTests`, `MenuJuiceGuardTests`), the rest named after their subject.
-  Attributes: 2832 `[Test]`, 589 `[TestCase]`, 8 `[TestCaseSource]`.
+  `Phase8ChunkDRivalArrowTests.cs`), 28 `*RulesTests.cs` (pure rules), 4 `*GuardTests.cs` (source/weave guards:
+  `RuntimeSourceGuardTests`, `WeavingGuardTests`, `MenuJuiceGuardTests`, `ClassStatsAndRegistryGuardTests`), the rest named after their subject.
+  Attributes: 3805 `[Test]`, 707 `[TestCase]`, 10 `[TestCaseSource]`.
 - **Structural guards** a newcomer meets first: `AssemblyLayoutTests` (folder-to-assembly map, exact reference lists,
   weave list), `WeavingGuardTests`, `RuntimeSourceGuardTests`, `SceneObjectAccessTests`, `AbilityTraitTests`,
   `ChickenClassTableTests`, `StatusEffectTableTests`.
@@ -502,7 +512,7 @@ Shared helpers (all in `Assets/_Game/Scripts/Editor/Tests/`):
 | `MatchTestKit.cs` | Shared inputs and map for the match simulator tests (releases them in `TearDown`) | 2 |
 | `IconStrokeMetrics.cs` | Pixel metrics on shipped icon PNGs (used by `AbilityIconArtTests`, `StateGlyphArtTests`) | - |
 
-Test classes for the bot sight rule and the match simulator: `BotSightTests`, `BotLootRulesTests`, `BotWarriorRulesTests`, `BotWarriorOrderTests`, `HitStealRulesTests`, `HitAffectRulesTests`, `HitStealLedgerTests`, `BiteRulesTests`, `DebtRulesTests`, `DebtBookTests`, `PeckFreshStateTests`, `WarriorGameRulesTests`, `BotEngageRulesTests`, `WarriorPassiveDataTests`, `OracleRosterTests`, `WhatIfSpecTests`, `MatchWarriorTests`, `MatchNavTests`, `MatchRngTests`, `MatchSimFarmTests`, `MatchFactsTests`, `MatchKitsTests`, `MatchCombatTests`, `MatchSightTests`, `MatchSpoilerTests`, `MatchStatsTests`, `MatchReviewFixTests`, `ScriptedPolicyTests`, `MatchRunnerTests`, `MatchReportTests`, `MatchReferenceTests`, `MatchSolverTermTests`, `UtilityPolicyTests`, `MatchSweepTests`, `MatchWhatIfTests`, `MatchLootTests`; `TestHookPassive` is a passive whose knockback and control hooks a test sets (used only by the match kit tests).
+Test classes for the bot sight rule and the match simulator: `BotSightTests`, `BotLootRulesTests`, `BotWarriorRulesTests`, `BotWarriorOrderTests`, `HitStealRulesTests`, `HitAffectRulesTests`, `HitStealLedgerTests`, `BiteRulesTests`, `DebtRulesTests`, `DebtBookTests`, `PeckFreshStateTests`, `WarriorGameRulesTests`, `BotEngageRulesTests`, `WarriorPassiveDataTests`, `OracleRosterTests`, `WhatIfSpecTests`, `MatchWarriorTests`, `MatchNavTests`, `MatchRngTests`, `MatchSimFarmTests`, `MatchFactsTests`, `MatchKitsTests`, `MatchCombatTests`, `MatchSightTests`, `MatchSpoilerTests`, `MatchStatsTests`, `MatchReviewFixTests`, `ScriptedPolicyTests`, `MatchRunnerTests`, `MatchReportTests`, `MatchReferenceTests`, `MatchSolverTermTests`, `UtilityPolicyTests`, `MatchSweepTests`, `MatchWhatIfTests`, `MatchLootTests`, `BotJumpRulesTests` (the Jump rule shared with `BotController`), `RestockRulesTests` (the Restock rule); `TestHookPassive` is a passive whose knockback and control hooks a test sets (used only by the match kit tests).
 
 Recording fakes are not shared: each test file declares its own private nested class (`RecordingLog` in 9 files, e.g.
 `SelfInjectTests.cs` and `MissingSfxTests.cs`; `FakeAudio`, `FakeInput`, `FakeDevice`, `FakeClock`, `FakePresenter`,
@@ -523,8 +533,9 @@ Recording fakes are not shared: each test file declares its own private nested c
 | `tools/test-session/` | Multi-device test sessions (12 `.ps1` + `bots-compare.py` + `README.md` + `fixtures/`): `start.ps1` / `stop.ps1` (logcat, rolling screenrecord via `rec-loop.ps1`, EXE clients), `merge.ps1` (one UTC timeline + findings), `verify.ps1` (PASS/FAIL verdict), `scenario-pc.ps1` (PC-only unattended scenario), `scenario-4seat.ps1` (EXE host + Pixel + 2 EXE clients), `scenario-bots.ps1` (four EXE clients on auto-play, accelerated, with telemetry; BL-208), `bots-compare.py` (compares the banked food per round and seat of runs of one seed at different `cw_timescale`), `get-code.ps1` (join code from logs), `shot.ps1` (timestamped screenshots), `selftest.ps1` (merge.ps1 against a synthetic fixture), `lib.ps1` (shared helpers) |
 | `tools/ui_capture/` | 71 files driving the Editor through the MCP bridge (`bridge.py`, JSON-RPC over HTTP): 47 `capture_*.py` renders, metric scripts (`*_metrics.py` and others), `run_editmode_tests.py` (filtered EditMode run), `run_suite_api.py` (full suite via TestRunnerApi), `open_scene.py`, `render_heroes.py`, and `*.cs.txt` C# snippets run through the bridge; see its `README.md` |
 | `tools/audio/` | `match_music.py` (in-match music loop) and `menu/` (`synth.py`, `music.py`, `analyse.py`: procedural menu audio, numpy/scipy) |
-| `tools/art/` | PIL/numpy texture edits for Phase 8: `d4_surround/`, `d5_decals/`, `e3_grass_macro/`, `e4_fatty_recolour/` (with `README.txt`) |
+| `tools/art/` | PIL/numpy texture edits for Phase 8: `d4_surround/`, `d5_decals/`, `e3_grass_macro/`, `e4_fatty_recolour/` (with `README.txt`), plus `enforcer_icon/make_enforcer_icon.py` and `x_mark_glyph/make_glyph_x.py` (redraws `Assets/_Game/Art/UI/Icons/Glyph_Skull.png`, the Hunt marker, as a red X; the file name is kept for its GUID) |
 | `tools/build/` | `build.bat` (calls `build.ps1`): the one-button batch build, targets All, Windows, Android, PlayStore, TestSession; sets the `DOTNET_*` variables, retries a build-tool crash, decides pass or fail from the log (docs/TESTING.md "Building from the command line") |
+| `tools/ci/` | `sanity.py` and `known_unresolved_guids.txt` (baseline of 210 package and built-in GUIDs it tolerates): Unity-free sanity checks on the git-tracked tree (`.meta` pairs and unique GUIDs, GUID references, asmdef/asmref layering and weave list, merge-conflict markers and YAML scenes, generated blocks of this file); run by `.github/workflows/tests.yml` on a push to `main`, by hand (`workflow_dispatch`) and when a pull request is merged into `develop` (never on a push to `develop`) |
 | `tools/docs/file_structure.py` | Regenerates and checks the generated blocks of this file (section 9) |
 
 ### 7.2 `docs/`
@@ -551,9 +562,8 @@ dated record of one session, decision or plan, not updated afterwards; **stale**
 | `docs/TDD.md` | Technical Design Document v0.1 | design-time document |
 | `docs/UI_HANDOFF.md` | UI engineering handoff | snapshot |
 | `docs/HANDOFF-NETWORKING-2026-07.md`, `docs/HANDOFF-COOP-REPORT-QUICKWINS-2026-08.md`, `docs/HANDOFF-PHASE8D-2026-10.md` | Session handoffs | snapshot |
-| `docs/TEST_SESSION_PLAN_2026-10.md` | Multi-device test session plan | snapshot |
 | `docs/adr/` | `0001-engine-unity-vs-godot.md`, `0002-server-mode-migration-plan.md`, `0003-movement-terrain-and-ability-slots.md` | decision records |
-| `docs/proposals/` | `BALANCE_AND_PASSIVES_2026-10.md`, `DECISIONS_2026-10-21.md`, `EFFECT_TYPES_AURA_VS_STATIC_AOE.md`, `FABLE_REVIEW_AND_CODE_PLAN_2026-10-22.md`, `PORTRAIT_AND_LANDSCAPE_SPEC.md` | snapshot (the portrait spec is still cited by code, e.g. `UiLayoutRules`) |
+| `docs/proposals/` | `BALANCE_AND_PASSIVES_2026-10.md`, `DECISIONS_2026-10-21.md`, `EFFECT_TYPES_AURA_VS_STATIC_AOE.md`, `PORTRAIT_AND_LANDSCAPE_SPEC.md` | snapshot (the portrait spec is still cited by code, e.g. `UiLayoutRules`) |
 | `docs/superpowers/` | `specs/` (6), `plans/` (5), `handoffs/` (2), each dated | snapshot |
 | `docs/balance/` | `assassin-kit-4s-proposal.md`, `human-test-baseline.md` | snapshot |
 | `docs/audio/` | `death-mark-cues.md`, `sfx-brief-2026-11-07.md` | snapshot |
@@ -577,6 +587,7 @@ dated record of one session, decision or plan, not updated afterwards; **stale**
 | `ProjectSettings/` | yes | Unity settings; `ProjectSettings/EditorBuildSettings.asset` is the build scene list |
 | `Packages/manifest.json` | yes | Key packages: `com.unity.render-pipelines.universal` 17.3.0, `com.unity.inputsystem` 1.20.1, `com.unity.ugui` 2.0.0, `com.unity.ai.navigation` 2.0.16, `com.unity.services.core` 1.18.0, `com.unity.services.authentication` 3.8.1, `com.unity.services.multiplayer` 2.4.1, `com.unity.test-framework` 1.6.0, `com.unity.pipeline` 0.9.1-exp.1, `com.ivanmurzak.unity.mcp` 1.5.0 (+ animation, inputsystem, navigation add-ons 2.0.2), `com.unity.ai.assistant` 2.9.0-pre.1. Photon Fusion and Zenject are not packages; they live in `Assets/Photon` and `Assets/Plugins` |
 | `.github/workflows/pages.yml` | yes | Deploys `docs/site` to GitHub Pages |
+| `.github/workflows/tests.yml` | yes | Calls the shared reusable test workflow (`mtejedorg/claude-skills`); runs the `tools/balance/tests` unittests and `tools/ci/sanity.py` on a push to `main`, by hand (`workflow_dispatch`) and when a pull request is merged into `develop` (never on a push to `develop`) |
 | Root files | yes | `CLAUDE.md` (entry point for agents), `README.md`, `LICENSE`, `.editorconfig`, `.gitattributes`, `.gitignore` |
 | `.claude/` | ignored (`.gitignore:130`) | Local agent config: `.claude/agents/` (15 agents: artist-2d, artist-3d, audio-designer, code-architect, level-designer, mechanics-designer, narrative-designer, qa-reviewer, render-pipeline-artist, senior-dev, shader-artist, tester, ui-designer, ux-designer, vfx-artist), `.claude/skills/`, `.claude/settings.local.json`, `.claude/worktrees/`. The folder holds agents, skills and settings only; the project config is the root `CLAUDE.md` (the old `.claude/CLAUDE.md` was merged into it on 2026-11-18) |
 | `Builds/` | ignored (`.gitignore:13`) | Player builds from the build menu |

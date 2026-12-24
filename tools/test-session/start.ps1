@@ -154,7 +154,8 @@ if ($ExeClients -gt 0 -and -not (Test-Path $ExePath)) {
 for ($i = 1; $i -le $ExeClients; $i++) {
     $log = Join-Path $session "client$i.log"
     $exeArgList = @('-screen-fullscreen', '0', '-screen-width', "$Width", '-screen-height', "$Height",
-              '-logFile', (QuoteArg $log))
+              '-logFile', (QuoteArg $log),
+              '-progressionDir', (QuoteArg (Join-Path $session "progression-client$i")))
     if ($ExeClientArgs.Count -ge $i -and $ExeClientArgs[$i - 1]) { $exeArgList += @($ExeClientArgs[$i - 1] -split '\s+' | Where-Object { $_ }) }
     $exeArgList += $ExeArgs
     Show ("Start-Process `"$ExePath`" " + ($exeArgList -join ' '))

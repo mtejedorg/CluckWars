@@ -34,3 +34,4 @@ MonoBehaviour:
   StealAmount: 3
   PeckSlotPreEquippedBy: 0
   SignaturePreEquippedBy: 0
+  _unlockKey: ability.scrap

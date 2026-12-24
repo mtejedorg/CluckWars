@@ -12,15 +12,9 @@ Links and commands only. No numbers are copied here, so nothing on this page goe
 
 - [STATE.md](STATE.md): live snapshot, read it first after `CLAUDE.md`.
 - [ROADMAP.md](ROADMAP.md): phases shipped and next.
-- [BACKLOG.md](BACKLOG.md): open work, one line per item.
+- Open work: the remote backlog store, project `cluckwars` (since 2026-12-14; [BACKLOG.md](BACKLOG.md) is only a notice).
 
-List open backlog items (run in the repo root):
-
-```powershell
-Select-String -Path docs/BACKLOG.md -Pattern '^- \[ \]'
-```
-
-Add, close or re-prioritise items with the `/backlog` skill, not by hand.
+List, add, close or re-prioritise items with the `/backlog` skill, which reads and writes the store.
 
 ## How it fits together
 

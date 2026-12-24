@@ -1,0 +1,306 @@
+{
+  "_about": "Cluck Wars checks for the architecture audit of the shared `audit` skill (<audit>/architecture/scripts/mechanical_checks.py). Every check names the rule it serves (an ID from docs/ARCHITECTURE_RULES.md or docs/CODE_RULES.md). When a rule is added or an allow-list changes, edit this file in the same commit as the rule.",
+  "vars": {
+    "SCRIPTS": "Assets/_Game/Scripts",
+    "RUNTIME_EXCLUDES": [
+      ":(exclude)Assets/_Game/Scripts/Editor",
+      ":(exclude)Assets/_Game/Editor"
+    ]
+  },
+  "comment_prefixes": [
+    "//",
+    "///",
+    "*",
+    "/*"
+  ],
+  "sets": {
+    "runtime": {
+      "prefix": "{SCRIPTS}",
+      "ext": [
+        ".cs"
+      ],
+      "exclude_contains": [
+        "/Editor/"
+      ],
+      "exclude_prefix": [
+        "Assets/_Game/Editor/"
+      ]
+    },
+    "tests": {
+      "prefix": "{SCRIPTS}/Editor/Tests",
+      "ext": [
+        ".cs"
+      ]
+    }
+  },
+  "checks": [
+    {
+      "name": "inject_helper",
+      "rule": "ARCH-DI-03",
+      "kind": "allowlist",
+      "what": "No hand-written container injection: SelfInject.Ensure is the only caller of .Container.Inject(",
+      "pattern": "\\.Container\\.Inject\\(",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES"
+      ],
+      "allow": [
+        "{SCRIPTS}/Injection/SelfInject.cs"
+      ]
+    },
+    {
+      "name": "debug_log",
+      "rule": "ARCH-ERR-01",
+      "kind": "allowlist",
+      "what": "No Debug.Log* in runtime code outside the logging service (ILogService only)",
+      "pattern": "\\bDebug\\.(Log|LogWarning|LogError|LogException|LogFormat)\\(",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES",
+        ":(exclude){SCRIPTS}/Logging"
+      ],
+      "allow": []
+    },
+    {
+      "name": "player_rtt",
+      "rule": "ARCH-NET-06",
+      "kind": "allowlist",
+      "what": "GetPlayerRtt is read only inside ChickenCombat (SenderLatency/PeerLatency): it reads 0 for a remote peer in Shared Mode",
+      "pattern": "\\bGetPlayerRtt\\b",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES"
+      ],
+      "allow": [
+        "{SCRIPTS}/Gameplay/ChickenCombat.cs",
+        "{SCRIPTS}/App/FusionNetworkService.cs"
+      ]
+    },
+    {
+      "name": "mutable_public_registry",
+      "rule": "ARCH-DI-10",
+      "kind": "allowlist",
+      "what": "No public mutable static collection fields: registries are IReadOnlyList over a private list",
+      "pattern": "public\\s+static\\s+(readonly\\s+)?(List|HashSet|Dictionary)<[^()]*>\\s+\\w+\\s*(=|;|\\{)",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES"
+      ],
+      "allow": []
+    },
+    {
+      "name": "ability_type_checks",
+      "rule": "ARCH-DATA-02",
+      "kind": "allowlist",
+      "what": "Nothing outside Scripts/Abilities asks which concrete ability class it holds: declare a trait instead",
+      "pattern": "\\b(is|as)\\s+[A-Z][A-Za-z0-9]*AbilitySO\\b",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES",
+        ":(exclude){SCRIPTS}/Abilities"
+      ],
+      "allow": [
+        "{SCRIPTS}/Gameplay/AssassinExecute.cs",
+        "{SCRIPTS}/Diagnostics/AutoTestConfig.cs"
+      ],
+      "skip_text": [
+        "PassiveAbilitySO",
+        "AbilityBaseSO"
+      ]
+    },
+    {
+      "name": "raw_device_input",
+      "rule": "ARCH-NET-17",
+      "kind": "allowlist",
+      "what": "Gameplay, UI and visuals read input only through IInputProvider (devices only inside Scripts/Input and dev tools)",
+      "pattern": "\\b(Keyboard|Gamepad|Touchscreen|Mouse|Pointer)\\.current\\b|\\bUnityEngine\\.Input\\b|\\bInput\\.(GetKey|GetAxis|GetMouse|GetTouch|touches|mousePosition)",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES",
+        ":(exclude){SCRIPTS}/Input",
+        ":(exclude){SCRIPTS}/Diagnostics",
+        ":(exclude){SCRIPTS}/AbilityLab"
+      ],
+      "allow": [
+        "{SCRIPTS}/UI/DebugHud.cs"
+      ]
+    },
+    {
+      "name": "ugs_outside_service",
+      "rule": "ARCH-DI-01",
+      "kind": "allowlist",
+      "what": "Unity Gaming Services are touched only by the UGS service implementation",
+      "pattern": "\\bUnity\\.Services\\.",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES"
+      ],
+      "allow": [
+        "{SCRIPTS}/App/UGSService.cs",
+        "{SCRIPTS}/App/RemoteConfigBalanceSource.cs"
+      ]
+    },
+    {
+      "name": "audio_outside_service",
+      "rule": "ARCH-DI-01",
+      "kind": "allowlist",
+      "what": "Sounds are played only through IAudioService (no AudioSource use outside Scripts/Audio)",
+      "pattern": "\\bAudioSource\\b|\\.PlayOneShot\\(|PlayClipAtPoint",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES",
+        ":(exclude){SCRIPTS}/Audio"
+      ],
+      "allow": []
+    },
+    {
+      "name": "inline_display_style",
+      "rule": "ARCH-ERR-08",
+      "kind": "info",
+      "what": "Inline style.display assignments: UiElements.SetShown is the intended path. Adoption is PARTIAL (the 2026-11-13 batch converted the menu, match HUD, overlays and mark HUD; TouchControlsController and AbilityIconView still assign inline). Watch the count; promote to an allowlist check once the remaining sites are converted.",
+      "pattern": "\\.style\\.display\\s*=[^=]",
+      "include": [
+        "{SCRIPTS}/UI",
+        "{SCRIPTS}/Visuals",
+        "{SCRIPTS}/Input"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES"
+      ]
+    },
+    {
+      "name": "find_by_type",
+      "rule": "ARCH-DI-14",
+      "kind": "info",
+      "what": "Find*ByType calls in runtime code (bootstrap and dev tools only; the allow-list is SceneObjectAccessTests.AllowedFinds)",
+      "pattern": "\\b(FindObjectOfType|FindObjectsOfType|FindFirstObjectByType|FindAnyObjectByType|FindObjectsByType)\\b",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES"
+      ]
+    },
+    {
+      "name": "static_instance",
+      "rule": "ARCH-DI-12",
+      "kind": "info",
+      "what": "Static singletons (each must clear itself in OnDestroy)",
+      "pattern": "\\bstatic\\s+[A-Za-z0-9_<>]+\\s+(Instance|Active|Current)\\s*(\\{|;|=)",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES"
+      ]
+    },
+    {
+      "name": "wallclock_in_gameplay",
+      "rule": "ARCH-NET",
+      "kind": "info",
+      "what": "Wall-clock reads in gameplay (Server Mode and replication want networked/tick time)",
+      "pattern": "\\bTime\\.(time|deltaTime|unscaledTime|unscaledDeltaTime|realtimeSinceStartup)\\b",
+      "include": [
+        "{SCRIPTS}/Gameplay",
+        "{SCRIPTS}/Abilities"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES"
+      ]
+    },
+    {
+      "name": "literal_colours",
+      "rule": "ARCH-LAY-15",
+      "kind": "info",
+      "what": "new Color/Color32 in presentation code (gameplay-meaning colours belong in FeedbackTuning/palette)",
+      "pattern": "\\bnew\\s+Color(32)?\\s*\\(",
+      "include": [
+        "{SCRIPTS}/Visuals",
+        "{SCRIPTS}/UI",
+        "{SCRIPTS}/Input"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES"
+      ]
+    },
+    {
+      "name": "networked_members",
+      "rule": "ARCH-NET-14",
+      "kind": "info",
+      "what": "[Networked] members (a change to their layout needs every peer on one build)",
+      "pattern": "\\[Networked\\b",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES"
+      ]
+    },
+    {
+      "name": "rpc_methods",
+      "rule": "ARCH-NET-03",
+      "kind": "info",
+      "what": "[Rpc] methods (each must take RpcInfo and validate its sender)",
+      "pattern": "\\[Rpc\\(",
+      "include": [
+        "{SCRIPTS}"
+      ],
+      "exclude": [
+        "@RUNTIME_EXCLUDES"
+      ]
+    },
+    {
+      "name": "rpc_without_rpcinfo",
+      "rule": "ARCH-NET-03",
+      "kind": "match_requires",
+      "what": "Every [Rpc] method takes RpcInfo (to validate its sender)",
+      "files": "runtime",
+      "contains": "[Rpc(",
+      "pattern": "\\[Rpc\\([^\\]]*\\]\\s*(?:public|private|internal|protected)?[^\\n;{(]*\\(([^)]*)\\)",
+      "group": 1,
+      "require": "RpcInfo"
+    },
+    {
+      "name": "fixedupdate_authority_gate",
+      "rule": "ARCH-NET-01",
+      "kind": "match_followed_by",
+      "what": "FixedUpdateNetwork starts with an authority gate (approximation: an authority test in its first 14 lines)",
+      "files": "runtime",
+      "pattern": "override\\s+void\\s+FixedUpdateNetwork\\s*\\(\\s*\\)",
+      "lines": 14,
+      "require": "HasStateAuthority|hasAuthority|HasInputAuthority|IsFromMatchAuthority|Object\\.HasStateAuthority"
+    },
+    {
+      "name": "largest_runtime_files",
+      "rule": "ARCH-LAY-13",
+      "kind": "largest_files",
+      "what": "The longest runtime files (lines)",
+      "files": "runtime",
+      "top": 10
+    },
+    {
+      "name": "test_methods",
+      "rule": "CODE-TEST",
+      "kind": "count_in_files",
+      "what": "Test methods ([Test], [TestCase], [TestCaseSource])",
+      "files": "tests",
+      "pattern": "\\[(Test|TestCase|TestCaseSource)\\b"
+    }
+  ]
+}
