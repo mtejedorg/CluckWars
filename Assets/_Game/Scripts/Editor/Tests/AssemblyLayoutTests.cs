@@ -37,7 +37,7 @@ namespace CluckWars.Tests
             ["Logging"] = Core, ["Localization"] = Core, ["Injection"] = Core, ["Services"] = Core, ["Bootstrap"] = Core,
             ["Diagnostics/Shared"] = Core, ["Geometry"] = Core,
             ["Gameplay"] = Gameplay, ["Abilities"] = Gameplay, ["Networking"] = Gameplay, ["Settings"] = Gameplay,
-            ["Audio"] = Gameplay, ["Balance"] = Gameplay,
+            ["Audio"] = Gameplay, ["Balance"] = Gameplay, ["Progression"] = Gameplay,
             ["Visuals"] = Presentation, ["UI"] = Presentation, ["Input"] = Presentation,
             ["Diagnostics"] = Diagnostics, ["AbilityLab"] = Diagnostics,
             ["App"] = App, ["Installers"] = App,

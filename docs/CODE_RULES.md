@@ -36,7 +36,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 
 ## 2. Index
 
-142 rules. Enforced-by is the first mechanism of the entry (REVIEW = convention, checked only by reading); Status PARTIAL means part of the rule is not enforced.
+143 rules. Enforced-by is the first mechanism of the entry (REVIEW = convention, checked only by reading); Status PARTIAL means part of the rule is not enforced.
 
 | Rule ID | Title | Enforced by | Status |
 |---|---|---|---|
@@ -62,6 +62,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 | CODE-TEXT-10 | Read every number a player sees from the data that drives the behaviour | TEST | PARTIAL |
 | CODE-TEXT-11 | Leave class taglines as flavour; do not "fix" them into stats | REVIEW | CURRENT |
 | CODE-TEXT-12 | Keep the generic ability names until the owner picks new ones | REVIEW | CURRENT |
+| CODE-TEXT-13 | Keep player-facing words child-safe | REVIEW | CURRENT |
 | CODE-UI-01 | Build menu and screen UI in UI Toolkit; never procedurally | REVIEW | CURRENT |
 | CODE-UI-02 | Do not call UI work done without a screenshot | CONFIG | PARTIAL |
 | CODE-UI-03 | Keep `PanelSettings.asset` on Scale With Screen Size | TEST | CURRENT |
@@ -74,6 +75,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 | CODE-UI-10 | Make anything touchable UI Toolkit; IMGUI is read-only telemetry | REVIEW | CURRENT |
 | CODE-UI-11 | Size for Android first; Performance Mode defaults on for phones | TEST | PARTIAL |
 | CODE-UI-12 | Clear `background-color` on a runtime Button that wears a sprite | REVIEW | CURRENT |
+| CODE-UI-13 | Keep menu type at 30 px or more and HUD type at 28 px or more | TEST | PARTIAL |
 | CODE-AUD-01 | Play every sound through `IAudioService` by typed `SfxId` | NONE | CURRENT |
 | CODE-AUD-02 | Report a missing clip once; stay silent only where silence is designed | TEST | PARTIAL |
 | CODE-AUD-03 | Give every `SfxId` its own registry slot and every clip one cue | TEST | CURRENT |
@@ -279,7 +281,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 ### CODE-TEXT-02 — Name a key by its `UiKeys` constant, never a string literal
 - Rule: Code passes `UiKeys.X` to `UiText.Get/Format/TryGet/HasKey`, never `"some.key"`.
 - Why: a typo in a constant is a compile error; a typo in a literal is a missing-key marker on screen.
-- Enforced by: TEST `UiTextTests.CodeNeverPassesAKeyLiteral_ToUiText` (scans every script under `Assets/_Game/Scripts` except `Editor/Tests/`, BL-317)
+- Enforced by: TEST `UiTextTests.CodeNeverPassesAKeyLiteral_ToUiText` (scans every script under `Assets/_Game/Scripts` except `Editor/Tests/`, BL-317); the scan includes the progression files; rest CONVENTION
 - Audit check: `git grep -n -E 'UiText\.(Get|Format|TryGet|HasKey)\(\s*"' HEAD -- Assets/_Game/Scripts ':!Assets/_Game/Scripts/Editor'` must return nothing.
 - Source: Assets/_Game/Scripts/Editor/Tests/UiTextTests.cs:193-219
 - Status: CURRENT
@@ -287,15 +289,15 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 ### CODE-TEXT-03 — Write no player-facing literal into UI code
 - Rule: No `.text = "..."`, `new Label("...")` or `new Button("...")` with player-facing text in menu or HUD code; the text comes from `UiText`.
 - Why: a literal escapes translation and the wording review.
-- Enforced by: TEST `UiTextTests.MenuController_HasNoPlayerFacingStringLiterals`, `UiTextTests.MatchHud_HasNoPlayerFacingStringLiterals` (single files `MenuUiController.cs`, `MatchHudController.cs`, `MatchHud.cs`, read with `File.ReadAllText`); rest CONVENTION
+- Enforced by: TEST `UiTextTests.MenuController_HasNoPlayerFacingStringLiterals`, `UiTextTests.MatchHud_HasNoPlayerFacingStringLiterals` (single files `MenuUiController.cs`, `MatchHudController.cs`, `MatchHud.cs`, read with `File.ReadAllText`), and since 2026-11-30 `UiTextTests.MatchOverlaysCode_HasNoPlayerFacingStringLiterals` (`MatchOverlaysController.cs` and its `.Lobby`, `.MatchEnd`, `.Intro` partials, BL-280) and `UiTextTests.ProgressionUi_HasNoPlayerFacingStringLiterals` (`MenuUiController.Progression.cs`, `MenuUiController.PickBird.cs`, `ProfileController.cs`, `ProgressionText.cs`); rest CONVENTION
 - Audit check: `git grep -n -E '\.text\s*=\s*\$?"[^"]|new (Label|Button)\(\s*\$?"[^"]' HEAD -- 'Assets/_Game/Scripts/*.cs' ':!Assets/_Game/Scripts/Editor'`; at b7c2616e the only hits are `AbilityLab/AbilityLabPanel.cs:448,454` (dev tool) and the glyph at `Visuals/ChickenNameplate.cs:264`.
 - Source: Assets/_Game/Scripts/Editor/Tests/UiTextTests.cs:221-247; UI thread 2026-10-06 (owner)
-- Status: PARTIAL (the six `MenuUiController.*.cs` and three `MatchOverlaysController.*.cs` partials, `TouchControlsController*.cs`, `MatchStandings.cs` are not scanned for literal text; gap G-01)
+- Status: PARTIAL (of the `MenuUiController.*.cs` partials only `.Progression.cs` and `.PickBird.cs` are scanned; `TouchControlsController*.cs` and `MatchStandings.cs` are not scanned for literal text; the `MatchOverlaysController` partials are scanned since BL-280 by `UiTextTests.MatchOverlaysCode_HasNoPlayerFacingStringLiterals`; gap G-01)
 
 ### CODE-TEXT-04 — Leave UXML text empty or a `@key` reference
 - Rule: A UXML `text` attribute is empty (the controller fills it) or `@key` naming an existing row, never literal wording.
 - Why: same as CODE-TEXT-01, for markup.
-- Enforced by: TEST `UiTextTests.MenuUxml_TextIsEitherEmptyOrAKeyReference_NeverALiteral`, `UiTextTests.MenuUxml_EveryKeyReference_ExistsInTheDictionary`, `UiTextTests.MatchOverlays_HaveNoLiteralText_AndTheirKeysExist`, `UiTextTests.ResolvedMenuUxml_ShowsNoMarkers`; since 2026-11-17 also `HuntHexRulesTests.TouchControlsUxml_HasTheHuntElementsOnAllFourSlots_WithNoBakedText` (the `HuntDot`/`HuntGlyph`/`HuntFar` elements of `TouchControls.uxml` only); rest CONVENTION
+- Enforced by: TEST (the MainMenu, character-select, Lobby and `Profile.uxml` pages) `UiTextTests.MenuUxml_TextIsEitherEmptyOrAKeyReference_NeverALiteral`, `UiTextTests.MenuUxml_EveryKeyReference_ExistsInTheDictionary`, `UiTextTests.MatchOverlays_HaveNoLiteralText_AndTheirKeysExist`, `UiTextTests.ResolvedMenuUxml_ShowsNoMarkers`; since 2026-11-17 also `HuntHexRulesTests.TouchControlsUxml_HasTheHuntElementsOnAllFourSlots_WithNoBakedText` (the `HuntDot`/`HuntGlyph`/`HuntFar` elements of `TouchControls.uxml` only); rest CONVENTION
 - Audit check: `git grep -c -E 'text="[^"@][^"]*"' HEAD -- 'Assets/UI/*.uxml'`; at b7c2616e: AbilityLab.uxml 25 (dev tool), TouchControls.uxml 4 (slot badges "1".."4").
 - Source: Assets/_Game/Scripts/Editor/Tests/UiTextTests.cs:25-28, Assets/_Game/Scripts/Editor/Tests/UiTextTests.cs:343
 - Status: PARTIAL (covers MainMenu, CharacterSelectClass, CharacterSelect, Lobby and MatchOverlays; MatchTopBar, MarkHud, TouchControls and AbilityLab UXML are unchecked)
@@ -328,6 +330,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: owner, balance thread 2026-11-13 (simplest wording) and 2026-11-05 ("this is still a game for children").
 - Enforced by: TEST `AbilityDescriptionTests.EveryShippedActiveAbility_HasATemplate_ThatRendersCleanAndFits` (length, banned words), `UiTextTests.ShippedCsv_UsesPerkStarterMovesVocabulary_NeverEquippedOrPreFilled`; rest CONVENTION
 - Audit check: for each `ability.*.desc` row whose ability has a second press (Hunt, Egg Shell), read that the row says "press again" (`UiText.csv:67`, `UiText.csv:80`).
+- Child-safe vocabulary (flagged words, exceptions): CODE-TEXT-13.
 - Source: Assets/_Game/Scripts/Editor/Tests/AbilityDescriptionTests.cs:42-58, Assets/_Game/Scripts/Editor/Tests/UiTextTests.cs:98-110; balance thread 2026-11-13 and 2026-11-05 (owner)
 - Status: PARTIAL ("simplest words" and "mention the second press" are review-only; the 140 cap was raised from 110 on 2026-11-13 and the detail strip fit is unverified, BL-159)
 
@@ -341,7 +344,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 ### CODE-TEXT-10 — Read every number a player sees from the data that drives the behaviour
 - Rule: Any number shown to a player (HUD, cards, settings, banners, menus) is read at runtime from the asset, config or live state that drives the behaviour, never typed into wording or code; the generalisation of CODE-TEXT-06.
 - Why: the owner's 2026-11-13 ruling and his concern that unguarded rules rot ("we have no way to ensure that is done in the future", audit thread 2026-11-13).
-- Enforced by: TEST `LobbyMatchSettingsTests.MatchSettingsText_RendersTheLiveConfig_InTheCardsFormat` (MATCH SETTINGS card) and the CODE-TEXT-06 tests; since BL-168 (`5d16b5f9`) every `UiText.csv` value is checked for literal digits: `UiTextTests.ShippedCsv_ValuesHoldNoLiteralDigits_ExceptTheAllowList` (allow-list `hud.rank.1` to `hud.rank.4`, `postmatch.tiedKos`, `btn.pickMore.one`, each with a stated reason) and `UiTextTests.DigitAllowList_EveryEntryStillExists_HoldsADigit_AndStatesAReason` (the allow-list cannot rot); the roster numbers are rendered from `MatchConfig.MaxPlayers`; since 2026-11-17 the Hunt marker's metres chip has one text and one red rule: `MarkMarkerGeometryTests.MarkerAndHexChip_ShareOneTextFunction`, `MarkMarkerGeometryTests.ChipText_OneDecimalUnderTen`, `MarkMarkerGeometryTests.ChipRed_IffBeyondShippedKillRange`, `HuntRulesTests.TooFar_UsesShippedKillRange`, `HuntRulesTests.Count_ArmingShowsShippedArmSecondsDownToOne` (the number lives in `HuntRules`); rest NONE
+- Enforced by: TEST `LobbyMatchSettingsTests.MatchSettingsText_RendersTheLiveConfig_InTheCardsFormat` (MATCH SETTINGS card) and the CODE-TEXT-06 tests; since BL-168 (`5d16b5f9`) every `UiText.csv` value is checked for literal digits: `UiTextTests.ShippedCsv_ValuesHoldNoLiteralDigits_ExceptTheAllowList` (allow-list `hud.rank.1` to `hud.rank.4`, `postmatch.tiedKos`, `btn.pickMore.one`, each with a stated reason) and `UiTextTests.DigitAllowList_EveryEntryStillExists_HoldsADigit_AndStatesAReason` (the allow-list cannot rot); the roster numbers are rendered from `MatchConfig.MaxPlayers`; since 2026-11-17 the Hunt marker's metres chip has one text and one red rule: `MarkMarkerGeometryTests.MarkerAndHexChip_ShareOneTextFunction`, `MarkMarkerGeometryTests.ChipText_OneDecimalUnderTen`, `MarkMarkerGeometryTests.ChipRed_IffBeyondShippedKillRange`, `HuntRulesTests.TooFar_UsesShippedKillRange`, `HuntRulesTests.Count_ArmingShowsShippedArmSecondsDownToOne` (the number lives in `HuntRules`); the Good Rounds goal text prints the bar from its template: `ProgressionTextTests.GoodRoundsDescription_PrintsTheTemplatesOwnBar` (the description format takes `{bar}`); rest NONE
 - Audit check: run `python -I` over `UiText.csv` stripping `{...}` and listing values with a digit (section 4.3, item 3); `git grep -n -E 'UiText\.Format\([^;]*\("[a-z]+", *[0-9]' HEAD -- Assets/_Game/Scripts` for literal arguments; read `docs/site/*.html` numbers against the `.asset` files.
 - Proposed guard: G-06 (csv-wide digit rule with an allow-list, roster numbers templated from `MatchConfig.MaxPlayers`) is done, BL-168; G-07 (no numeric literal as a `UiText.Format` argument).
 - Source: Assets/_Game/Resources/Text/UiText.csv:3, Assets/_Game/Resources/Text/UiText.csv:4, Assets/_Game/Resources/Text/UiText.csv:146, Assets/_Game/Resources/Text/UiText.csv:148; audit thread 2026-11-13 (owner)
@@ -362,6 +365,20 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Audit check: `git log -p -S DisplayName -- 'Assets/_Game/Data/Abilities/*.asset'` shows no rename without an owner request.
 - Source: M:feedback-icons-decisions-2026-11-07.md:13-22, M:ability-merge-2026-11-05.md; icons thread 2026-11-07, balance thread 2026-11-05
 - Status: CURRENT
+
+### CODE-TEXT-13 — Keep player-facing words child-safe
+- Rule: No string a player can read contains a flagged word; the class is shown as Sneaky and the Spoiler kit as Spoiler.
+  - Surface: every string a player can read: `Assets/_Game/Resources/Text/UiText.csv`; `DisplayName`, `ShortLabel`, `Description` and `Title` fields in `Assets/_Game/Data/**/*.asset`; on-screen string literals in `Assets/_Game/Scripts/**`; text in `Assets/UI/*.uxml`; `docs/site/*.html`; `docs/PLAY_STORE.md` (and store graphics text).
+  - Flagged words (whole words, case-insensitive): assassin, kill, murder, dead, death, die, dies, blood, weapon, gun, bomb, stab, corpse, suicide, plus any word a parent would object to.
+  - Sanctioned exceptions: the game verbs Steal, Thief, Hunt, Mark, Stun, Shove, Peck, Slow; the title "Cluck Wars"; internal identifiers that no player sees (`ChickenClass.Assassin`, `ChickenSubclass` names, asset and file names, oracle labels, the `Classes/Assassin.asset` `DisplayName` because it is a test key, "Death Mark" as an internal name).
+  - A flagged word is never player-visible, even inside a sanctioned identifier's text; the librarian's standing Child-language check (`.claude/agents/librarian.md`) greps the surface and reads the remaining hits in context. This is the one home of the list; CODE-TEXT-08 and CODE-DESIGN-05 point here.
+- Why: owner, 2026-12-01: "es mejor no usar la palabra Assassin en un juego para niños" and "configura al librarian para que revise siempre el lenguaje infantil"; commit `1a624c69` (2026-12-01) removed Assassin from player text (the kit is Spoiler, SPOI; class records say Sneaky).
+- Applied 2026-12-01: Assassin -> Spoiler / Sneaky (`1a624c69`), kill -> pounce (`8c7e1d5d`), skull -> red X (`49674ec2`: `Glyph_Skull.png` now holds a red X, file and identifiers kept, made by `tools/art/x_mark_glyph/make_glyph_x.py`), Rob -> Steal / Swipe, owes / debt -> snacks (`hud.badge.owe` reads `SNACKS x{n}`), Saboteur -> Trickster (`84a5f6e5`). Open leftovers: `ability.snatch` ShortLabel ROB (`Snatch.asset`, `SnatchAbilitySO.cs`; pinned by CODE-TEXT-12, owner ruling pending); the retired Dive Bomb and Doppelganger names and texts (proposal pending with the owner); the abbreviation "KOs" in `docs/site/mechanics.html` line 50.
+- Enforced by: CONVENTION (the librarian's standing check on every run); NONE as a test
+- Audit check: grep the surface for the flagged words, drop identifiers, read the rest in context (method in the librarian's Child-language check).
+- Proposed guard: G-24 (a test scanning the surface for the flagged words with the exceptions as an allow-list).
+- Source: owner, 2026-12-01 (quotes above); commit 1a624c69; `.claude/agents/librarian.md` "Child-language check"
+- Status: CURRENT (unenforced by any test)
 
 ## 3.3 UI: UI Toolkit, UXML/USS, verification by screenshot
 
@@ -394,6 +411,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Enforced by: TEST `SceneObjectAccessTests.FindCalls_ExistOnlyInTheListedBootstrapSites_AndTheDevTools` (pins the one `EnsureEventSystem` find); rest NONE
 - Audit check: `git grep -n -E "style\.display\s*=|\.Q<\w+>\(" HEAD -- Assets/_Game/Scripts/UI Assets/_Game/Scripts/Input Assets/_Game/Scripts/Visuals ':!Assets/_Game/Scripts/UI/UiElements.cs'`; five `style.display` comparisons in `MenuUiController` are left on purpose (they compare the `StyleEnum`).
 - Proposed guard: G-11 (same rule as ARCH-ERR-08), a RuntimeFiles scan of `UI/`, `Input/`, `Visuals/` for `style.display\s*=` and `.Q<` outside `UiElements.cs`, with a counted allow-list like `SceneObjectAccessTests.AllowedFinds`.
+- Progression UI (2026-12-01, cc80e662): uses `UiElements.Query` and `SetShown` throughout; the +17 inline `style.display` writes are gone. Not test-enforced.
 - Source: docs/CONVENTIONS.md:265-267
 - Status: PARTIAL
 
@@ -459,6 +477,15 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Audit check: in USS, every selector that sets `background-image` on a Button also sets `background-color: rgba(0,0,0,0)` (or transparent).
 - Source: M:ui-rebuild-2026-07.md:25
 - Status: CURRENT
+
+### CODE-UI-13 — Keep menu type at 30 px or more and HUD type at 28 px or more
+- Rule: No `font-size` below the floor of its scope: menu pages 30 px (`UiLayoutRules.MenuFontFloorPx`), HUD and overlays 28 px (`HudFontFloorPx`). Captions on the allow-list are the only exception.
+- Why: phone legibility (CODE-UI-11); the menu floor was raised from 28 to 30 on 2026-12-01 (Profile.uss, cc80e662).
+- Enforced by: TEST `UiLayoutRulesTests.U4_TypeFloors_ByScope_AndCaptionAllowList` pins the floor values (28 Hud and Overlay, 30 Menu); `Phase6Chunk7dTests.EveryUiStylesheet_HasNoFontSizeBelow28px` scans every stylesheet at 28 only; the rendered-layout probe `UiLayoutProbe` applies `FontFloor(scope)` in a capture run, not in the suite. No test scans menu USS at 30.
+- Audit check: `git grep -nE "font-size:\s*(2[0-9]|1[0-9]|[0-9])(\.[0-9]+)?px" -- 'Assets/UI/Styles'` and, for menu pages, flag any value under 30.
+- Proposed guard: a stylesheet scan at 30 px for menu pages (BL item filed 2026-12-01), next to `Phase6Chunk7dTests`.
+- Source: Scripts/Diagnostics/UiLayoutRules.cs:74; docs/STATE.md progression architecture check
+- Status: PARTIAL
 
 ## 3.4 AUD: audio
 
@@ -1168,6 +1195,7 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Why: owner, balance thread 2026-11-05: "this is still a game for children. I want it to be easy."
 - Enforced by: TEST `AbilityTraitTests.TheShippedPool_HasOneAbilityPerJob` (the one-per-job half is ARCH-DATA-04); rest CONVENTION
 - Audit check: a new mechanic proposal says how a child discovers and uses it without timing skill.
+- Child-safe wording of every player-facing string: CODE-TEXT-13.
 - Source: M:ability-merge-2026-11-05.md; balance thread 2026-11-05, UI thread 2026-10-08 (owner)
 - Status: PARTIAL
 
@@ -1486,6 +1514,8 @@ Highest regression risk first. Each gap was re-checked at b7c2616e (the evidence
 | G-20 | CODE-UI-08 | Gameplay-meaning colours outside `FeedbackTuning`: only player colours guarded | Scan `Visuals/`, `UI/`, `Input/` for `new Color(` outside the palette files, counted allow-list | M |
 | G-21 | CODE-DESIGN-16 | No frame-time check on the 30 fps Android target | Dev-tools p95 frame-time probe and a `verify.ps1` threshold | M |
 | G-22 | CODE-DESIGN-01 | `CooldownsKitsSlipperyTests.EachNewHook_HasExactlyOneProductionCallSite` does not cover reads of the new `PassiveAbilitySO.LootMark` property (known gap, 2026-11-24) | Add `LootMark` to the hook call-site list | S |
+| G-23 | CODE-TEXT-10 | NARROWED 2026-11-30 (BL-268, BL-280): progression strings are `UiKeys` rows (`MenuUiController.Progression.cs`, `.PickBird.cs`, `ProfileController.cs`, `ProgressionText.cs`, `Profile.uxml`, `Lobby.uxml`, `CharacterSelectClass.uxml`, the results Grain line); record group names and banner names are rows too (`ProgressionTextTests.EveryRecordGroup_AndEveryShippedBannerKey_HasAPlainNameRow`); the `MatchOverlaysController` partials are scanned (`UiTextTests.MatchOverlaysCode_HasNoPlayerFacingStringLiterals`, gap CLOSED). Still open: asset-prose fallbacks only (`GoalTemplateSO` `DescriptionFormat` / `DisplayNameFormat`, ramp and record assets keep a literal number as the fallback when a row is missing; the Good Rounds description takes `{bar}` from the template) | Read the asset prose through keys, or accept the fallback with a test that the row wins | S |
+| G-24 | CODE-TEXT-13 | No test scans the player-facing surface for flagged words (verified 2026-12-01: `git grep -i assassin` over Tests finds no word-list guard); only the librarian's standing check reads it | `UiTextTests.PlayerFacingText_HasNoFlaggedWord_OutsideAllowList`: scan `UiText.csv`, the `DisplayName` / `ShortLabel` / `Description` / `Title` fields of the shipped assets and `Assets/UI/*.uxml` for the CODE-TEXT-13 words, with the exceptions as a counted allow-list | S |
 
 **The highest-risk unenforced rules, one line each (G-03 and G-06 closed 2026-12-06, listed in parentheses):** G-10 nothing runs the suite; G-01 literal-text guard blind to nine partial files; (G-03 passive description prose: done, BL-167); G-02 placeholders not bound to their field; (G-06 csv digits: done, BL-168); G-13 four wire/serialized enums without ordinal pins; G-09b audio service boundary unguarded; G-11 `UiElements` plumbing unguarded; G-12 compendium numbers hand-copied (stale now); G-09 magic-number thresholds and tunables unscanned.
 
@@ -1537,7 +1567,7 @@ Each line was confirmed at b7c2616e (repo files with `git show HEAD:`, root `CLA
 | All Android testing on the Pixel 9 | The device is the Pixel 10 Pro (ruling D16, 2026-11-14); PC EXE clients only while no phone is connected: CODE-TEST-11 |
 | Fixed, non-following camera (TDD) | Follow camera: Appendix A |
 | `IAudioService.PlaySFX(AudioClip, Vector3)` | Typed `SfxId`: CODE-AUD-01 |
-| Progression rules (one `IMatchEventSink`, `ChickenCargo.ReceiveStolen` chokepoint, two wallets, commit each slice on QA plus green suite) | Not on this branch: `IMatchEventSink` does not exist at b7c2616e; the rules apply on `develop` / `feature/progression` |
+| Progression rules (one `IMatchEventSink`, `ChickenCargo.ReceiveStolen` chokepoint, two wallets, commit each slice on QA plus green suite) | In force since the 2026-11-30 merge: ARCH-PRG-01 to ARCH-PRG-07. `ReceiveStolen` is gone; a steal is announced at the three thief-side settlements (ARCH-PRG-02). The wallet and commit-per-slice lines are history |
 | Assassin execute counts as a steal for transferred cargo only (2026-09-12) | Reworked with the Death Mark / Hunt kit; check against current code before relying on it |
 
 ## 10. Open questions for the owner

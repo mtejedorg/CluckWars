@@ -436,6 +436,28 @@
 .cw-me-pod--1 .cw-chicken--fatty    { background-image: url("project://database/Assets/_Game/Art/UI/Chickens/Hero_fatty_cheer.png"); }
 .cw-me-pod--1 .cw-chicken--assassin { background-image: url("project://database/Assets/_Game/Art/UI/Chickens/Hero_assassin_cheer.png"); }
 
+/* "+N Grain": the one progression line, centred above the post-match actions. Type comes from
+   .cw-me-head__title (LilitaOne, gold). Text only. */
+.cw-me-grain { -unity-text-align: middle-center; margin-top: 12px; flex-shrink: 0; }
+
+/* Public nameplate title (D5b): the small secondary line under a player's generated name (a rival's, or the local player's own), on the waiting-room seat
+   (.cw-seat__title, also used under MatchOverlays' scoped Coop theme), the podium plate and the standings row. Absent
+   (display: none) when the player wears no title. Same brown as the class line; one line, ellipsised. */
+.cw-seat__title, .cw-me-pod__title, .cw-me-rowtitle {
+    -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/Nunito-Bold.ttf");
+    color: rgb(107, 74, 42); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+    padding-top: 0; padding-bottom: 0; padding-left: 0; padding-right: 0; margin-top: 0; margin-bottom: 0;
+}
+.cw-seat__title { font-size: 28px; -unity-text-align: middle-center; }
+.cw-me-pod__title { font-size: 28px; -unity-text-align: middle-center; }
+.cw-me-rowtitle { font-size: 28px; }
+
+/* Settle window (BL-272): from the Ended edge until the panel is filled, RoundAnnouncer.EndSettleSeconds later, only the
+   ribbon plank shows. The podium and rows are not built yet and the banner texts still hold the previous round's. */
+.cw-me--settling .cw-me-podium, .cw-me--settling .cw-me-rows { display: none; }
+.cw-me--settling .cw-me-ribbon__label, .cw-me--settling .cw-me-winsub,
+.cw-me--settling .cw-me-youchip, .cw-me--settling .cw-me-head__note { visibility: hidden; }
+
 /* ============================================================================
    IN-MATCH WAITING ROOM  (multiplayer only; round 2, finding 2)
    ============================================================================ */

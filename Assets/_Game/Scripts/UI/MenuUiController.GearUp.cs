@@ -443,6 +443,10 @@ namespace CluckWars.UI
             v.StarterTag = MakeStarterTag();
             card.Add(v.StarterTag);
 
+            // Ramp gating (progression slice 4): a locked ability is still a real card in the row, it just
+            // cannot be picked yet. Built hidden and toggled by RefreshDeck, because the deck is usually
+            // built before the journal has loaded (the ramp fails open until then).
+
             // Slot number of a picked card = the in-match button that fires it.
             v.Badge = new Label { pickingMode = PickingMode.Ignore };
             v.Badge.AddToClassList("cw-ability-badge");

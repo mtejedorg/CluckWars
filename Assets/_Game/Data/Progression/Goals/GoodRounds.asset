@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d8a9e96070d4c8546bffc390f5d3fb14, type: 3}
+  m_Name: GoodRounds
+  m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.GoalTemplateSO
+  _key: goal.good_rounds
+  DisplayNameFormat: '{0} Good Rounds'
+  DescriptionFormat: Bank 10 or more in {0} rounds this week.
+  Metric: 8
+  ActiveFromDay: 2026-11-30
+  RetiredFromDay: 
+  PerRoundAtLeast: 10
+  IsClassMission: 0
+  Tiers:
+  - Threshold: 8
+    GrainReward: 45
+  - Threshold: 14
+    GrainReward: 70

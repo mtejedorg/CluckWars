@@ -1,5 +1,6 @@
 using CluckWars.Injection;
 using CluckWars.Logging;
+using CluckWars.Progression;
 using Fusion;
 using UnityEngine;
 using Zenject;
@@ -65,17 +66,25 @@ namespace CluckWars.Gameplay
         private static readonly RpcRejectionLimiter RejectionLimiter = new RpcRejectionLimiter();
 
         private ILogService _log;
+        private IMatchEventSink _matchEvents;
 
         [Inject]
-        public void Construct(ILogService log)
+        public void Construct(ILogService log, IMatchEventSink matchEvents)
         {
             _log = log;
+            _matchEvents = matchEvents;
         }
 
         public override void Spawned()
         {
             Register(this);
             SelfInject.Ensure(this, _log != null);
+
+            if (_matchEvents == null)
+            {
+                _log?.Error(Source, $"{name}: IMatchEventSink was not injected, so this chicken's kills will not be " +
+                    "announced to progression. Check the IMatchEventSink binding in ProjectInstaller.");
+            }
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -148,6 +157,9 @@ namespace CluckWars.Gameplay
             }
 
             Kills++;
+            // Runs on the attacker's state authority, so the actor is this chicken. No Runner.IsForward
+            // guard: Fusion executes an RPC once, on delivery, and never re-runs it in a resimulation.
+            _matchEvents?.OpponentDisabled(MatchActorId.Of(Object));
             _log?.Info(Source, $"{name}: kill credited for executing {victimName} (Kills={Kills}).");
             GetComponent<AssassinExecute>()?.PayExecuteBounty(victim);
         }

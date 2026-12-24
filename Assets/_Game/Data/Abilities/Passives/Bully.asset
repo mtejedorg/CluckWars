@@ -42,3 +42,4 @@ MonoBehaviour:
   HitStealShove: 2
   HitStealSlow: 0
   HitStealLockSeconds: 3
+  _unlockKey: passive.bully

@@ -56,6 +56,10 @@ namespace CluckWars.Services
 
         public bool OpenToOnline { get; set; }
 
+        // Empty until PublicPlateBridge publishes the progression identity (and again whenever progression is not ready).
+        public string PublicPlateName { get; set; } = string.Empty;
+        public string PublicPlateTitleKey { get; set; } = string.Empty;
+
         public event Action<ChickenClass> OnSelectionChanged;
     }
 }

@@ -24,3 +24,4 @@ MonoBehaviour:
   Cooldown: 8
   Retired: 1
   CastMotion: 2
+  _unlockKey: ability.spine_coat

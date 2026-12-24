@@ -1,5 +1,6 @@
 using CluckWars.Injection;
 using CluckWars.Logging;
+using CluckWars.Progression;
 using Fusion;
 using UnityEngine;
 using Zenject;
@@ -205,6 +206,7 @@ namespace CluckWars.Gameplay
         private PrefabRegistrySO _prefabRegistry;
         private MatchConfigSO _matchConfig;
         private AbilityRegistrySO _abilityRegistry;
+        private IMatchEventSink _matchEvents;
 
         // Receiver-side bounds for RPC_DrainStolen, derived once from the shipped ability pool
         // (see ResolveStealBounds). Cached because the derivation walks the whole registry and
@@ -254,18 +256,25 @@ namespace CluckWars.Gameplay
         private static readonly Collider[] _overlapHits = new Collider[32];
 
         [Inject]
-        public void Construct(ILogService log, PrefabRegistrySO prefabRegistry, MatchConfigSO matchConfig, AbilityRegistrySO abilityRegistry)
+        public void Construct(ILogService log, PrefabRegistrySO prefabRegistry, MatchConfigSO matchConfig, AbilityRegistrySO abilityRegistry, IMatchEventSink matchEvents)
         {
             _log = log;
             _prefabRegistry = prefabRegistry;
             _matchConfig = matchConfig;
             _abilityRegistry = abilityRegistry;
+            _matchEvents = matchEvents;
         }
 
         public override void Spawned()
         {
             Register(this);
             SelfInject.Ensure(this, _log != null);
+
+            if (_matchEvents == null)
+            {
+                _log?.Error(Source, $"{name}: IMatchEventSink was not injected, so this chicken's deposits and " +
+                    "steals will not be announced to progression. Check the IMatchEventSink binding in ProjectInstaller.");
+            }
 
             _controller = GetComponent<ChickenController>();
             _combat = GetComponent<ChickenCombat>();
@@ -711,6 +720,35 @@ namespace CluckWars.Gameplay
         }
 
         /// <summary>
+        /// Tells progression that this chicken, the thief, really received <paramref name="amount"/> of
+        /// <paramref name="victim"/>'s food. Announce only: the cargo is written by the caller.
+        /// </summary>
+        /// <remarks>
+        /// <b>When:</b> only at a thief-side settlement, where the food actually lands in this cargo, never when a steal is
+        /// requested. A request can still be refused by the victim's authority (shell, wall, empty load, expired), so
+        /// announcing it would count food nobody got. The three settlement points are <see cref="RPC_SettleSteal"/> (every
+        /// ordinary steal), <see cref="RPC_SettleMarkedSteal"/> (the Thief's marked steal, the take only) and
+        /// <see cref="RPC_CreditExecuteLoot"/> (the Assassin execute's loot, never the flat execute bounty).
+        /// <b>Amount:</b> what fitted into the cargo (<c>ToCargo</c> / <c>Take</c> / <c>gained</c>), not what was asked or
+        /// drained: food that did not fit is lost, not stolen. All three run on this chicken's own state authority, so the actor
+        /// is this chicken. Nothing is announced for a non-positive amount.
+        /// <para>
+        /// <b>Resimulation, the <c>Runner.IsForward</c> guard (here, in <c>RPC_SettleDeposit</c> for <c>ResourceBanked</c> and in
+        /// <c>AbilityController.TryActivate</c> for <c>AbilityResolved</c>).</b> Fusion resimulates only on a client predicting
+        /// from a newer snapshot; a state authority is never rolled back and an RPC body runs once on delivery, so today the guard
+        /// is always true here. It is kept because it costs nothing and a future prediction change must not double-fire an
+        /// announcement. The credit itself is never guarded.
+        /// </para>
+        /// </remarks>
+        private void AnnounceStolen(ChickenController victim, float amount)
+        {
+            if (!(amount > 0f)) return;
+
+            if (Runner.IsForward)
+                _matchEvents?.ResourceStolen(MatchActorId.Of(Object), MatchActorId.Of(victim), amount);
+        }
+
+        /// <summary>
         /// The request half of <see cref="StealFrom"/>, which is its only caller: asks <paramref name="victim"/>'s
         /// authority to drain up to <paramref name="amount"/> and records the request. Nothing is credited here; the
         /// victim answers with what it really drained (<see cref="RPC_SettleSteal"/>).
@@ -902,6 +940,7 @@ namespace CluckWars.Gameplay
             if (settled.ToCargo > 0f) Cargo += settled.ToCargo;
             WarnOverflow("a steal", settled.Overflow);
             if (settled.ToCargo <= 0f) return;
+            AnnounceStolen(victim, settled.ToCargo);
             _stealCreditFrame = Time.frameCount;   // I5: Render holds this gain own +n until the kernels land
             _log?.Debug(Source, $"Steal settled: +{settled.Credited:0.00} from {victim.name} (asked {settled.Requested:0.00}) → Cargo={Cargo:0.0}.");
         }
@@ -1017,6 +1056,7 @@ namespace CluckWars.Gameplay
             float gained = settled.Take + settled.Bounty;
             if (gained > 0f) Cargo += gained;
             if (settled.Take > 0f) _stealCreditFrame = Time.frameCount;
+            AnnounceStolen(victim, settled.Take);   // the take only: the loot bounty is income, never a steal
             if (_loot == null) _log?.Error(Source, $"{name}: a marked steal was paid but there is no ThiefLoot to consume the mark.");
             _loot?.OnMarkedStealPaid(victim, settled.Take, settled.Bounty, settled.BountyLost);
         }
@@ -1054,6 +1094,13 @@ namespace CluckWars.Gameplay
                 if (settled.Banked <= 0f) return;
                 if (TryGetComponent(out ChickenMatchStats stats)) stats.RecordDeposit(settled.Banked);
                 else _log?.Warn(Source, $"{name}: no ChickenMatchStats - {settled.Banked:0.00} banked food not counted in MATCH SUMMARY.");
+
+                // Progression counts what the base really banked, at the same confirmation point as the deposit stat above:
+                // not the flush FlushBaseDeposit sent, which the base may still bounce. This runs on this chicken's own
+                // state authority (RPC_SettleDeposit targets it), so the actor is this chicken. Forward ticks only,
+                // for the same reason as AnnounceStolen.
+                if (Runner.IsForward)
+                    _matchEvents?.ResourceBanked(MatchActorId.Of(Object), settled.Banked);
 
                 // The whole load is in the base: nothing left to carry, nothing still unanswered.
                 if (Cargo <= 0f && _pendingBaseFood <= 0f && _requests.DepositsInFlight(now) <= 0f)
@@ -1354,6 +1401,7 @@ namespace CluckWars.Gameplay
             // had, so what does not fit is simply not gained. Nothing was credited before this report: no double credit.
             float gained = FoodTransferRules.Fit(allowed, FreeSpace);
             if (gained > 0f) Cargo += gained;
+            AnnounceStolen(victim, gained);   // the execute counts as a steal of the victim's cargo, never of the bounty
             _executeLootDrained = allowed;
             _executeLootGained = gained;
             _executeLootVictim = victimId;

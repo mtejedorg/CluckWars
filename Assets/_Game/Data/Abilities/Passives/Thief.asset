@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Abilities.ThiefPassiveSO
   DisplayName: Thief
   ShortLabel: THEF
-  Description: Rob the bird with your loot bag for 8 extra food. 20 extra food if time runs out. Carry 16 food.
+  Description: Steal from the bird with your loot bag for 8 extra food. 20 extra food if time runs out. Carry 16 food.
   Icon: 
   AccentColor: {r: 0.45, g: 0.35, b: 0.7, a: 1}
   Category: 3
@@ -55,3 +55,4 @@ MonoBehaviour:
   - {fileID: 11400000, guid: d5cbb7478daa2d94eb14fc2015dba412, type: 2}
   - {fileID: 11400000, guid: 8d2c4a7b1e5f486d8a01c5e7b2f9d4c3, type: 2}
   - {fileID: 11400000, guid: f2c3f98e23f645109023f309da56e7e3, type: 2}
+  _unlockKey: passive.thief

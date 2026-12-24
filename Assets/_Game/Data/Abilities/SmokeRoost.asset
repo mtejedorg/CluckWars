@@ -35,3 +35,4 @@ MonoBehaviour:
   ZoneDuration: 5.5
   SlowFactor: 0.55
   Opacity: 0.2
+  _unlockKey: ability.smoke_roost

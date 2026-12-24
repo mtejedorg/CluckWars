@@ -8,6 +8,7 @@ using CluckWars.Input;
 using CluckWars.Localization;
 using CluckWars.Logging;
 using CluckWars.Networking;
+using CluckWars.Progression;
 using CluckWars.Services;
 using CluckWars.Settings;
 using Fusion;
@@ -60,6 +61,7 @@ namespace CluckWars.UI
         private IInputProvider           _input;        // Esc / Android back / pad Start: LEAVE (waiting room), "Leave match?" (round), BACK TO LOBBY (podium)
         private MenuAudio                _audio = MenuAudio.Silent();
         private ChickenClassRegistrySO   _classRegistry;
+        private IProgressionService      _progression;
 
         // ---- UI element refs (queried once, on bind) ---------------------------
         private VisualElement _root;
@@ -76,11 +78,15 @@ namespace CluckWars.UI
         private bool          _soloPaused;
         // The 45% countdown scrim is on for GET READY and the 3-2-1 only (finding 17); the top bar dims with it.
         private bool          _introScrim;
-        // Post-match music (finding 7): when the podium appeared and whether the menu bed has started under it.
-        private float         _podiumShownAt;
+        // Post-match music (finding 7, BL-281): whether the menu bed has started under the podium (timed from _matchEndEdgeAt).
         private bool          _podiumBedStarted;
 
         private Label         _meRibbon, _meWinSub, _meTargetNote, _meHostNote;
+        private Label         _meGrain;
+        // The round whose award _meGrain's text was built for, so the text is built once per award.
+        private string        _meGrainRoundId;
+        // The round whose award already existed when this panel was created (captured in Awake): never shown.
+        private string        _staleGrainRoundId;
         private Button        _mePlayAgainBtn, _meBackBtn;
         private VisualElement _meSafe, _meCrown, _meWinGlow, _meRows, _meHero, _mePodium;
         // "You · 2nd" under the banner when someone else won (round-2 finding 6).
@@ -192,7 +198,8 @@ namespace CluckWars.UI
             [InjectOptional] MenuAudio              audio,
             [InjectOptional] ChickenClassRegistrySO classRegistry,
             [InjectOptional] IInputProvider         input,
-            [InjectOptional] IArenaReadiness        arenaReadiness)
+            [InjectOptional] IArenaReadiness        arenaReadiness,
+            IProgressionService      progression)
         {
             _arenaReadiness = arenaReadiness;
             _network       = network;
@@ -203,6 +210,7 @@ namespace CluckWars.UI
             _audio         = audio ?? MenuAudio.Silent();
             _classRegistry = classRegistry;
             _input         = input;
+            _progression   = progression;
         }
 
         // ---- Unity lifecycle ---------------------------------------------------
@@ -213,6 +221,16 @@ namespace CluckWars.UI
             if (_network != null) _network.OnShutdown += HandleShutdown;
             if (_input == null)
                 _log?.Warn(Source, "IInputProvider not injected; Esc / Android back / pad Start will not leave the match (the on-screen buttons still work).");
+            if (_progression == null)
+            {
+                // IProgressionService is always bound project-wide, so a null here is a wiring bug.
+                _log?.Error(Source, "IProgressionService was not injected, so the results panel will never show " +
+                    "the round's Grain. Check the progression bindings in ProjectInstaller.");
+            }
+
+            // An award that exists before this panel does belongs to an earlier session's round: joining a
+            // session already on its results screen fires no RoundStarted, so the service has not cleared it.
+            _staleGrainRoundId = _progression?.LatestAward?.RoundId;
             UiElements.EnsureEventSystem();
         }
 
@@ -368,6 +386,12 @@ namespace CluckWars.UI
             var celebrationLayer = _root.Q<VisualElement>("MeCelebration");
             if (celebrationLayer != null) _celebration = new MatchCelebration(celebrationLayer);
             else _log?.Error(Source, "MatchOverlays.uxml has no #MeCelebration; the winner celebration will not show.");
+            _meGrain        = _root.Q<Label>("MeGrain");
+            if (_meGrain == null)
+            {
+                _log?.Error(Source, "MatchOverlays.uxml has no Label named 'MeGrain', so the results panel will " +
+                    "never show the round's Grain. Restore the element (see ResultsGrainLineTests).");
+            }
 
             _lobbySafe        = _root.Q<VisualElement>("LobbySafe");
             _codeTiles        = _root.Q<VisualElement>("CodeTiles");

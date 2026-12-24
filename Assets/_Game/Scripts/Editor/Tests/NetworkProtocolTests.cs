@@ -16,8 +16,8 @@ namespace CluckWars.Tests
     {
         // The fingerprint of the networked members as of NetworkProtocol.Version below. To update: change the layout, bump NetworkProtocol.Version,
         // run this test, and paste the value it prints into ExpectedFingerprint together with the new version in ExpectedVersion.
-        private const int ExpectedVersion = 4;
-        private const string ExpectedFingerprint = "dd833cb2";
+        private const int ExpectedVersion = 5;
+        private const string ExpectedFingerprint = "7f93681a";
 
         private static readonly Regex TypeDecl = new Regex(@"\b(?:class|struct)\s+(\w+)", RegexOptions.Compiled);
         // Networked may share its attribute list: [Networked, Capacity(8)] (BL-314).
@@ -91,6 +91,16 @@ namespace CluckWars.Tests
             var match = Networked.Match(source);
             Assert.IsTrue(match.Success, source);
             Assert.AreEqual(declaration, Squash(match.Groups[1].Value));
+        }
+
+        [Test]
+        public void TheNameplateIsTwoNetworkStrings_OnTheChicken_AndTheProtocolIsAtLeastFour()
+        {
+            // D5b: the plate rides the chicken's own state (version 4). A later bump must not drop below it.
+            Assert.GreaterOrEqual(NetworkProtocol.Version, 4, "protocol 4 introduced the public nameplate");
+            var members = Members();
+            CollectionAssert.Contains(members, "ChickenController::[Networked] public NetworkString<_32> PlateName");
+            CollectionAssert.Contains(members, "ChickenController::[Networked] public NetworkString<_32> PlateTitleKey");
         }
 
         [Test]

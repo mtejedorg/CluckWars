@@ -270,6 +270,7 @@ namespace CluckWars.UI
             RevealReadyBanner(allReady);
             UpdateLobbyStatus(isSolo, isHost, isJoin);
             RefreshMatchSettings();
+            RefreshDailyTaskCard();
 
             // Host pre-creates the UGS lobby so its join code populates the tiles before START.
             if (isHost)

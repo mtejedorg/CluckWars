@@ -35,3 +35,4 @@ MonoBehaviour:
   SpeedMultiplier: 0.5
   WalkSeconds: 1
   EggSeconds: 2
+  _unlockKey: ability.turtle_mode
