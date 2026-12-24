@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ad7943a586e530418b54387bdda2cf9, type: 3}
+  m_Name: OtherChickens
+  m_EditorClassIdentifier: Assembly-CSharp::CluckWars.Progression.RampStepSO
+  _key: ramp.other_chickens
+  DisplayName: Other Chickens
+  ObjectiveDescription: Play one round with each new bird.
+  AbilityKeysGranted: []
+  Grants:
+  - RoleKey: class.fatty
+    VariantKey: passive.hoarder
+  - RoleKey: class.fatty
+    VariantKey: passive.bulwark
+  - RoleKey: class.speedy
+    VariantKey: passive.slippery
+  - RoleKey: class.speedy
+    VariantKey: passive.featherfoot
+  - RoleKey: class.assassin
+    VariantKey: passive.spoiler
+  - RoleKey: class.assassin
+    VariantKey: passive.thief
+  Sequential: 1

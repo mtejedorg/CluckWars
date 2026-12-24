@@ -28,7 +28,7 @@ namespace CluckWars.Tests
             Assert.AreEqual("HOP!",   UiText.Get(UiKeys.HudPopHop));
             Assert.AreEqual("PUSH",   UiText.Get(UiKeys.HudPopPush));
             Assert.AreEqual("HUNT!",  UiText.Get(UiKeys.HudPopHunt));
-            Assert.AreEqual("ROB -5", UiText.Format(UiKeys.HudPopRobbed, ("n", 5)));
+            Assert.AreEqual("STOLEN -5", UiText.Format(UiKeys.HudPopRobbed, ("n", 5)));
             Assert.AreEqual("+5",     UiText.Format(UiKeys.HudPopGrabbed, ("n", 5)));
         }
 
@@ -150,7 +150,7 @@ namespace CluckWars.Tests
         // ---- E2 (spec section 12, 2026-11-08): pops are words only, the badge row owns the number --------
 
         /// <summary>Every <c>hud.pop.*</c> word that takes no argument (the self-pop catalog plus STUN / STUCK / SLOW and
-        /// the refusal words) carries no digit and no percent. The argument rows (ROB -n, +n) are the cargo numbers.</summary>
+        /// the refusal words) carries no digit and no percent. The argument rows (STOLEN -n, +n) are the cargo numbers.</summary>
         [Test]
         public void E2_EveryWordPop_CarriesNoDigitOrPercent()
         {

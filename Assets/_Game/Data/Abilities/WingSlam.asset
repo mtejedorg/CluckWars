@@ -34,3 +34,4 @@ MonoBehaviour:
   Retired: 0
   StunRadius: 5.4
   StunDuration: 1.3
+  _unlockKey: ability.wing_slam

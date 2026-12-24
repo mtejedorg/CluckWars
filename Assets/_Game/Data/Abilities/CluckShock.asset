@@ -34,3 +34,4 @@ MonoBehaviour:
   Retired: 0
   ShockRadius: 5.4
   KnockbackForce: 16.2
+  _unlockKey: ability.cluck_shock

@@ -1057,6 +1057,7 @@ namespace CluckWars.Balance
                 if (ch.Removed) return;                                // executed earlier this tick: nothing of its own lands
                 if (ab.Job == AbilityJob.DeathMark) { CastDeathMark(s, req.Slot); return; }
                 BeginCast(s, req.Slot);
+                bool connected = false;   // counter only: the cast reached a rival the way the game's hit count sees it (SeatCounters.Connected)
                 switch (ab.Job)
                 {
                     case AbilityJob.Steal:
@@ -1072,6 +1073,7 @@ namespace CluckWars.Balance
                                 bool inRange = mv.Present && !mv.Removed && !ch.Removed && MatchCombat.InRange(ch.Pos, mv.Pos, ab.Radius);
                                 bool walled = MatchCombat.KeepOutBlocks(ch.Pos, mv.Pos, _baseCentres, _rules.KeepOutRadius);
                                 bool proof = MatchCombat.Refused(IncomingEffect.Steal, _egg[v], _walk[v]);
+                                if (inRange && !walled) connected = true;
                                 if (!LootRules.CanTake(inRange, walled, proof))
                                 {
                                     if (inRange) _result.Counters[s].LootRefused++;
@@ -1084,6 +1086,7 @@ namespace CluckWars.Balance
                                 if (!RivalCanBeHit(s, v, ab.Radius)) continue;
                                 var victim = _c[v];
                                 if (StealRules.Stealable(victim.Cargo) <= 0f) continue;     // Snatch only targets a carrier
+                                connected = true;
                                 if (MatchCombat.Refused(IncomingEffect.Steal, _egg[v], _walk[v])) continue;
                                 var fresh = PassiveOf(s).Bite;
                                 EnforcerHit(s, v, AbilityJob.Steal, Casting(victim), IsFresh(v, fresh));   // the bite first, then the Steal on what the bite left
@@ -1098,6 +1101,7 @@ namespace CluckWars.Balance
                         for (int v = 0; v < Seats; v++)
                         {
                             if (!RivalCanBeHit(s, v, ab.Radius)) continue;
+                            connected = true;
                             Control(s, v, ab.Control, ab.Job);
                         }
                         break;
@@ -1105,6 +1109,7 @@ namespace CluckWars.Balance
                         for (int v = 0; v < Seats; v++)
                         {
                             if (!RivalCanBeHit(s, v, ab.Radius)) continue;
+                            connected = true;
                             if (MatchCombat.Refused(IncomingEffect.Shove, _egg[v], _walk[v])) continue;
                             Shove(s, v, ab.Knockback, ab.Job);
                         }
@@ -1136,6 +1141,7 @@ namespace CluckWars.Balance
                         ch.HideEndsOnMove = ab.EndsOnNextMove;
                         break;
                 }
+                if (connected) _result.Counters[s].Connected++;
             }
 
             private float DoSteal(int thief, int victim, in MatchAbility ab)

@@ -29,8 +29,8 @@ namespace CluckWars.Abilities
 
         public SpoilerPassiveSO()
         {
-            DisplayName = "Assassin";
-            ShortLabel = "ASSN";
+            DisplayName = "Spoiler";
+            ShortLabel = "SPOI";
             AllowedClasses = ChickenClassFlags.Assassin;
         }
 

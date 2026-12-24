@@ -232,6 +232,87 @@ namespace CluckWars.Tests
         }
 
         [Test]
+        public void Economy_CarriesCastsAndConnected_PerAppearance()
+        {
+            // Two matches of kit0 in seat 0: casts 4 and 8, connected 1 and 3; the means are per appearance, in the table and the JSON.
+            var a = Result(0);
+            a.Counters[0].Casts = 4; a.Counters[0].Connected = 1;
+            var b = Result(0);
+            b.Counters[0].Casts = 8; b.Counters[0].Connected = 3;
+            var report = MatchReports.Build(Context(), new[] { Output(MatchDesignKind.Mixed, new[] { Cell(0, 0, 2, 4, 6), Cell(1, 0, 2, 4, 6) }, new[] { a, b }) }, Reference());
+
+            var line = report.Economy.Single(e => e.Label == "kit0");
+            Assert.AreEqual(6f, line.Casts, 1e-4f);
+            Assert.AreEqual(2f, line.Connected, 1e-4f);
+            string json = MatchReports.Json(report);
+            StringAssert.Contains("\"casts\":6", json);
+            StringAssert.Contains("\"connected\":2", json);
+            StringAssert.Contains("Peck casts / casts / connected", report.ToMarkdown());
+        }
+
+        // ---- SeatCounters.Connected in the simulator (a counter: it never feeds back into the match) ----
+
+        private const float DuelClock = 3f;
+
+        private static MatchResult DuelWith(float stunRadius, MatchAbility? extra, ulong seed = 7)
+        {
+            var abilities = extra.HasValue ? new[] { MatchTestKit.Stun(stunRadius, 1f, 99f), extra.Value } : new[] { MatchTestKit.Stun(stunRadius, 1f, 99f) };
+            var victim = MatchTestKit.Fighter("victim", 100f, new MatchAbility[0], MatchPassive.Identity(0.5f), 3f, 2f, 1f);
+            var attacker = MatchTestKit.Fighter("attacker", 10f, abilities);
+            // Slot 1 (when there is one) first, then slot 0 on the first think that finds the victim in the middle of a Peck.
+            bool extraDone = !extra.HasValue, stunDone = false;
+            var policy = MatchTestKit.Policy((v, s) =>
+            {
+                var intent = MatchTestKit.StandAt(v, s);
+                if (!extraDone) { extraDone = true; intent.CastSlot = 1; }
+                else if (!stunDone && v.Seats[0].Pecking) { stunDone = true; intent.CastSlot = 0; }
+                return intent;
+            });
+            var setup = MatchTestKit.Duel(MatchTestKit.OpenMap(40f), victim, attacker, MatchTestKit.Pecker(OracleMapSO.PersonalIndex(0)), policy, 40f, DuelClock);
+            return MatchSim.Run(setup, seed);
+        }
+
+        [Test]
+        public void Connected_CountsACastThatReachesARival_NotASelfBuff_NotAWhiff_NotThePeck()
+        {
+            // Stun with a huge reach lands on the pecking victim (connected); the Speed cast before it is a self-buff (never connected).
+            var hit = DuelWith(1000f, MatchTestKit.Speed(1.5f, 1f, 99f));
+            Assert.AreEqual(2, hit.Counters[1].Casts, "Speed and Stun");
+            Assert.AreEqual(1, hit.Counters[1].Connected, "only the Stun reached a rival: a self-buff counts 0, as the game's ReportsCastHits says");
+            Assert.AreEqual(0, hit.Counters[1].PeckCasts);
+
+            // The same Stun with a reach that falls short is a cast and a whiff.
+            var whiff = DuelWith(0.01f, null);
+            Assert.AreEqual(1, whiff.Counters[1].Casts);
+            Assert.AreEqual(0, whiff.Counters[1].Connected, "a rival out of reach is no connection");
+
+            // The victim's Peck casts are PeckCasts, not Casts, and never connect (the game counts them in AbilityResolved with connected false).
+            Assert.Greater(hit.Counters[0].PeckCasts, 0);
+            Assert.AreEqual(0, hit.Counters[0].Casts);
+            Assert.AreEqual(0, hit.Counters[0].Connected);
+        }
+
+        [Test]
+        public void Connected_NeverExceedsCasts_AndTheCounterChangesNoOutcome()
+        {
+            // The same seed twice gives the same match, seat by seat: Connected is read-only bookkeeping beside the rules.
+            var x = DuelWith(1000f, MatchTestKit.Speed(1.5f, 1f, 99f), seed: 11);
+            var y = DuelWith(1000f, MatchTestKit.Speed(1.5f, 1f, 99f), seed: 11);
+            Assert.AreEqual(x.Winner, y.Winner);
+            Assert.AreEqual(x.EndSeconds, y.EndSeconds);
+            for (int s = 0; s < 4; s++)
+            {
+                Assert.AreEqual(x.Banked[s], y.Banked[s], "banked, seat " + s);
+                Assert.AreEqual(x.Counters[s].Foraged, y.Counters[s].Foraged, "foraged, seat " + s);
+                Assert.AreEqual(x.Counters[s].Stolen, y.Counters[s].Stolen, "stolen, seat " + s);
+                Assert.AreEqual(x.Counters[s].Casts, y.Counters[s].Casts, "casts, seat " + s);
+                Assert.AreEqual(x.Counters[s].PeckCasts, y.Counters[s].PeckCasts, "Peck casts, seat " + s);
+                Assert.AreEqual(x.Counters[s].Connected, y.Counters[s].Connected, "connected, seat " + s);
+                Assert.LessOrEqual(x.Counters[s].Connected, x.Counters[s].Casts, "seat " + s);
+            }
+        }
+
+        [Test]
         public void KitRates_AndClassRates_CountSeatsThatWon()
         {
             // Kit 0 wins the first match, kit 1 the second (both class Warrior), so the class wins both of the two seats it sat in; one-per-class gives the class headline.

@@ -9,6 +9,7 @@ using CluckWars.Gameplay;
 using CluckWars.Input;
 using CluckWars.Localization;
 using CluckWars.Logging;
+using CluckWars.Progression;
 using CluckWars.Services;
 using CluckWars.Settings;
 using UnityEngine;
@@ -52,6 +53,7 @@ namespace CluckWars.UI
         // "Loadout" (Assets/UI/CharacterSelect.uxml, reworked in place).
         [SerializeField] private VisualTreeAsset _characterSelectUxml;
         [SerializeField] private VisualTreeAsset _lobbyUxml;
+        [SerializeField] private VisualTreeAsset _profileUxml;
 
         // ---- Injected services ------------------------------------------------
         private ISessionSelectionService _selection;
@@ -200,8 +202,10 @@ namespace CluckWars.UI
             [InjectOptional] MenuAudio audio,
             [InjectOptional] IInputProvider input,
             [InjectOptional] IAudioService audioService,
-            [InjectOptional] CluckWars.Diagnostics.IDevBalanceEditor devBalanceEditor)
+            [InjectOptional] CluckWars.Diagnostics.IDevBalanceEditor devBalanceEditor,
+            IProgressionService progression)
         {
+            _progression     = progression;
             _selection       = selection;
             _log             = log;
             _ugs             = ugs;
@@ -283,11 +287,13 @@ namespace CluckWars.UI
             _classSelect = ClonePage(_classSelectUxml);
             _loadout     = ClonePage(_characterSelectUxml);
             _lobby       = ClonePage(_lobbyUxml);
+            _profile     = ClonePage(_profileUxml);
 
             BuildMainMenu();
             BuildClassSelect();
             BuildLoadout();
             BuildLobby();
+            BuildProfile();
             ApplyReducedMotion();
 
             // One trickle-down hook plays the generic button sound; buttons with their own cue are
@@ -373,7 +379,7 @@ namespace CluckWars.UI
         };
 
         // ---- Navigation -------------------------------------------------------
-        private void ShowMainMenu()    { SetPage(_mainMenu); RefreshDevRow(); RefreshPlayAgain(); }
+        private void ShowMainMenu()    { SetPage(_mainMenu); RefreshDevRow(); RefreshPlayAgain(); RefreshIdentityStrip(); }
         private void ShowClassSelect() { SetPage(_classSelect); RefreshClassSelect(); }
         private void ShowLoadout()     { SetPage(_loadout); RefreshLoadout(); }
         private void ShowLobby()       { SetPage(_lobby); RefreshLobby(); RefreshLobbyBackButton(); }
@@ -402,9 +408,9 @@ namespace CluckWars.UI
         private int _pageTransitionId;
 
         private int PageOrder(VisualElement page) =>
-            page == _mainMenu ? 0 : page == _classSelect ? 1 : page == _loadout ? 2 : page == _lobby ? 3 : -1;
+            page == _mainMenu ? 0 : page == _classSelect ? 1 : page == _loadout ? 2 : page == _lobby ? 3 : page == _profile ? 1 : -1;
 
-        private IEnumerable<VisualElement> Pages() => new[] { _mainMenu, _classSelect, _loadout, _lobby }.Where(p => p != null);
+        private IEnumerable<VisualElement> Pages() => new[] { _mainMenu, _classSelect, _loadout, _lobby, _profile }.Where(p => p != null);
 
         private void SetPage(VisualElement page)
         {
@@ -514,6 +520,7 @@ namespace CluckWars.UI
             Bind<Button>(_mainMenu, "AbilityLabBtn", b => b.clicked += OpenAbilityLab);
             Bind<Button>(_mainMenu, "BalanceEditorBtn", b => b.clicked += OpenBalanceEditor);
             Bind<Button>(_mainMenu, "PlayAgainBtn", b => b.clicked += OnPlayAgainFromMenu);
+            BindIdentityStrip();
 
             // Roster sizes come from MatchConfig, so these two labels are filled here, not by "@key" in the UXML.
             Bind<Label>(_mainMenu, "MainSubtitle", l => l.text = UiText.Format(UiKeys.MainSubtitle, ("players", Seats("players"))));
@@ -539,7 +546,13 @@ namespace CluckWars.UI
             var record = PlayerPreferences.LastSetup;
             if (record == null) return false;
             if (LastSetupResolver.TryResolve(record, _abilityRegistry?.All, LoadoutModeNow, out setup, out var problem))
+            {
+                // The onboarding ramp gates classes and the kits inside them: a saved setup of a class or kit that is
+                // still locked is not offered (PLAY AGAIN hidden, BACK TO LOBBY falls back to the class pick). Every
+                // caller reads this one method, so the open path and RefreshPlayAgain's validity agree.
+                if (IsClassLocked(setup.Class) || IsVariantLocked(setup.Passive)) { setup = default; return false; }
                 return true;
+            }
 
             if (problem != _reportedLastSetupProblem)
             {

@@ -36,3 +36,4 @@ MonoBehaviour:
   ConeAngle: 70
   KnockbackForce: 7.5
   StaggerSeconds: 0.35
+  _unlockKey: ability.headbutt

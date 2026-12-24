@@ -13,7 +13,8 @@ MonoBehaviour:
   m_Name: OracleReference
   m_EditorClassIdentifier: 
   AcceptedOn: 2026-12-02
-  Note: 'Speed flatten 2026-11-27: Fatty 10.9, Warrior 11.3, Sneaky 11.4 (BL-235)'
+  Note: 'Merge develop e891c29b into feature/progression 2026-12-02: speed flatten
+    and Thief mark v2 (BL-235)'
   MapFingerprint: be5e5449aca95e44
   Origin: 1
   Entries:

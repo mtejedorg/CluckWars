@@ -136,7 +136,7 @@ namespace CluckWars.Visuals
         /// <summary>
         /// The floor arrow painted this frame for the rival offered under <paramref name="key"/>: its tail on the ring, its
         /// direction (unit, XZ) and length, at the floor. False when that rival has no floor arrow this frame. Read after this
-        /// behaviour's LateUpdate (<see cref="ExecutionOrder"/>), e.g. by the Death Mark's hunter-skull badge.
+        /// behaviour's LateUpdate (<see cref="ExecutionOrder"/>), e.g. by the Death Mark's hunter badge.
         /// </summary>
         public static bool TryGetArrow(int key, out Vector3 tail, out Vector3 direction, out float length)
         {
