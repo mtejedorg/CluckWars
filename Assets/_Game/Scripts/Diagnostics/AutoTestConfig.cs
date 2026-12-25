@@ -38,9 +38,11 @@ namespace CluckWars.Diagnostics
         public const string PersonalityKey = "cw_personality";
         /// <summary><c>cw_seed 12345</c> (dev tools, solo): fixes the map, corner and kit-lineup seeds, see <see cref="DevSeed"/>.</summary>
         public const string SeedKey = DevSeed.Key;
+        /// <summary>Couch mode: see <see cref="Tv"/>, <see cref="CpuFill"/> and <see cref="OpenToAll"/>.</summary>
+        public const string TvKey = "cw_tv", CpuFillKey = "cw_cpufill", OpenKey = "cw_open";
 
         public static readonly string[] Keys =
-            { AutoHostKey, AutoJoinKey, ClassKey, AutoStartKey, AutoStartTimeoutKey, AutoLoopKey, AutoPlayKey, DevModeKey, HudKey, ProfileKey, AutoSoloKey, AutoDisconnectKey, AutoZoneKey, ShotsKey, ShotTagKey, BandKey, ZonesKey, FloorArrowsKey, EdgeArrowsKey, AutoAuraKey, PerkKey, BotPerksKey, MarkShotsKey, WarriorShotsKey, ShotSuperKey, TimeScaleKey, PersonalityKey, SeedKey };
+            { AutoHostKey, AutoJoinKey, ClassKey, AutoStartKey, AutoStartTimeoutKey, AutoLoopKey, AutoPlayKey, DevModeKey, HudKey, ProfileKey, AutoSoloKey, AutoDisconnectKey, AutoZoneKey, ShotsKey, ShotTagKey, BandKey, ZonesKey, FloorArrowsKey, EdgeArrowsKey, AutoAuraKey, PerkKey, BotPerksKey, MarkShotsKey, WarriorShotsKey, ShotSuperKey, TimeScaleKey, PersonalityKey, SeedKey, TvKey, CpuFillKey, OpenKey };
 
         public const ChickenClass DefaultClass = ChickenClass.Warrior;
         public const float DefaultAutoStartTimeout = 90f;
@@ -96,6 +98,17 @@ namespace CluckWars.Diagnostics
 
         /// <summary><c>cw_autosolo</c>: PLAY SOLO (vs 3 bots); loops with <c>cw_autoloop</c> like the others.</summary>
         public bool AutoSolo;
+
+        /// <summary><c>cw_tv</c> (couch mode): this peer is the TV SCREEN. With <c>cw_autohost</c> it hosts (no bird, no
+        /// loadout: THE COOP with the code, then START with <c>cw_autostart</c>); with <c>cw_autojoin CODE</c> it joins
+        /// that game as its screen. Needs one of the two.</summary>
+        public bool Tv;
+
+        /// <summary><c>cw_cpufill</c> (host): CPU FILL on, bots take the empty corners at START.</summary>
+        public bool CpuFill;
+
+        /// <summary><c>cw_open</c> (host): OPEN TO ALL, so FIND A GAME can land in this game.</summary>
+        public bool OpenToAll;
 
         /// <summary>
         /// <c>cw_autodisconnect</c> (CW-218): seconds into this peer's first multiplayer round after which the driver
@@ -222,6 +235,9 @@ namespace CluckWars.Diagnostics
                 {
                     case AutoHostKey: cfg.AutoHost = cfg.ParseBool(key, value); break;
                     case AutoSoloKey: cfg.AutoSolo = cfg.ParseBool(key, value); break;
+                    case TvKey:       cfg.Tv = cfg.ParseBool(key, value); break;
+                    case CpuFillKey:  cfg.CpuFill = cfg.ParseBool(key, value); break;
+                    case OpenKey:     cfg.OpenToAll = cfg.ParseBool(key, value); break;
                     case AutoPlayKey: cfg.AutoPlay = cfg.ParseBool(key, value); break;
                     case DevModeKey:  cfg.DevMode = cfg.ParseBool(key, value); break;
                     case HudKey:
@@ -326,6 +342,16 @@ namespace CluckWars.Diagnostics
                 cfg.Problems.Add($"{AutoHostKey} and {AutoJoinKey} both given; hosting ({AutoJoinKey} ignored)");
                 cfg.AutoJoin = null;
             }
+            if (cfg.Tv && !cfg.AutoHost && cfg.AutoJoin == null)
+            {
+                cfg.Problems.Add($"{TvKey} without {AutoHostKey} or {AutoJoinKey}: a TV SCREEN hosts or joins ({TvKey} ignored)");
+                cfg.Tv = false;
+            }
+            if ((cfg.CpuFill || cfg.OpenToAll) && !cfg.AutoHost)
+            {
+                cfg.Problems.Add($"{CpuFillKey}/{OpenKey} without {AutoHostKey}: only the host sets them (ignored)");
+                cfg.CpuFill = cfg.OpenToAll = false;
+            }
             return cfg;
         }
 
@@ -412,6 +438,7 @@ namespace CluckWars.Diagnostics
             "AutoTest config autohost=" + (AutoHost ? 1 : 0) +
             " autojoin=" + (AutoJoin ?? "-") +
             " autosolo=" + (AutoSolo ? 1 : 0) +
+            (Tv ? " tv=1" : "") + (CpuFill ? " cpufill=1" : "") + (OpenToAll ? " open=1" : "") +
             " class=" + Class +
             " autostart=" + AutoStart.ToString(CultureInfo.InvariantCulture) +
             " autoloop=" + AutoLoop.ToString(CultureInfo.InvariantCulture) +

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CluckWars.Abilities;
 using CluckWars.Gameplay;
 using CluckWars.Logging;
+using CluckWars.Services;
 using Fusion;
 using UnityEngine;
 using Zenject;
@@ -71,6 +72,18 @@ namespace CluckWars.Diagnostics
             _log = log;
             _abilityRegistry = abilityRegistry;
         }
+
+        private ISessionSelectionService _session;
+
+        /// <summary>Optional: CPU FILL as this peer chose it, read only when this peer is the session's original host (BL-262).</summary>
+        [Inject]
+        public void InjectSession([InjectOptional] ISessionSelectionService session = null) => _session = session;
+
+        /// <summary>Whether CPU FILL is on, as far as this peer can know: the original host (still the master) chose it;
+        /// a joiner or a promoted master cannot see the flag (null).</summary>
+        private static bool? KnownCpuFill(ISessionSelectionService session, NetworkRunner runner) =>
+            session != null && runner != null && runner.IsSharedModeMasterClient && session.Mode == SessionMode.Host
+                ? session.FillWithBots : (bool?)null;
 
         /// <summary>The largest opening cooldown of any registered ability (Death Mark's), for slots a proxy cannot see.</summary>
         private float KnownRoundStartCooldown
@@ -321,7 +334,8 @@ namespace CluckWars.Diagnostics
 
             _fails.Clear();
             int n = RoundInvariants.CheckRoundStart(_chickens, _map != null ? _map.SpawnPoints : null, _bases, _piles,
-                gm.TimeRemaining, gm.MatchDurationSeconds, gm.Runner.GameMode == GameMode.Single, _fails, zones, auras, decoys);
+                gm.TimeRemaining, gm.MatchDurationSeconds, gm.Runner.GameMode == GameMode.Single, _fails, zones, auras, decoys,
+                cpuFill: KnownCpuFill(_session, gm.Runner));
             Report("start", n, RoundInvariants.StartCounts(zones, auras, decoys));
         }
 

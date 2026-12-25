@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Merge phone.log (logcat), editor.log and client*.log of a test session into one UTC timeline
+  Merge phone.log (logcat), editor.log, client*.log and tv*.log (the couch TV host) of a test session into one UTC timeline
   (merged.log) and extract findings.txt (warnings/errors, exceptions, perf hitches, visual-integrity
   problems, cross-peer Sync mismatches, build-SHA mismatches).
 
@@ -74,10 +74,10 @@ if ($sj -and $sj.startUtc) { $fallbackDate = ([DateTime]::Parse([string]$sj.star
 $sourceFiles = New-Object System.Collections.Generic.List[object]
 if (Test-Path (Join-Path $Session 'phone.log')) { $sourceFiles.Add(@{ Name = 'phone'; Path = (Join-Path $Session 'phone.log'); Kind = 'logcat' }) }
 if (Test-Path (Join-Path $Session 'editor.log')) { $sourceFiles.Add(@{ Name = 'editor'; Path = (Join-Path $Session 'editor.log'); Kind = 'unity' }) }
-foreach ($f in (Get-ChildItem $Session -Filter 'client*.log' | Sort-Object { [regex]::Replace($_.Name, '\d+', { param($m) $m.Value.PadLeft(6, '0') }) })) {
+foreach ($f in (Get-ChildItem $Session -Filter '*.log' | Where-Object { $_.Name -match '^(client|tv)' } | Sort-Object { [regex]::Replace($_.Name, '\d+', { param($m) $m.Value.PadLeft(6, '0') }) })) {
     $sourceFiles.Add(@{ Name = [IO.Path]::GetFileNameWithoutExtension($f.Name); Path = $f.FullName; Kind = 'unity' })
 }
-if ($sourceFiles.Count -eq 0) { throw "No phone.log / editor.log / client*.log in $Session" }
+if ($sourceFiles.Count -eq 0) { throw "No phone.log / editor.log / client*.log / tv*.log in $Session" }
 
 # ---------------------------------------------------------------------------------------------
 # parse

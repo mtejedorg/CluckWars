@@ -261,6 +261,11 @@ namespace CluckWars.Input
         private bool            _modeApplied;
         private VisualElement   _hudRoot;
         private VisualElement   _hintHost;
+        // Couch mode: the phone's view switch and "look at the TV" line (UpdateCouchPad).
+        private VisualElement   _couchBar;
+        private Label           _couchLook;
+        private Button          _couchSwitch;
+        private bool?           _couchTextFor;
         private Label           _hint;
         private bool            _holdActive;
         private float           _holdBeganAt;
@@ -557,6 +562,17 @@ namespace CluckWars.Input
             // from UpdateLayoutMode, which switches on the device in hand (touch / desktop / pad), not the screen.
             LayoutClasses.Bind(_root, _hudRoot);
             _hintHost = _root.Q<VisualElement>("HoldHintHost");
+            _couchBar    = _root.Q<VisualElement>("CouchPadBar");
+            _couchLook   = _root.Q<Label>("CouchPadLook");
+            _couchSwitch = _root.Q<Button>("CouchPadSwitch");
+            if (_couchBar == null || _couchLook == null || _couchSwitch == null)
+                _log?.Error(Source, "TouchControls.uxml is missing #CouchPadBar / #CouchPadLook / #CouchPadSwitch: a phone in a TV game cannot switch its view.");
+            else
+            {
+                _couchSwitch.clicked -= ToggleCouchView;
+                _couchSwitch.clicked += ToggleCouchView;
+                _couchTextFor = null;
+            }
             _hint     = _root.Q<Label>("HoldHint");
             if (_hint == null)
                 _log?.Error(Source, "TouchControls.uxml is missing #HoldHint: the first-time hold hint will not show.");
@@ -683,7 +699,7 @@ namespace CluckWars.Input
                 _holdBeganAt = Time.unscaledTime;
             }
 
-            if (_holdQualified || PlayerPreferences.QuickMovesEnabled) return;
+            if (_holdQualified || PlayerPreferences.QuickMovesEnabled || CouchPad.PadOnlyActive) return;
             if (Time.unscaledTime - _holdBeganAt < FeedbackTuning.TapHoldThresholdSeconds) return;
 
             _holdQualified = true;
@@ -929,6 +945,39 @@ namespace CluckWars.Input
                 RefreshSlot(slot, abilities);
 
             RefreshControlConsequences();
+            UpdateCouchPad();
+        }
+
+        // ---- Couch mode: the phone in a game with a TV SCREEN ------------------------------------------------------
+
+        /// <summary>
+        /// Shows the view switch on a phone that plays in a game with a TV SCREEN (<see cref="CouchPad.ShowsSwitch"/>), and
+        /// the "look at the TV" line while the controller-only view is on (<see cref="CouchPad.PadOnlyActive"/>, decided by
+        /// <see cref="MatchCamera"/>). Hidden in every other game.
+        /// </summary>
+        private void UpdateCouchPad()
+        {
+            if (_couchBar == null) return;
+            var gm = GameManager.Instance;
+            bool hasScreen = gm != null && gm.Object != null && gm.Object.IsValid && gm.ScreenPlayer != Fusion.PlayerRef.None;
+            var cam = MatchCamera.Instance;
+            bool localIsScreen = cam != null && cam.ScreenOverview;
+            bool show = CouchPad.ShowsSwitch(TvDevice.IsPhone, hasScreen, localIsScreen, _localChicken != null);
+            UiElements.SetShown(_couchBar, show);
+            if (!show) return;
+            bool padOnly = CouchPad.PadOnlyActive;
+            UiElements.SetShown(_couchLook, padOnly);
+            if (_couchTextFor == padOnly) return;
+            _couchTextFor = padOnly;
+            _couchLook.text = UiText.Get(UiKeys.HudCouchLookAtTv);
+            _couchSwitch.text = UiText.Get(padOnly ? UiKeys.HudCouchShowMyBird : UiKeys.HudCouchPadOnly);
+        }
+
+        /// <summary>The switch: the player's own choice between the controller only and its close-up view, kept for next time.</summary>
+        private void ToggleCouchView()
+        {
+            PlayerPreferences.PadOnlyInTvGames = !PlayerPreferences.PadOnlyInTvGames;
+            _log?.Info(Source, $"TV game view: {(PlayerPreferences.PadOnlyInTvGames ? "controller only" : "my bird close up")}.");
         }
     }
 }

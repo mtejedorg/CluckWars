@@ -2,6 +2,7 @@ using CluckWars.Audio;
 using CluckWars.Balance;
 using CluckWars.Injection;
 using CluckWars.Logging;
+using CluckWars.Services;
 using CluckWars.Progression;
 using Fusion;
 using UnityEngine;
@@ -56,6 +57,14 @@ namespace CluckWars.Gameplay
         /// so one cast on a stalled peer that sees the new round before its Render raised the signal is never caught.
         /// Protocol: one int added to this object's networked layout (B10, 2026-10-22).</summary>
         [Networked] public int ResetTickRaw { get; private set; }
+        /// <summary>Couch mode (TV SCREEN): the player that is the shared screen, a real session member that never gets a
+        /// chicken (<see cref="ScreenSeatRules"/>); None when the session has no screen. A screen that hosts sets it in
+        /// <see cref="Spawned"/>; a screen that joins claims it with <see cref="RPC_ClaimScreen"/>. One screen per session.
+        /// Protocol: one PlayerRef and one RPC added to this object's networked layout (version 4, feature/couch-tv).</summary>
+        [Networked] public PlayerRef ScreenPlayer { get; set; }
+
+        /// <summary>True when <paramref name="player"/> is the session's shared screen (<see cref="ScreenPlayer"/>).</summary>
+        public bool IsScreen(PlayerRef player) => ScreenPlayer != PlayerRef.None && player == ScreenPlayer;
 
         [Tooltip("Pre-match \"3, 2, 1, GO!\" intro window (seconds). Match timer is offset by this so the actual playable duration matches MatchConfigSO.MatchDurationSeconds.")]
         [Min(0f)]
@@ -74,6 +83,7 @@ namespace CluckWars.Gameplay
         private IAudioService _audio;
         private AudioRegistrySO _audioReg;
         private PrefabRegistrySO _prefabRegistry;
+        private ISessionSelectionService _session;
         private IMatchEventSink _matchEvents;
         private RoundAnnouncer _roundAnnouncer;
         // Optional: only the round journal's balance hash reads it (GameInstaller already reports a missing book).
@@ -224,6 +234,11 @@ namespace CluckWars.Gameplay
             _matchEvents = matchEvents;
         }
 
+        /// <summary>Optional: only the TV SCREEN flag is read (<see cref="ScreenPlayer"/>). A separate method so the test
+        /// paths that call <see cref="Construct"/> by hand keep their signature.</summary>
+        [Inject]
+        public void InjectSession([InjectOptional] ISessionSelectionService session = null) => _session = session;
+
         public override void Spawned()
         {
             SelfInject.Ensure(this, _log != null);
@@ -271,6 +286,12 @@ namespace CluckWars.Gameplay
                     ResetWorldForNewRound();
                 }
 
+                if (LocalIsScreen())
+                {
+                    ScreenPlayer = Runner.LocalPlayer;
+                    _log?.Info(Source, $"TV SCREEN: {Runner.LocalPlayer} hosts as the shared screen (no chicken, no base, not waited for).");
+                }
+
                 if (Runner != null && Runner.GameMode == GameMode.Single)
                 {
                     BeginStarting("solo auto-start");
@@ -281,6 +302,8 @@ namespace CluckWars.Gameplay
                     _log?.Info(Source, "Lobby armed — waiting for host to Start.");
                 }
             }
+            // A TV SCREEN that joined (not the authority of this manager) tells the authority it is the screen.
+            if (!HasStateAuthority && LocalIsScreen()) RPC_ClaimScreen();
             _log?.Info(Source, $"Spawned. State={State}, target={FoodTargetToWin}, duration={MatchDurationSeconds}s.");
         }
 
@@ -424,6 +447,7 @@ namespace CluckWars.Gameplay
                 return;
             }
             _log?.Info(Source, "StartMatchNow accepted — host pressed Start.");
+            MatchSignals.RaiseHostStarting(_log);   // couch mode A3: CPU birds fill the empty corners now, when asked for
             BeginStarting("host pressed START");
         }
 
@@ -583,6 +607,32 @@ namespace CluckWars.Gameplay
             return true;
         }
 
+        /// <summary>True when this peer picked TV SCREEN for this online session (<see cref="ScreenSeatRules.IsScreen"/>).</summary>
+        private bool LocalIsScreen() =>
+            Runner != null && Runner.GameMode != GameMode.Single && _session != null && ScreenSeatRules.IsScreen(_session.Mode, _session.TvScreen);
+
+        /// <summary>Joining TV SCREEN -> state authority: "I am this session's shared screen". Taken when the session has no
+        /// screen or its screen left (<see cref="ScreenSeatRules.AcceptsScreenClaim"/>); a second TV is refused and logged
+        /// (it still watches, but GET READY then waits for its chicken until the cap).</summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        public void RPC_ClaimScreen(RpcInfo info = default)
+        {
+            if (!HasStateAuthority || !info.Source.IsRealPlayer) return;
+            bool hasScreen = ScreenPlayer != PlayerRef.None;
+            bool stillHere = false;
+            if (hasScreen)
+                foreach (var p in Runner.ActivePlayers)
+                    if (p == ScreenPlayer) { stillHere = true; break; }
+            if (!ScreenSeatRules.AcceptsScreenClaim(hasScreen, stillHere))
+            {
+                _log?.Warn(Source, $"TV SCREEN claim from {info.Source} refused: {ScreenPlayer} is already this session's screen.");
+                return;
+            }
+            ScreenPlayer = info.Source;
+            _log?.Info(Source, $"TV SCREEN: {info.Source} joined as the shared screen (no chicken, no base, not waited for).");
+            MatchSignals.RaiseScreenClaimed(info.Source.PlayerId, _log);
+        }
+
         /// <summary>Peer -> state authority: "my own world is up and rendering smoothly" for GET READY
         /// <paramref name="startRound"/>. A report for an earlier GET READY is dropped.</summary>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
@@ -621,7 +671,7 @@ namespace CluckWars.Gameplay
         {
             _readyPlayers.Clear();
             foreach (var player in Runner.ActivePlayers)
-                if (player.IsRealPlayer) _readyPlayers.Add(player);
+                if (player.IsRealPlayer && !IsScreen(player)) _readyPlayers.Add(player);
 
             _readyChickens.Clear();
             var chickens = ChickenController.ActiveControllers;
@@ -699,7 +749,7 @@ namespace CluckWars.Gameplay
             _baseClaimWarnings.KeepOnly(Runner.ActivePlayers);   // a player who left: its collision is over
             foreach (var player in Runner.ActivePlayers)
             {
-                if (!player.IsRealPlayer) continue;
+                if (!player.IsRealPlayer || IsScreen(player)) continue;
                 if (PlayerHasBase(bases, player)) { _baseClaimWarnings.Forget(player); continue; }
 
                 // Prefer the base whose CornerIndex matches the chicken's stamped

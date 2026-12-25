@@ -36,7 +36,7 @@ if (-not $UnityExe) {
     $UnityExe = "C:\Program Files\Unity\Hub\Editor\$ver\Editor\Unity.exe"
 }
 if (-not (Test-Path $UnityExe)) { Write-Error "Unity not found at $UnityExe (set UNITY_EXE)."; exit 2 }
-if (Get-Process -Name Unity -ErrorAction SilentlyContinue) { Write-Error 'A Unity process is open: close the Editor first (the project lock).'; exit 2 }
+if (Get-Process -Name Unity -ErrorAction SilentlyContinue | Where-Object { -not $_.Path -or $_.Path -like '*\Editor\Unity.exe' -or $_.Path -eq $UnityExe }) { Write-Error 'A Unity process is open: close the Editor first (the project lock).'; exit 2 }
 if (Get-Process -Name CluckWars -ErrorAction SilentlyContinue) { Write-Error 'A game client is running: close it first.'; exit 2 }
 
 $method = switch ($Target) {
