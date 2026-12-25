@@ -32,5 +32,13 @@ namespace CluckWars.Audio
         /// <summary>The Assassin's HUNT! sting. Deliberately optional: while the slot is empty the
         /// hunter hears a pitched-up MarkLock instead, so the moment is never silent.</summary>
         HuntLive = 12,
+        /// <summary>The local player's own bird was hit (knockback, stun, snare or root entered): a cartoon thwack and squawk.</summary>
+        Hit = 13,
+        /// <summary>The local player's own Peck landed on a pile: beak pecks on corn.</summary>
+        Collect = 14,
+        /// <summary>The local player's own bird lost food (robbed or knocked out of it): kernels spilling and an indignant squawk.</summary>
+        CargoLost = 15,
+        /// <summary>The local player's stolen food landed in their own cargo: a sack snatch and a cash-register ching.</summary>
+        StealGrab = 16,
     }
 }

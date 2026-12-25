@@ -6,7 +6,9 @@ from scipy.io import wavfile
 import pyloudnorm as pyln
 
 SR = 48000
-OUT = r"C:\Users\MARCO\Documents\GitHub\CluckWars\Assets\_Game\Audio\UI"
+# Repo-relative, so the generator runs from any clone (it used to be a fixed Windows path).
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+OUT = os.path.join(REPO, "Assets", "_Game", "Audio", "UI")
 os.makedirs(OUT, exist_ok=True)
 RNG = np.random.default_rng(1234)
 
