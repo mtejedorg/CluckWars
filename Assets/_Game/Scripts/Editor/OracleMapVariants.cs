@@ -20,7 +20,7 @@ namespace CluckWars.EditorTools
     /// </remarks>
     public static class OracleMapVariants
     {
-        public const string Folder = "Assets/_Game/Data/Maps";
+        public const string Folder = "Assets/_Game/Resources/MapVariants";
 
         public sealed class Variant
         {

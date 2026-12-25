@@ -205,12 +205,20 @@
                         </ui:VisualElement>
                         <ui:Toggle name="PerformanceModeToggle" class="cw-opt-toggle" />
                     </ui:VisualElement>
-                    <ui:VisualElement name="DeveloperModeRow" class="cw-setting-toggle-row cw-setting-toggle-row--last">
+                    <ui:VisualElement name="DeveloperModeRow" class="cw-setting-toggle-row">
                         <ui:VisualElement class="cw-setting-toggle-row__texts">
                             <ui:Label text="@settings.devMode" class="cw-setting-toggle-row__name" />
                             <ui:Label text="@settings.devMode.desc" class="cw-setting-toggle-row__desc" />
                         </ui:VisualElement>
                         <ui:Toggle name="DeveloperModeToggle" class="cw-opt-toggle" />
+                    </ui:VisualElement>
+                    <!-- Dev Mode only (MenuUiController.RefreshMapChoiceRow): lets the solo lobby pick a test arena. -->
+                    <ui:VisualElement name="MapChoiceRow" class="cw-setting-toggle-row cw-setting-toggle-row--last">
+                        <ui:VisualElement class="cw-setting-toggle-row__texts">
+                            <ui:Label text="@settings.mapChoice" class="cw-setting-toggle-row__name" />
+                            <ui:Label text="@settings.mapChoice.desc" class="cw-setting-toggle-row__desc" />
+                        </ui:VisualElement>
+                        <ui:Toggle name="MapChoiceToggle" class="cw-opt-toggle" />
                     </ui:VisualElement>
                     <ui:Label name="AboutVersion" text="" picking-mode="Ignore" class="cw-setting-toggle-row__desc" />
                 </ui:ScrollView>

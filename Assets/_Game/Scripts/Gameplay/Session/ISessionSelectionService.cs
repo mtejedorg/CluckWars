@@ -95,6 +95,12 @@ namespace CluckWars.Services
         /// </summary>
         string PublicPlateTitleKey { get; set; }
 
+        /// <summary>
+        /// Asset name of the test arena the solo lobby picked (<c>MapVariantCatalog</c>), or empty for the usual arena. Only read for a solo
+        /// match, and only while Dev Mode and its Map choice setting are on; an online session never uses it.
+        /// </summary>
+        string MapVariantName { get; set; }
+
         event Action<ChickenClass> OnSelectionChanged;
     }
 }

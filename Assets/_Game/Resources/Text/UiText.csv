@@ -125,6 +125,8 @@ settings.rangeGuides,Range Guides
 settings.rangeGuides.desc,Show how far your moves reach.
 settings.devMode,Dev Mode
 settings.devMode.desc,Unlock the Ability Lab.
+settings.mapChoice,Map Choice
+settings.mapChoice.desc,Pick a test arena in the solo lobby.
 settings.performance,Performance Mode
 settings.performance.desc,Static chickens in menus. Saves battery.
 settings.reducedMotion,Reduced Motion
@@ -149,6 +151,7 @@ lobby.setting.time,TIME
 lobby.setting.goal,GOAL
 lobby.setting.mode,MODE
 lobby.value.arena,Sunny Farm
+lobby.value.arenaPick,{name} (tap to change)
 lobby.value.mode,Free-for-all
 lobby.value.goal,{n} food
 lobby.count,{n}/{max}

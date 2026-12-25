@@ -8,7 +8,7 @@ The sketches and the simulator comparison these come from: the "Híbridos de map
 import math, os, sys
 
 SCRIPT_GUID = "c76ed382311b4f7f9503a76ec66004c1"   # Assets/_Game/Scripts/Gameplay/MapVariantSO.cs.meta
-OUT = "Assets/_Game/Data/Maps"
+OUT = "Assets/_Game/Resources/MapVariants"
 HALF = 25.65                 # arena half side (MapGenerator._planeSize / 2)
 FENCE_R, GATE = 8.0, 4.0     # fence round the centre pile, 4 m gates
 FENCE_CHORDS = 2             # chords per arc between two gates

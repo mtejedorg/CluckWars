@@ -48,11 +48,11 @@ An upper assembly may reference lower ones, never the reverse. Editor tools (`As
 | Assembly | Defined in (`Scripts/`) | Folders attached by `.asmref` | References | Woven by Fusion | `.cs` files |
 |---|---|---|---|---|---|
 | `CluckWars.Core` | `Logging` | `Bootstrap`, `Diagnostics/Shared`, `Geometry`, `Injection`, `Localization`, `Services` | Zenject; prebuilt: Zenject-usage.dll | no | 28 |
-| `CluckWars.Gameplay` | `Gameplay` | `Abilities`, `Audio`, `Balance`, `Networking`, `Progression`, `Settings` | CluckWars.Core, Fusion.Unity, Zenject, Unity.AI.Navigation | yes | 257 |
+| `CluckWars.Gameplay` | `Gameplay` | `Abilities`, `Audio`, `Balance`, `Networking`, `Progression`, `Settings` | CluckWars.Core, Fusion.Unity, Zenject, Unity.AI.Navigation | yes | 258 |
 | `CluckWars.Presentation` | `Visuals` | `Input`, `UI` | CluckWars.Core, CluckWars.Gameplay, Fusion.Unity, Zenject, Unity.InputSystem, Unity.RenderPipelines.Core.Runtime, Unity.RenderPipelines.Universal.Runtime, UnityEngine.UI | yes | 161 |
 | `CluckWars.Diagnostics` | `Diagnostics` | `AbilityLab` | CluckWars.Core, CluckWars.Gameplay, CluckWars.Presentation, Fusion.Unity, Zenject, Unity.InputSystem | yes | 33 |
 | `CluckWars.App` | `App` | `Installers` | CluckWars.Core, CluckWars.Gameplay, CluckWars.Presentation, CluckWars.Diagnostics, Fusion.Unity, Zenject, Unity.Services.Core, Unity.Services.Authentication, Unity.Services.Multiplayer, Unity.Services.RemoteConfig | yes | 6 |
-| `Assembly-CSharp-Editor` | built-in (any `Editor` folder) | - | all `autoReferenced` assemblies | no | 368 |
+| `Assembly-CSharp-Editor` | built-in (any `Editor` folder) | - | all `autoReferenced` assemblies | no | 369 |
 | `Assembly-CSharp` | built-in (everything else) | - | all `autoReferenced` assemblies | yes | 0 |
 
 `.cs` counts cover `Assets/_Game` only. `AssembliesToWeave` in `Assets/Photon/Fusion/Resources/NetworkProjectConfig.fusion`: `Fusion.Unity`, `Assembly-CSharp`, `Assembly-CSharp-firstpass`, `Fusion.Addons.Physics`, `Fusion.Addons.FSM`, `CluckWars.Gameplay`, `CluckWars.Presentation`, `CluckWars.Diagnostics`, `CluckWars.App`.
@@ -99,8 +99,8 @@ Per-folder `.cs` counts (every folder under `Assets/_Game/Scripts` that holds a 
 | `Diagnostics` | `CluckWars.Diagnostics` | 28 |
 | `Diagnostics/Shared` | `CluckWars.Core` | 9 |
 | `Editor` | `Assembly-CSharp-Editor` | 21 |
-| `Editor/Tests` | `Assembly-CSharp-Editor` | 339 |
-| `Gameplay` | `CluckWars.Gameplay` | 116 |
+| `Editor/Tests` | `Assembly-CSharp-Editor` | 340 |
+| `Gameplay` | `CluckWars.Gameplay` | 117 |
 | `Gameplay/Session` | `CluckWars.Gameplay` | 2 |
 | `Geometry` | `CluckWars.Core` | 1 |
 | `Injection` | `CluckWars.Core` | 1 |
@@ -143,15 +143,15 @@ Non-script file counts by folder (depth 3):
 | `Art/UI/Frames` | 9 `.png`, 1 `.md` |
 | `Art/UI/Fx` | 15 `.png`, 1 `.spriteatlas` |
 | `Art/UI/Icons` | 59 `.png` |
-| `Audio/Abilities` | 2 `.wav`, 1 `.md` |
+| `Audio/Abilities` | 10 `.wav`, 1 `.md` |
 | `Audio/Hud` | 1 `.md`, 1 `.wav` |
+| `Audio/Match` | 10 `.wav`, 1 `.md` |
 | `Audio/UI` | 17 `.wav`, 1 `.md` |
 | `Data` | 10 `.asset` |
 | `Data/Abilities` | 30 `.asset` |
 | `Data/Abilities/Passives` | 9 `.asset` |
 | `Data/Balance` | 2 `.asset` |
 | `Data/Classes` | 4 `.asset` |
-| `Data/Maps` | 2 `.asset` |
 | `Data/Progression` | 1 `.asset` |
 | `Data/Progression/Goals` | 6 `.asset` |
 | `Data/Progression/Ramp` | 4 `.asset` |
@@ -164,6 +164,7 @@ Non-script file counts by folder (depth 3):
 | `Resources` | 1 `.prefab` |
 | `Resources/Dev` | 3 `.uxml`, 2 `.uss` |
 | `Resources/Fonts` | 4 `.ttf` |
+| `Resources/MapVariants` | 2 `.asset` |
 | `Resources/Text` | 1 `.csv` |
 | `Scenes` | 4 `.unity` |
 <!-- END GENERATED: game-assets -->
@@ -473,7 +474,6 @@ Every `.asset` under `Assets/_Game/Data`, with the class its `m_Script` GUID res
 | `Data/Balance` | `OracleMapSO` | `Balance/OracleMapSO.cs` | `OracleMap.asset` |
 | `Data/Balance` | `OracleReferenceSO` | `Balance/OracleReferenceSO.cs` | `OracleReference.asset` |
 | `Data/Classes` | `ChickenStatsSO` | `Gameplay/ChickenStatsSO.cs` | `Assassin.asset`, `Fatty.asset`, `Speedy.asset`, `Warrior.asset` |
-| `Data/Maps` | `MapVariantSO` | `Gameplay/MapVariantSO.cs` | `MapVariant_FencedCross.asset`, `MapVariant_FencedPinwheel.asset` |
 | `Data/Progression` | `ProgressionConfigSO` | `Progression/ProgressionConfigSO.cs` | `ProgressionConfig.asset` |
 | `Data/Progression/Goals` | `GoalTemplateSO` | `Progression/GoalTemplateSO.cs` | `BankTotal.asset`, `ClassMission.asset`, `GoodRounds.asset`, `LandHits.asset`, `PlayRounds.asset`, `UseMoves.asset` |
 | `Data/Progression/Ramp` | `RampStepSO` | `Progression/RampStepSO.cs` | `FirstCluck.asset`, `GettingRobbed.asset`, `OtherChickens.asset`, `YourLoadout.asset` |
