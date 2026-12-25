@@ -1195,6 +1195,10 @@
     -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/Nunito-ExtraBold.ttf");
     font-size: 30px; color: rgb(42, 26, 12); padding-left: 0; padding-right: 0;
 }
+/* Dev Mode "Map choice": the ARENA chip is tappable in a solo lobby. */
+.cw-rule-chip__v--pick {
+    -unity-font-style: bold-and-italic;
+}
 
 /* Lineup: four seats side by side; each = stage (chicken over a player-colour
    pedestal) + a cream nameplate. */

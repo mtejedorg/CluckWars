@@ -139,5 +139,54 @@ namespace CluckWars.Tests
             StringAssert.Contains("PlayOwnSfx(SfxId.CastWhiff, FeedbackTuning.WhiffSfxVolumeMultiplier)", hit);
             StringAssert.Contains("_audio.TryPlaySFX(SfxId.DeniedClick)", Src("Assets/_Game/Scripts/Input/TouchControlsController.cs"));
         }
+
+        // ---- 2026-12-03 audio pass: every sound id ships a clip, and the four new moments ---------------------------
+
+        [Test]
+        public void TheShippedRegistry_HasAClipForEverySoundId()
+        {
+            // The audio pass authored a clip for every SfxId (tools/audio/match_sfx.py). An id added later without a clip
+            // fails here on purpose: author it, or say in this test why it ships silent.
+            var reg = TestAssets.Load<AudioRegistrySO>(TestAssets.AudioRegistryPath);
+            foreach (SfxId id in System.Enum.GetValues(typeof(SfxId)))
+            {
+                if (id == SfxId.None) continue;
+                Assert.IsNotNull(reg.Resolve(id), $"AudioRegistry.asset has no clip for SfxId.{id}");
+            }
+        }
+
+        [Test]
+        public void VictimSound_IsOnePerImpact_ButAFirstCargoLossStillPlays()
+        {
+            const float w = FeedbackTuning.VictimSfxWindowSeconds;
+            Assert.IsTrue(OwnSoundRules.VictimSoundPlays(SfxId.Hit, float.PositiveInfinity, SfxId.None, w), "the first hit plays");
+            Assert.IsFalse(OwnSoundRules.VictimSoundPlays(SfxId.Hit, 0f, SfxId.Hit, w), "the knockback and the stun edge of one hit: one sound");
+            Assert.IsTrue(OwnSoundRules.VictimSoundPlays(SfxId.CargoLost, 0f, SfxId.Hit, w), "losing food is news the hit sound does not carry");
+            Assert.IsFalse(OwnSoundRules.VictimSoundPlays(SfxId.Hit, 0f, SfxId.CargoLost, w), "a hit right after the loss adds nothing");
+            Assert.IsFalse(OwnSoundRules.VictimSoundPlays(SfxId.CargoLost, 0f, SfxId.CargoLost, w));
+            Assert.IsTrue(OwnSoundRules.VictimSoundPlays(SfxId.Hit, w, SfxId.Hit, w), "the next hit, once the window has passed");
+        }
+
+        [Test]
+        public void NewMomentHooks_AreOwnSounds_InHitFeedback()
+        {
+            string hit = Src("Assets/_Game/Scripts/Visuals/HitFeedback.cs");
+            StringAssert.Contains("private void OnPeckLanded() => PlayOwnSfx(SfxId.Collect);", hit);
+            StringAssert.Contains("TriggerVictimHit(HapticKind.Hit, SfxId.CargoLost);", hit);
+            StringAssert.Contains("PlayOwnSfx(SfxId.StealGrab);", hit);
+
+            // The victim sound rides the shake and haptic gate (own peer, never a decoy) and then the own-sound audience.
+            string victim = AssassinExecuteCreditTests.MethodBody("Assets/_Game/Scripts/Visuals/HitFeedback.cs", "private void TriggerVictimHit(");
+            int gate = victim.IndexOf("if (_controller.HasInputAuthority && !_controller.IsDecoy)", System.StringComparison.Ordinal);
+            int sound = victim.IndexOf("PlayVictimSfx(sound);", System.StringComparison.Ordinal);
+            Assert.GreaterOrEqual(gate, 0);
+            Assert.Greater(sound, gate, "the victim sound plays inside the local gate");
+            StringAssert.Contains("PlayOwnSfx(sound);", AssassinExecuteCreditTests.MethodBody("Assets/_Game/Scripts/Visuals/HitFeedback.cs", "private void PlayVictimSfx("));
+
+            // Fusion pools chickens: Spawned clears the window so a recycled bird's first hit is never swallowed.
+            string spawned = AssassinExecuteCreditTests.MethodBody("Assets/_Game/Scripts/Visuals/HitFeedback.cs", "public override void Spawned(");
+            StringAssert.Contains("_lastVictimSfxAt = float.NegativeInfinity;", spawned);
+            StringAssert.Contains("_lastVictimSfx   = SfxId.None;", spawned);
+        }
     }
 }

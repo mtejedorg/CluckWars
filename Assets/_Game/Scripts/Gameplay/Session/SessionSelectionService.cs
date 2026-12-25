@@ -60,6 +60,8 @@ namespace CluckWars.Services
         public string PublicPlateName { get; set; } = string.Empty;
         public string PublicPlateTitleKey { get; set; } = string.Empty;
 
+        public string MapVariantName { get; set; } = string.Empty;
+
         public event Action<ChickenClass> OnSelectionChanged;
     }
 }

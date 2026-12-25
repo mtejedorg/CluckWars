@@ -23,7 +23,7 @@ Unity 6000.3 LTS, URP, UI Toolkit (UXML/USS only; consult the `unity:ui-uitk` pl
 - Presentation model and observers: the feature's model (for Hunt `HuntRules`, `MarkFeedback`), HUD controllers, world markers (`MarkerPlacement`, pattern P20 in `docs/CODE_RULES.md`). Visibility tests to reuse: `HiddenVisibilityRules.IsHiddenFor`, `ControlStateVFX.IsFadedOpacity`, the removed flag. Reduced motion: `PlayerPreferences.ReducedMotionEnabled`.
 - Tuning constants: `FeedbackTuning`. Colours: `FeedbackPaletteSO` (`Assets/_Game/Data/FeedbackPalette.asset`, ruling D3a, restated by Maestro on 2026-11-18), read through `FeedbackTuning` from `FeedbackPalette.Current`. Words: `UiText.csv`.
 - The rule for feedback: ARCH-EVT-01 (HUD, markers, screen effect, pops and haptics only read the model's outputs; no `[Networked]` field, RPC or gameplay value for presentation). Brief rule: CODE-PROC-08 (and CODE-PROC-07, prompt-master). Logging: `ILogService` only.
-- Design docs: `docs/superpowers/specs/YYYY-MM-DD-<feature>-design.md`, plan beside it. State doc: `docs/STATE.md`. Keep in sync: `docs/GDD.md`, the compendium `docs/site/index.html` (republish it).
+- Design docs: `docs/superpowers/specs/YYYY-MM-DD-<feature>-design.md`; the plan goes on the feature's backlog item (`backlog_plan`). State doc: `docs/STATE.md`. Keep in sync: `docs/GDD.md`, the compendium `docs/site/index.html` (republish it).
 - The `librarian` is the only editor of `docs/FILE_STRUCTURE.md` and the rules docs (ruling D13).
 - Decisions: memory note `<feature>-decisions-<date>`; MemPalace wing `cluckwars`, room `decisions`.
 
