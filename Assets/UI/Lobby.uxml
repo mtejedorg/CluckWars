@@ -10,7 +10,7 @@
          Seats are built ONCE in MenuUiController.BuildLobby and refreshed per visit.
          Binding contract (by name): BackBtn, StartBtn, CopyBtn, ShareBtn, InviteCard,
          CodeTiles, JoinCard, LobbyJoinField, StatusPill/StatusDot/StatusCount/StatusText,
-         SetTime, SetGoal (filled from MatchConfig; LobbyMatchSettingsTests keeps them blank),
+         SetArena (solo + Dev Mode Map choice: tap to cycle the test arenas), SetTime, SetGoal (filled from MatchConfig; LobbyMatchSettingsTests keeps them blank),
          PlayerGrid (seat host), ReadyBanner, LobbyStatus, GetReadyCard.
 
          Sizes follow the MOBILE SIZING CONTRACT at the top of CluckWarsTheme.uss. -->
@@ -41,7 +41,7 @@
                 <ui:Label text="@lobby.setting.mode" class="cw-rule-chip__k" /><ui:Label name="SetMode" text="@lobby.value.mode" class="cw-rule-chip__v" />
             </ui:VisualElement>
             <ui:VisualElement class="cw-rule-chip">
-                <ui:Label text="@lobby.setting.arena" class="cw-rule-chip__k" /><ui:Label text="@lobby.value.arena" class="cw-rule-chip__v" />
+                <ui:Label text="@lobby.setting.arena" class="cw-rule-chip__k" /><ui:Label name="SetArena" text="@lobby.value.arena" class="cw-rule-chip__v" />
             </ui:VisualElement>
         </ui:VisualElement>
 

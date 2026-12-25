@@ -20,5 +20,17 @@ namespace CluckWars.Visuals
     {
         public static bool IsAudible(bool hasInputAuthority, bool isBot, bool isDecoy) =>
             hasInputAuthority && !isBot && !isDecoy;
+
+        /// <summary>
+        /// One victim sound per impact. A single hit can reach <c>HitFeedback.TriggerVictimHit</c> through more than one
+        /// sink in the same moment (the knockback edge, a control-state edge, the cargo loss), and each would play its own
+        /// sound. Within <paramref name="window"/> seconds of the last victim sound only a first cargo loss still plays,
+        /// because losing food is news the hit sound does not carry; a repeat of either sound is dropped.
+        /// </summary>
+        public static bool VictimSoundPlays(CluckWars.Audio.SfxId sound, float sinceLast, CluckWars.Audio.SfxId last, float window)
+        {
+            if (sinceLast >= window) return true;
+            return sound == CluckWars.Audio.SfxId.CargoLost && last != CluckWars.Audio.SfxId.CargoLost;
+        }
     }
 }

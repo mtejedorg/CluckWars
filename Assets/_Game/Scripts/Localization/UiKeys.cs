@@ -165,6 +165,8 @@ namespace CluckWars.Localization
         public const string SettingsRangeGuidesDesc = "settings.rangeGuides.desc";
         public const string SettingsDevMode = "settings.devMode";
         public const string SettingsDevModeDesc = "settings.devMode.desc";
+        public const string SettingsMapChoice = "settings.mapChoice";
+        public const string SettingsMapChoiceDesc = "settings.mapChoice.desc";
         public const string SettingsPerformance = "settings.performance";
         public const string SettingsPerformanceDesc = "settings.performance.desc";
         public const string SettingsReducedMotion = "settings.reducedMotion";
@@ -191,6 +193,7 @@ namespace CluckWars.Localization
         public const string LobbySettingGoal = "lobby.setting.goal";
         public const string LobbySettingMode = "lobby.setting.mode";
         public const string LobbyValueArena = "lobby.value.arena";
+        [UiArgs("name")] public const string LobbyValueArenaPick = "lobby.value.arenaPick";
         public const string LobbyValueMode = "lobby.value.mode";
         [UiArgs("n")] public const string LobbyValueGoal = "lobby.value.goal";
         [UiArgs("n", "max")] public const string LobbyCount = "lobby.count";

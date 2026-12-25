@@ -163,6 +163,37 @@ namespace CluckWars.Settings
         private static bool _developerMode;
         private static bool _developerModeLoaded;
 
+        /// <summary><c>PlayerPrefs</c> key for <see cref="MapChoiceEnabled"/>.</summary>
+        public const string MapChoiceKey = "CluckWars.MapChoice";
+
+        private static bool _mapChoice;
+        private static bool _mapChoiceLoaded;
+
+        /// <summary>
+        /// Developer setting (shown only while Dev Mode is on): lets the solo lobby pick a test arena (Maestro, 2026-12-25). OFF by default,
+        /// and then every match plays the usual arena. Solo against bots only: an online room never reads it.
+        /// </summary>
+        public static bool MapChoiceEnabled
+        {
+            get
+            {
+                if (!_mapChoiceLoaded)
+                {
+                    _mapChoice = PlayerPrefs.GetInt(MapChoiceKey, 0) != 0;
+                    _mapChoiceLoaded = true;
+                }
+                return _mapChoice;
+            }
+            set
+            {
+                if (_mapChoiceLoaded && _mapChoice == value) return;
+                _mapChoice = value;
+                _mapChoiceLoaded = true;
+                PlayerPrefs.SetInt(MapChoiceKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
         /// <summary>
         /// Reveal developer-only tools — currently the Ability Lab entry on the main menu.
         /// <b>Defaults to false when the key has never been written</b>, and unlike the two
@@ -574,6 +605,7 @@ namespace CluckWars.Settings
             _abilityRangeGuidesLoaded = false;
             _reducedMotionLoaded      = false;
             _developerModeLoaded      = false;
+            _mapChoiceLoaded          = false;
             _performanceModeLoaded    = false;
             _autoPeckLoaded           = false;
             _quickMovesLoaded         = false;

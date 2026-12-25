@@ -69,6 +69,8 @@ namespace CluckWars.UI
                         OnStartMatch();
                 }, TrickleDown.TrickleDown);
             });
+            // ARENA chip: with Dev Mode + Map choice on, in a solo lobby, a tap cycles the usual arena and the test variants.
+            Bind<Label>(_lobby, "SetArena", l => l.RegisterCallback<ClickEvent>(_ => OnArenaChipTapped()));
             Bind<Button>(_lobby, "BackBtn",  b => { _lobbyBackBtn = b; b.clicked += OnLobbyBack; BackCue(b); });
             Bind<Button>(_lobby, "StartBtn", b => { b.clicked += OnStartMatch; OwnCue(b); });
             Bind<Button>(_lobby, "CopyBtn",  b => b.clicked += CopyJoinCode);
@@ -264,6 +266,7 @@ namespace CluckWars.UI
             RevealReadyBanner(allReady);
             UpdateLobbyStatus(isSolo, isHost, isJoin);
             RefreshMatchSettings();
+            RefreshArenaChip();
             RefreshDailyTaskCard();
 
             // Host pre-creates the UGS lobby so its join code populates the tiles before START.
@@ -444,6 +447,50 @@ namespace CluckWars.UI
             var goal = _lobby.Q<Label>("SetGoal");
             if (time != null) time.text = MatchSettingsText.Time(_matchConfig.MatchDurationSeconds);
             if (goal != null) goal.text = MatchSettingsText.Goal(_matchConfig.FoodTargetToWin);
+        }
+
+        /// <summary>
+        /// True while the solo lobby may pick a test arena: a dev-tools build, Dev Mode and Map choice on, and a SOLO session. An online lobby
+        /// never offers it (every peer must build the same arena), so multiplayer keeps the usual map.
+        /// </summary>
+        private bool ArenaPickAllowed =>
+            _selection != null && _selection.Mode == SessionMode.Solo
+            && DevToolsAvailable && PlayerPreferences.DeveloperModeEnabled && PlayerPreferences.MapChoiceEnabled;
+
+        /// <summary>
+        /// Paints the ARENA chip (the usual arena's name, or the picked variant's with a "tap to change" hint) and clears a stale pick
+        /// whenever the pick is not allowed, so a switched-off toggle or an online lobby can never carry a test arena into a match.
+        /// </summary>
+        private void RefreshArenaChip()
+        {
+            var chip = _lobby.Q<Label>("SetArena");
+            if (!ArenaPickAllowed)
+            {
+                if (_selection != null) _selection.MapVariantName = string.Empty;
+                if (chip != null)
+                {
+                    chip.text = UiText.Get(UiKeys.LobbyValueArena);
+                    chip.RemoveFromClassList("cw-rule-chip__v--pick");
+                }
+                return;
+            }
+            if (chip == null) return;
+            string picked = _selection.MapVariantName;
+            var variant = CluckWars.Gameplay.MapVariantCatalog.Find(picked);
+            if (variant == null) _selection.MapVariantName = string.Empty;
+            string shown = variant != null ? (string.IsNullOrEmpty(variant.DisplayName) ? variant.name : variant.DisplayName)
+                                           : UiText.Get(UiKeys.LobbyValueArena);
+            chip.text = UiText.Format(UiKeys.LobbyValueArenaPick, ("name", shown));
+            chip.AddToClassList("cw-rule-chip__v--pick");
+        }
+
+        private void OnArenaChipTapped()
+        {
+            if (!ArenaPickAllowed) return;
+            _audio?.Tap();
+            _selection.MapVariantName = CluckWars.Gameplay.MapVariantCatalog.Next(_selection.MapVariantName, CluckWars.Gameplay.MapVariantCatalog.All());
+            _log?.Info(Source, $"Solo lobby arena: '{(string.IsNullOrEmpty(_selection.MapVariantName) ? "usual" : _selection.MapVariantName)}'.");
+            RefreshArenaChip();
         }
 
         private bool _rosterMissingLogged;

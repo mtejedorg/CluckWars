@@ -214,6 +214,12 @@ namespace CluckWars.UI
                 () => PlayerPreferences.DeveloperModeEnabled,
                 v => { PlayerPreferences.DeveloperModeEnabled = v; RefreshDevRow(); }, "Developer mode");
 
+            // Map choice (Dev Mode only): the solo lobby's ARENA chip cycles the test arenas while it is on.
+            BindSettingRow("MapChoiceRow", "MapChoiceToggle",
+                () => PlayerPreferences.MapChoiceEnabled,
+                v => PlayerPreferences.MapChoiceEnabled = v, "Map choice");
+            RefreshMapChoiceRow();
+
             // Keyboard schemes only mean something with a keyboard: a phone has none, so the row is hidden there.
             if (Application.isMobilePlatform)
                 Bind<VisualElement>(_settingsSheet, "KeyboardSchemeRow", r => UiElements.SetShown(r, false));
@@ -228,6 +234,7 @@ namespace CluckWars.UI
             if (!DevToolsAvailable)
             {
                 Bind<VisualElement>(_settingsSheet, "DeveloperModeRow", r => UiElements.SetShown(r, false));
+                Bind<VisualElement>(_settingsSheet, "MapChoiceRow", r => UiElements.SetShown(r, false));
                 Bind<VisualElement>(_settingsSheet, "PerformanceModeRow", r => r.AddToClassList("cw-setting-toggle-row--last"));
             }
         }
@@ -427,6 +434,14 @@ namespace CluckWars.UI
         private void ApplyReducedMotion() =>
             _root?.EnableInClassList("cw-reduced-motion", PlayerPreferences.ReducedMotionEnabled);
 
+        /// <summary>Shows the Map Choice setting only while Dev Mode is on (and never in a release build).</summary>
+        private void RefreshMapChoiceRow()
+        {
+            if (_settingsSheet == null) return;
+            Bind<VisualElement>(_settingsSheet, "MapChoiceRow", r =>
+                UiElements.SetShown(r, DevToolsAvailable && PlayerPreferences.DeveloperModeEnabled));
+        }
+
         /// <summary>
         /// Shows or hides <c>#DevRow</c> to match
         /// <see cref="PlayerPreferences.DeveloperModeEnabled"/>.
@@ -439,6 +454,7 @@ namespace CluckWars.UI
         /// </remarks>
         private void RefreshDevRow()
         {
+            RefreshMapChoiceRow();
             Bind<VisualElement>(_mainMenu, "DevRow", r =>
                 UiElements.SetShown(r, DevToolsAvailable && PlayerPreferences.DeveloperModeEnabled));
             // The balance editor exists only where the Diagnostics layer bound it (dev-tools builds): no binding, no button.
