@@ -920,26 +920,72 @@ chasers inside 6.48 m for 1.5 s (1.3 / 0.55); Hide + Steal (the Thief opener); J
 
 ## 8. Progression & Monetization
 
-Accounts are required and cross-platform.
+Two layers: what is **shipped** (Grain, the onboarding ramp, weekly goals, daily tasks, records, mastery, banners; all in
+`Scripts/Progression/`, numbers in `Assets/_Game/Data/Progression/`) and what is **decided but not built** (Feathers, the store, prices,
+the season pass). The numbers below are copied from the `.asset` files, not from older prose; if a number and an asset disagree, the asset wins.
 
 **Model (Maestro, 2026-12-07).** Children and families first; never pay-to-win. Everything that
 affects play can be earned by playing; real money buys **sooner access to the same content**, never
 exclusives, as in League of Legends. Two currencies that never convert: **Grain** (earned by playing,
-never sold) and **Feathers** (bought, plus a small drip from the account rank). The full design and
-its rules (journal, Grain formula, ramp, two Feathers ledgers, EU withdrawal) are in
+never sold) and **Feathers** (bought, plus a small drip from the account rank). Progression never hands out a stat:
+mastery is a number beside a class and nothing more (`MasteryRules`). The longer design is in
 `docs/superpowers/specs/2026-09-11-progression-design.html`.
+
+### 8.1 Shipped
+
+**Grain per round** (`ProgressionConfig.asset`, formula in `ProgressionRules.Evaluate`):
+`floor((Participation + PerBank x food banked + min(PerSteal x food stolen, StealCap) + PlacementGrain[place]) x rested)`.
+Participation 20, PerBank 0.4, PerSteal 1.2, StealCap 12, PlacementGrain by place 14 / 8 / 5 / 3. A "rested" round, one of the day's
+first 3, counts x1.5. A round with no valid result earns nothing.
+
+**The onboarding ramp** (four steps, `Data/Progression/Ramp/`). It locks only classes and kits, never an ability (ARCH-PRG-06):
+1. *First Cluck*: bank 10 in total. Opens the Warrior with its Enforcer kit.
+2. *Fill the Coop*: bank 20 in total. Opens the Warrior's Bully kit.
+3. *Your Loadout*: steal 5 from rivals. Opens nothing new.
+4. *Other Chickens*: play one round with each new bird. Offers the Hoarder and Bulwark (Fatty), Slippery and Featherfoot (Speedy),
+   Spoiler and Thief (Assassin). A kit is claimed by playing a round with it, so the round is the choice; a class's second kit
+   is offered once its first is claimed, and the offers alternate between classes. When every kit is claimed the ramp is done and nothing is locked.
+   Today the ramp opens all eight kits; "one free kit per class" below is not built.
+
+**Weekly goals.** Three each week (`GoalRotation.GoalsPerWeek`), from the goal assets; every 4th week one of them is the class mission
+(`ClassMissionEveryWeeks` 4). Each goal has tiers that pay bonus Grain:
+
+| Goal | Tiers (amount : Grain) |
+|---|---|
+| Play rounds | 20 : 45, 30 : 70 |
+| Bank in total | 100 : 40, 150 : 60, 200 : 85 |
+| Use moves | 150 : 40, 225 : 65 |
+| Good rounds (bank 10 or more in a round) | 8 : 45, 14 : 70 |
+| Class mission (play rounds as the week's class) | 5 : 50 |
+
+Goals count only rounds played after the ramp is done, and every goal can be reached with every kit (ARCH-PRG-07). The old "land hits" goal is retired.
+
+**Daily task.** One a day, the same on every device: Play a Round, Bank 5, Use 10 Moves or Bank 10 in a round. Finishing it pays `DailyTaskBonus` 15 Grain.
+None asks for a placement, so a player who loses can still finish it.
+
+**Mastery.** One point per round played as a class (wins do not matter). Levels at 1, 3, 6, 10, 15, 21, 28, 36, 45 and 55 rounds. It grants nothing.
+
+**Records and banners.** Eight records give a title: Full Coop (bank 40 in a round), Featherweight Hauler (bank 30 in a round as Speedy),
+Three-Time Thief (take from three different rivals in a round as Warrior), Highway Hen (steal 20 in a round as Sneaky), Empty Beak (finish a round
+as Sneaky with more stolen than banked), The Unbanked (win a round banking under 15), Whole Flock (win a round with every class), Devoted (reach Mastery 10 on any class).
+Three name-plate banners exist: Barnwood (from the start), Harvest (record Full Coop) and Midnight (record Highway Hen).
+
+### 8.2 Decided, not built
 
 | Pillar | Model | Pay-to-Win? |
 |---|---|---|
-| Classes | The four launch classes are given by the onboarding ramp; future classes cost Grain or Feathers | No — Oracle-balanced |
-| Kits (subclasses) | The ramp gives one kit per class, the one the player chooses; the other kit and every future kit cost Grain or Feathers | No — variety, not power |
-| Cosmetics: chicken skins, map moods (same map, other terrain, props and light), styles | Feathers; some earned through rank and records | No — cosmetic |
-| Seasonal Battle Pass | Paid, thematic, cosmetic (post-launch, not decided in detail) | No — cosmetic |
-| Free Rotation | Rotating free kits each week | — |
-| Ads | **None**, rewarded ones included | — |
+| Classes | The four launch classes are given by the onboarding ramp; future classes cost Grain or Feathers | No, Oracle-balanced |
+| Kits (subclasses) | Decided: the ramp gives one kit per class, the one the player chooses; the other kit and every future kit cost Grain or Feathers. **Shipped today:** the ramp opens every kit | No, variety not power |
+| Cosmetics: chicken skins, map moods (same map, other terrain, props and light), styles | Feathers; some earned through rank and records | No, cosmetic |
+| Seasonal Battle Pass | Paid, thematic, cosmetic (post-launch, not decided in detail) | No, cosmetic |
+| Free Rotation | Rotating free kits each week | n/a |
+| Ads | **None**, rewarded ones included | n/a |
 
-Every item with a Feathers price also has a Grain price. The free kit of each class is chosen from its description, before playing it (Maestro, 2026-12-08, for now). Cosmetics and the season pass are the revenue engine; a few Grain-bought recolours arrive early. A kit is class identity, not a power tier:
+Every item with a Feathers price is also meant to have a Grain price. The free kit of each class is chosen from its description, before playing it (Maestro, 2026-12-08, for now). Cosmetics and the season pass are the revenue engine; a few Grain-bought recolours arrive early. A kit is class identity, not a power tier:
 every kit is balanced against every other with the Oracle.
+In the code there is no Feathers wallet, no store, no price and nothing to spend Grain on yet; Grain is only counted and shown (`ProgressionLedger`).
+(not decided in the files: what Grain and Feathers prices are, how large the Feathers drip from rank is, and what "account rank" is.)
+(not decided in the files: accounts. The build keeps an anonymous local profile; "accounts required and cross-platform" is not built.)
 
 ---
 
@@ -1134,7 +1180,7 @@ and a dust puff on the hex, and costs nothing.
 | 2a | Wing Slam's (now Stun) cd 12 contradicts Warrior's "spams abilities" essence | **Re-tuned 2026-10-22** to 8 s / 1.3 s stun (A4). Confirm in the human 4-player session; fallback 9 s / 1.5 s |
 | 2b | Specialization visual identity (per-spec colour/model) | Designed (§5.3), concepts need regenerating in the shipped house style |
 | 3 | **Last-15 s endgame rule** | Deferred until base loop is fun; 3 candidates parked (Open Bases / center-collapse / Golden Egg). The shipped stand-in is the last-10 s comeback event (§2) |
-| 4 | Currency earn formula | TBD |
+| 4 | Currency earn formula | **Grain shipped** (§8.1). Feathers (how earned, prices, drip) not decided in the files |
 | 5 | Pile-slow / collision-slow magnitudes | Tuning |
 | 6 | Task 8 Oracle test loads real SOs (not hardcoded stats) | Follow-up |
 | 7 | Human playtest — "is it actually fun?" | **The open question the whole redesign exists to answer** |
