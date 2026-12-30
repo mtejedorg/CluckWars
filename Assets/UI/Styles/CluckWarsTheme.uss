@@ -756,8 +756,8 @@
 
 /* Strong/weak callouts on cream: dark green / dark red, both >= 6:1 on #fff8e8.
    The +/- glyphs are separate labels so the read never depends on colour. */
-.cw-role-list { width: 100%; }
-.cw-role-row { flex-direction: row; align-items: center; margin-bottom: 2px; }
+.cw-role-list { width: 100%; flex-shrink: 0; }
+.cw-role-row { flex-direction: row; align-items: center; margin-bottom: 2px; flex-shrink: 0; }
 .cw-role-glyph {
     -unity-font-definition: url("project://database/Assets/_Game/Resources/Fonts/LilitaOne-Regular.ttf");
     font-size: 36px; width: 40px; flex-shrink: 0;
