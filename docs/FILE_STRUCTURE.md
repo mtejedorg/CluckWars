@@ -550,7 +550,7 @@ dated record of one session, decision or plan, not updated afterwards; **stale**
 |---|---|---|
 | `docs/STATE.md` | Project state snapshot: what works, recent work, open bugs | living |
 | `docs/ROADMAP.md` | Development roadmap, per-phase status | living |
-| `docs/BACKLOG.md` | Open work, one line per item | living |
+| `docs/BACKLOG.md` | Notice only: the backlog moved to the remote store (project `cluckwars`, `/backlog` skill) on 2026-12-14; add no items here | snapshot |
 | `docs/CONVENTIONS.md` | Coding conventions and known footguns (incl. "Assemblies") | living |
 | `docs/ARCHITECTURE_RULES.md`, `docs/CODE_RULES.md` | The rules docs written alongside this file (not at `b7c2616e`) | living |
 | `docs/FILE_STRUCTURE.md` | This map | living |
