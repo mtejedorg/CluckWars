@@ -36,7 +36,7 @@ Generated from commit `b7c2616e` (branch `simplify-abilities`), 2026-11-13. Comm
 
 ## 2. Index
 
-143 rules. Enforced-by is the first mechanism of the entry (REVIEW = convention, checked only by reading); Status PARTIAL means part of the rule is not enforced.
+146 rules. Enforced-by is the first mechanism of the entry (REVIEW = convention, checked only by reading); Status PARTIAL means part of the rule is not enforced.
 
 | Rule ID | Title | Enforced by | Status |
 |---|---|---|---|
@@ -337,8 +337,8 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 ### CODE-TEXT-09 — Make a missing key or argument visible and report it once
 - Rule: A missing template, key or argument renders a visible marker (`#goal#`) and is reported once through `UiText.Problems`; an ability with no template falls back to its raw `Description` and says so once.
 - Why: a blank or silently dropped number hides the bug on device.
-- Enforced by: TEST `PerkTextTests.SpoilerDetail_WithoutAMatchConfig_IsLoudNotBlank`, `AbilityDescriptionTests.AbilityWithNoTemplate_FallsBackToItsDescription_AndSaysSoOnce`
-- Source: Assets/_Game/Scripts/Abilities/AbilityBaseSO.cs:176-189, Assets/_Game/Scripts/Editor/Tests/PerkTextTests.cs:205-216
+- Enforced by: TEST `PerkTextTests.ThiefDetail_WithoutAMatchConfig_IsLoudNotBlank`, `AbilityDescriptionTests.AbilityWithNoTemplate_FallsBackToItsDescription_AndSaysSoOnce`
+- Source: Assets/_Game/Scripts/Abilities/AbilityBaseSO.cs:273-283, Assets/_Game/Scripts/Editor/Tests/PerkTextTests.cs:253-264
 - Status: CURRENT (written only in code comments and tests before this document)
 
 ### CODE-TEXT-10 — Read every number a player sees from the data that drives the behaviour
@@ -1122,12 +1122,12 @@ The worked example for CODE-TEXT-06 and CODE-TEXT-10 (what is enforced, what is 
 - Rule: All audit findings are fixed, pre- and post-alpha (D1); the retired ability classes wait for alpha feedback (D4a); assemblies come before the alpha (D5b). The architecture rulings themselves are ARCH-EVT-04 (ids-only events), ARCH-NET-07 (authority-confirmed transfers) and ARCH-LAY-01 (five assemblies).
 - Why: owner, audit thread 2026-11-12: "Fix all A, pre and post alpha".
 - Enforced by: CONVENTION (review only)
-- Audit check: `grep "^- \[ \]" docs/BACKLOG.md` holds an item for every audit finding not yet fixed.
+- Audit check: the remote backlog store (project `cluckwars`, `backlog_list` through the `/backlog` skill; `docs/BACKLOG.md` is only a notice since 2026-12-14) holds an open item for every audit finding not yet fixed.
 - Source: M:arch-audit-decisions-2026-11-12.md; audit thread 2026-11-12 (owner)
 - Status: CURRENT
 
 ### CODE-PROC-18 — Park small findings in the backlog
-- Rule: Small findings and deferred items go to `docs/BACKLOG.md` (one line per item, `BL-nnn`) through the `/backlog` skill, instead of being fixed on the side or forgotten.
+- Rule: Small findings and deferred items go to the remote backlog store, project `cluckwars` (one line per item, `BL-nnn`), through the `/backlog` skill (`docs/BACKLOG.md` is only a notice since 2026-12-14), instead of being fixed on the side or forgotten.
 - Why: owner, balance thread 2026-11-13: "Note the small things I'm /backlog".
 - Enforced by: CONVENTION (review only)
 - Audit check: every "not done" or "not verified" line in a docs/STATE.md entry has a matching `BL-` id.

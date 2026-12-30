@@ -38,7 +38,7 @@ a hard-won bug. Don't rediscover them.
 ### Two contexts only
 
 - `ProjectInstaller` (project-scope) — app-wide services, registries, log. Survives scene loads.
-- `GameInstaller` (scene-scope, Game.unity) — match-scoped state (`MatchConfigSO`, `INetworkService`).
+- `GameInstaller` (scene-scope, Game.unity) — match-scoped state (`INetworkService`, `IArenaReadiness`). `MatchConfigSO` is bound in `ProjectInstaller`, not here (Scripts/Installers/GameInstaller.cs:34-36), so the menu lobby and the match read one asset.
 
 ### Self-injection: one helper (A11 / A06, 2026-11-12)
 
@@ -117,7 +117,7 @@ Damage, drain, deposit, steal — caller is any client, executed on the target's
 
 ```csharp
 [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-public void RPC_ApplyDamage(float amount, PlayerRef attacker) { ... }
+public void RPC_Drain(float amount, NetworkBehaviourId peckerCargoId, ushort requestId, RpcInfo info = default) { ... }   // FoodPile.cs:480
 ```
 
 An `RpcSources.All` RPC is a claim from an arbitrary peer, so every one takes `RpcInfo info = default` and checks its sender before it changes anything (`RpcClaimTests.EveryRpc_TakesTheSender` fails on one that does not). Three rules cover every RPC in the game (A19, 2026-11-13):
@@ -233,7 +233,7 @@ Code outside `Scripts/Abilities` asks an ability **what it does**, never which c
 
 | Question | Trait |
 |---|---|
-| Which job is it (Peck, Steal, Stun, Shove, Slow, Speed, Jump, Shield, Hide, Bank, Death Mark)? | `Job` (`AbilityJob`), asked as `ability.Is(AbilityJob.Shield)` (false for null) |
+| Which job is it (Peck, Steal, Stun, Shove, Slow, Slow Area, Speed, Jump, Shield, Hide, Bank, Death Mark)? | `Job` (`AbilityJob`), asked as `ability.Is(AbilityJob.Shield)` (false for null) |
 | Does it make the caster steal-proof? Is it stealth? | `GrantsStealProof`, `IsStealth` |
 | What does it send a victim? | `EmittedControl` (kind, seconds, factor), `EmittedKnockback`, `NominalStealAmount` |
 | Its second phase, its area, its icon | `HasFollowUpPhase` / `FollowUpPhaseSeconds`, `TryGetAreaEffect`, `IconId` (the key of `AbilityIconStyle` and of `Icon_<IconId>.png`; the class name by default) |
