@@ -114,6 +114,13 @@ namespace CluckWars.Tests
             var shaken = UiLayoutRules.Untranslated(R(515.5f, 1216, 160, 160), -8f, 0f, 0.75f);
             Assert.AreEqual(521.5f, shaken.x, 1e-3f);
             Assert.AreEqual(1216f, shaken.y, 1e-3f);
+
+            // A stylesheet translate of -50% 0 on a 200 px wide label drawn 100 px left of its laid-out spot (BL-186): judged
+            // at the laid-out centre, not 50 px off as a pixel reading would give.
+            var halfLeft = UiLayoutRules.Recentered(R(900, 10, 200, 40), new Vector2(1100f, 30f));
+            Assert.AreEqual(1000f, halfLeft.x, 1e-3f);
+            Assert.AreEqual(10f, halfLeft.y, 1e-3f);
+            Assert.AreEqual(200f, halfLeft.width, 1e-3f);
         }
 
         /// <summary>The portrait 2x2 grid (HudControlZones mirrors TouchControls.uss) keeps every pair of ring discs >= 8 px
