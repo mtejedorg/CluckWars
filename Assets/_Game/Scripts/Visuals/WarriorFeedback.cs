@@ -114,8 +114,8 @@ namespace CluckWars.Visuals
         private ChickenController _bound;
         private float _pendingFood;
         private int _pendingFrame;
-        // The last FreshHit pop: its victim and frame, so the debt that same hit stacked does not pop a second word over the same rival.
-        private long _freshPopVictim;
+        // The FreshHit pops of one frame: their victims and that frame, so the debt the same hit stacked does not pop a second word over those rivals.
+        private EventVictims<long> _freshPopped;
         private int _freshPopFrame = -10;
 
         [Inject]
@@ -316,7 +316,7 @@ namespace CluckWars.Visuals
         private void OnFreshHit(FreshHitEvent e)
         {
             if (_bound == null || !TryFindRival(e.Victim, out var victim)) return;
-            _freshPopVictim = LootFeedback.IdOf(e.Victim);
+            _freshPopped = EventVictimRules.Note(_freshPopped, _freshPopFrame, Time.frameCount, LootFeedback.IdOf(e.Victim), out _);
             _freshPopFrame = Time.frameCount;
             FloatingCombatText.Spawn(victim, victim.PopAnchor(), UiText.Get(UiKeys.HudPopFresh), FeedbackTuning.WarriorFreshColor);
         }
@@ -325,7 +325,7 @@ namespace CluckWars.Visuals
         private void OnDebtGained(DebtGainedEvent e)
         {
             if (_bound == null || _bound.Debts == null || !TryFindRival(e.Victim, out var victim)) return;
-            if (_freshPopFrame == Time.frameCount && _freshPopVictim == LootFeedback.IdOf(e.Victim)) return;
+            if (_freshPopFrame == Time.frameCount && _freshPopped.Contains(LootFeedback.IdOf(e.Victim))) return;
             int held = _bound.Debts.CountOn(victim);
             if (held <= 0) return;
             FloatingCombatText.Spawn(victim, victim.PopAnchor(), UiText.Format(UiKeys.HudPopDebt, ("n", held)), FeedbackTuning.WarriorDebtColor);

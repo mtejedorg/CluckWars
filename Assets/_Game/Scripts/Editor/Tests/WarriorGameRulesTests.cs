@@ -290,7 +290,7 @@ namespace CluckWars.Tests
             var match = TestAssets.Load<MatchConfigSO>(TestAssets.MatchConfigPath);
             Assert.GreaterOrEqual(EnforcerDebts.Slots, match.MaxPlayers - 1, "one slot per rival of a full room");
             string src = Code(DebtsPath);
-            Assert.AreEqual(3, Regex.Matches(src, @"\[Networked, Capacity\(Slots\)\]").Count, "the three arrays share the one capacity");
+            Assert.AreEqual(5, Regex.Matches(src, @"\[Networked, Capacity\(Slots\)\]").Count, "the three debt arrays and the two victim lists share the one capacity");
             StringAssert.Contains("no free debt slot", File.ReadAllText(DebtsPath), "a full table is reported, never silent");
         }
 
@@ -309,9 +309,11 @@ namespace CluckWars.Tests
         public void DebtEvents_WriteTheirFieldsBeforeTheirIds()
         {
             string hit = Body(DebtsPath, "public void OnHit(");
-            Assert.Less(hit.IndexOf("FreshHitVictim = victim.Id;", StringComparison.Ordinal), hit.IndexOf("FreshHitEventId++", StringComparison.Ordinal), "ARCH-EVT-02: the payload first");
+            Assert.Less(hit.IndexOf("NameVictim(FreshHitVictims,", StringComparison.Ordinal), hit.IndexOf("FreshHitEventId++", StringComparison.Ordinal), "ARCH-EVT-02: the payload first");
+            StringAssert.Contains("NameVictim(FreshHitVictims,", hit);
             string gain = Body(DebtsPath, "private void Gain(");
-            Assert.Less(gain.IndexOf("DebtGainedVictim = victim.Id;", StringComparison.Ordinal), gain.IndexOf("DebtEventId++", StringComparison.Ordinal));
+            StringAssert.Contains("NameVictim(DebtGainedVictims,", gain);
+            Assert.Less(gain.IndexOf("NameVictim(DebtGainedVictims,", StringComparison.Ordinal), gain.IndexOf("DebtEventId++", StringComparison.Ordinal));
             string settled = Body(DebtsPath, "internal void OnStealSettled(");
             int bump = settled.IndexOf("DebtCashEventId++", StringComparison.Ordinal);
             Assert.Greater(bump, 0);
@@ -357,17 +359,24 @@ namespace CluckWars.Tests
         // ---- review fixes (BL-226) ----
 
         [Test]
-        public void EachDebtEvent_HasItsOwnVictimField_SoTwoRivalsInOneTickCannotCrossOver()
+        public void EachDebtEvent_HasItsOwnVictimListOrField_SoTwoEventsInOneTickCannotCrossOver()
         {
             string src = Code(DebtsPath);
             StringAssert.DoesNotContain("LastDebtVictim", src, "one shared victim field mis-attributes two events of one tick");
-            foreach (var field in new[] { "FreshHitVictim", "DebtGainedVictim", "DebtCashedVictim" })
-                Assert.AreEqual(1, Regex.Matches(src, @"\[Networked\] public NetworkBehaviourId " + field + @"\b").Count, $"{field} is networked, once");
+            foreach (var list in new[] { "FreshHitVictims", "DebtGainedVictims" })
+                Assert.AreEqual(1, Regex.Matches(src, @"NetworkArray<NetworkBehaviourId> " + list + @"\b").Count, $"{list} is networked, once");
+            Assert.AreEqual(1, Regex.Matches(src, @"\[Networked\] public NetworkBehaviourId DebtCashedVictim\b").Count, "DebtCashedVictim is networked, once");
             string events = Code(Scripts + "Gameplay/ChickenLocalEvents.cs");
-            StringAssert.DoesNotContain("DebtVictim", events.Replace("FreshHitVictim", "").Replace("DebtGainedVictim", "").Replace("DebtCashedVictim", ""), "the observer reads the three fields, no shared one");
-            StringAssert.Contains("new FreshHitEvent(s.FreshHitVictim)", events);
-            StringAssert.Contains("new DebtGainedEvent(s.DebtGainedVictim)", events);
+            StringAssert.Contains("new FreshHitEvent(s.FreshHitVictims[i])", events);
+            StringAssert.Contains("new DebtGainedEvent(s.DebtGainedVictims[i])", events);
             StringAssert.Contains("new DebtCashedEvent(s.DebtCashedVictim,", events);
+        }
+
+        [Test]
+        public void DebtCashBonus_SumsTheCashesOfOneRenderedFrame()
+        {
+            // BL-313: the observer looks once per frame, so the one cash pop carries every bonus of that frame (as the hit-steal's take does).
+            StringAssert.Contains("HitStealRules.EventTake(LastCashBonus, _lastCashFrame, frame,", Body(DebtsPath, "internal void OnStealSettled("));
         }
 
         [Test]

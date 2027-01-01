@@ -11,6 +11,12 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2027-01-01 - FRESH! and debt pops name every victim (BL-313, protocol 6; branch `feature/per-victim-pops`)
+
+- **Done:** one Enforcer cast that hits several rivals in a tick now pops FRESH! and the debt once per victim. `EnforcerDebts.FreshHitVictims` / `DebtGainedVictims` (networked lists, filled through `EventVictimRules`) replace the single victim fields; `ChickenLocalEvents` raises once per listed victim. The cash bonus sums the cashes of one rendered frame (`HitStealRules.EventTake`).
+- **Protocol:** 6 (5 is reserved by `feature/couch-tv`), fingerprint `f54a0af1`.
+- **Not verified:** not compiled, no tests run, not played live (a 4-client session should check the multi-victim pops).
+
 ## 2026-12-24 - Alpha `v0.1+26503375` on `main`, progression into `develop`, open branches brought up to date
 
 - **Alpha:** `develop` at `b2c7fe3d` merged into `main` (`4ab53d2b`) and tagged `v0.1+26503375` (candidate `v0.1-rc+26503375`, production build Windows + Android APK). Asked for by Maestro; the human test BL-124 was not done first. No Play bundle built.
