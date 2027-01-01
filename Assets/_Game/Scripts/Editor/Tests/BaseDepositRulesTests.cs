@@ -158,6 +158,17 @@ namespace CluckWars.Tests
             StringAssert.DoesNotContain("bool IsPlausibleAmount(", source, "a second, private amount rule in PlayerBase");
         }
 
+        [Test]
+        public void AmountGuards_UsePositiveForm_SoNaNIsRefused()
+        {
+            // BL-312: "amount <= 0f" is false for NaN, so a NaN slipped past. Guard the amount checks at source level.
+            string playerBase = System.IO.File.ReadAllText("Assets/_Game/Scripts/Gameplay/PlayerBase.cs");
+            string cargo = System.IO.File.ReadAllText("Assets/_Game/Scripts/Gameplay/ChickenCargo.cs");
+            StringAssert.DoesNotContain("if (amount <= 0f)", playerBase, "negative-form amount check in PlayerBase");
+            StringAssert.DoesNotContain("if (amount <= 0f)", cargo, "negative-form amount check in ChickenCargo");
+            Assert.IsFalse(StealRules.IsPlausibleAmount(float.NaN, 10f), "NaN steal amount");
+        }
+
         // ---- Match end (BL-318) --------------------------------------------------
 
         [Test]

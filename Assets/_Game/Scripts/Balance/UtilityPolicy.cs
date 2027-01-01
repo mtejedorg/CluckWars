@@ -177,6 +177,16 @@ namespace CluckWars.Balance
             return Finish(Prowl(v, arrival), -1);
         }
 
+        // A table leg for this kit: a kit that jumps takes the straight leg only where BotJumpRules says it saves enough over the walk
+        // (the simulator's body walks round otherwise); every other kit walks.
+        private float LegMetres(OracleMapSO map, int from, int to)
+        {
+            float walk = map.Leg(from, to, false);
+            if (!_kit.Farm.Jumps) return walk;
+            float straight = map.Leg(from, to, true);
+            return BotJumpRules.Saves(walk, straight) ? straight : walk;
+        }
+
         // The wall-aware walk between two points; the straight line when the graph finds none (a chicken on a wall's edge).
         private static float WalkMetres(MatchView v, Vector2 from, Vector2 to)
         {
@@ -732,7 +742,7 @@ namespace CluckWars.Balance
                 float toPile = Mathf.Max(0f, path - MatchGeometry.Rim(v.Map, place, toward));
                 float fromPile = pile == MatchGeometry.GoldenPile
                     ? Mathf.Max(0f, Vector2.Distance(place.Pos, _home) - v.Map.BaseRadius)
-                    : v.Map.Leg(pile, OracleMapSO.BaseIndex(_seat), _kit.Farm.Jumps);
+                    : LegMetres(v.Map, pile, OracleMapSO.BaseIndex(_seat));
                 float pecks = Mathf.Ceil(food / peck);
                 float seconds = toPile / _speed + pecks * period + fromPile / _speed + (_me.Cargo + food) / _dep;
                 if (seconds > v.TimeLeft) continue;     // a cycle that does not fit the clock
