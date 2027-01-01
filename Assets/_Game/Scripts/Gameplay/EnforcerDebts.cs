@@ -21,6 +21,9 @@ namespace CluckWars.Gameplay
     /// <see cref="EffectWindow"/> windows; the pure moves are <see cref="DebtBook"/>, over the simulator's <see cref="DebtRules"/>.
     /// <b>Cash.</b> The Steal records the count it used at the ask (<see cref="OnStealAsked"/>); a settle crediting above 0 subtracts that number
     /// (<see cref="OnStealSettled"/>), a settle of 0 leaves the count. A Stun landing inside the round trip therefore keeps its debt.
+    /// <b>Events.</b> One cast can hit several rivals in one tick, so the fresh-hit and debt-gained events each name a list of victims
+    /// (<see cref="EventVictimRules"/>, BL-313); the observer raises once per victim. A list holds ids, not slots: a Steal that cashes in the same tick frees
+    /// the slot before the observer looks. The cash event names one rival and sums the bonuses of one rendered frame.
     /// </remarks>
     [RequireComponent(typeof(ChickenController))]
     [RequireComponent(typeof(NetworkObject))]
@@ -35,20 +38,20 @@ namespace CluckWars.Gameplay
         [Networked, Capacity(Slots)] private NetworkArray<byte> DebtCounts => default;
         [Networked, Capacity(Slots)] private NetworkArray<TickTimer> DebtTimers => default;
 
-        /// <summary>Bumped on the Enforcer's authority when a hit on a fresh rival stacked its extra debt (ARCH-EVT-02); <see cref="FreshHitVictim"/> is written first.</summary>
+        /// <summary>Bumped on the Enforcer's authority when a hit on a fresh rival stacked its extra debt (ARCH-EVT-02); <see cref="FreshHitVictims"/> is written first.</summary>
         [Networked] public byte FreshHitEventId { get; private set; }
-        /// <summary>Bumped when a debt was gained on <see cref="DebtGainedVictim"/> (the count went up).</summary>
+        /// <summary>Bumped when a debt was gained (the count went up); <see cref="DebtGainedVictims"/> is written first.</summary>
         [Networked] public byte DebtEventId { get; private set; }
         /// <summary>Bumped when a Steal cashed debts on <see cref="DebtCashedVictim"/>; <see cref="LastCashBonus"/> is written first.</summary>
         [Networked] public byte DebtCashEventId { get; private set; }
-        // One victim field per event id, so two events of one tick on two rivals never share a payload.
-        /// <summary>The rival the last fresh hit was about.</summary>
-        [Networked] public NetworkBehaviourId FreshHitVictim { get; private set; }
-        /// <summary>The rival the last debt gain was about.</summary>
-        [Networked] public NetworkBehaviourId DebtGainedVictim { get; private set; }
+        // One victim list or field per event id, so two events of one tick never share a payload. Unused list entries are default.
+        /// <summary>The rivals of the last fresh hit's tick (read through <see cref="FreshHitVictimsNow"/>).</summary>
+        [Networked, Capacity(Slots)] private NetworkArray<NetworkBehaviourId> FreshHitVictims => default;
+        /// <summary>The rivals of the last debt gain's tick (read through <see cref="DebtGainedVictimsNow"/>).</summary>
+        [Networked, Capacity(Slots)] private NetworkArray<NetworkBehaviourId> DebtGainedVictims => default;
         /// <summary>The rival the last cash was about.</summary>
         [Networked] public NetworkBehaviourId DebtCashedVictim { get; private set; }
-        /// <summary>The food the last cash added on top of the Steal's own amount (what fitted).</summary>
+        /// <summary>The food the cashes of the last bump's rendered frame added on top of the Steals' own amounts (what fitted).</summary>
         [Networked] public float LastCashBonus { get; private set; }
 
         private ChickenController _controller;
@@ -70,6 +73,13 @@ namespace CluckWars.Gameplay
         // Authority-local: the last fresh state of each rival this Enforcer already bit (FreshSpendBook).
         private readonly FreshSpendBook<NetworkBehaviourId> _spentFresh = new FreshSpendBook<NetworkBehaviourId>();
         private int _nextPending;
+        // Authority-local: the victims of each event's current tick, and that tick (what FreshHitVictims and DebtGainedVictims publish).
+        private EventVictims<NetworkBehaviourId> _freshNamed;
+        private EventVictims<NetworkBehaviourId> _gainedNamed;
+        private int _freshNamedTick = -1;
+        private int _gainedNamedTick = -1;
+        // Authority-local: the rendered frame of the last cash (HitStealRules.EventTake).
+        private int _lastCashFrame = -1;
 
         [Inject]
         public void Construct(ILogService log) => _log = log;
@@ -83,6 +93,11 @@ namespace CluckWars.Gameplay
             System.Array.Clear(_pending, 0, _pending.Length);
             _spentFresh.Clear();
             _stagedConsumed = 0;
+            _freshNamed = default;
+            _gainedNamed = default;
+            _freshNamedTick = -1;
+            _gainedNamedTick = -1;
+            _lastCashFrame = -1;
         }
 
         public override void FixedUpdateNetwork()
@@ -146,6 +161,12 @@ namespace CluckWars.Gameplay
             return i >= 0 ? EffectWindow.Remaining(DebtTimers[i], Runner) : 0f;
         }
 
+        /// <summary>The rivals <see cref="FreshHitEventId"/>'s last bump is about, on every peer.</summary>
+        public EventVictims<NetworkBehaviourId> FreshHitVictimsNow() => Listed(FreshHitVictims);
+
+        /// <summary>The rivals <see cref="DebtEventId"/>'s last bump is about, on every peer.</summary>
+        public EventVictims<NetworkBehaviourId> DebtGainedVictimsNow() => Listed(DebtGainedVictims);
+
         /// <summary>
         /// What a Steal that <paramref name="resolvedSteal"/> (the ability's amount after this chicken's own passive) takes from <paramref name="victim"/>
         /// now: the nominal amount plus the debts' food (<see cref="DebtRules.StealAmount"/>; the bonus is not multiplied by the passive's factor).
@@ -171,7 +192,7 @@ namespace CluckWars.Gameplay
             {
                 Gain(victim, facts);                                       // the extra stack of a hit on a fresh rival
                 rival.RPC_MarkBitten(rival.FreshStateId, _controller.Id);   // the state is spent, whoever hits next
-                FreshHitVictim = victim.Id;
+                NameVictim(FreshHitVictims, ref _freshNamed, ref _freshNamedTick, victim.Id);
                 FreshHitEventId++;
             }
             if (job == AbilityJob.Stun || job == AbilityJob.Shove) Gain(victim, facts);
@@ -219,9 +240,11 @@ namespace CluckWars.Gameplay
                     WriteSlot(i, victimId, DebtBook.Cash(ReadSlot(i, now), pending.Consumed, credited), false, 0f);
                 }
                 DebtCashedVictim = victimId;
-                LastCashBonus = Mathf.Min(pending.Bonus, credited);
+                int frame = UnityEngine.Time.frameCount;
+                LastCashBonus = HitStealRules.EventTake(LastCashBonus, _lastCashFrame, frame, Mathf.Min(pending.Bonus, credited));
+                _lastCashFrame = frame;
                 DebtCashEventId++;
-                _log?.Info(Source, $"{name}: cashed {pending.Consumed} debt(s) for +{credited:0.##} (bonus {LastCashBonus:0.##}).");
+                _log?.Info(Source, $"{name}: cashed {pending.Consumed} debt(s) for +{credited:0.##} (bonus {Mathf.Min(pending.Bonus, credited):0.##}).");
                 return;
             }
         }
@@ -234,6 +257,28 @@ namespace CluckWars.Gameplay
         }
 
         // ---- the arrays ----
+
+        /// <summary>Adds <paramref name="victim"/> to an event's list for this tick and publishes the whole list. Called before the event id is bumped.</summary>
+        private void NameVictim(NetworkArray<NetworkBehaviourId> published, ref EventVictims<NetworkBehaviourId> named, ref int namedTick, NetworkBehaviourId victim)
+        {
+            int tick = Runner.Tick.Raw;
+            named = EventVictimRules.Note(named, namedTick, tick, victim, out bool fits);
+            namedTick = tick;
+            if (!fits) _log?.Warn(Source, $"{name}: no room to name victim {victim} of one tick ({Slots} slots): a wiring fault (capacity below the rivals of a match).");
+            for (int i = 0; i < Slots; i++)
+                published.Set(i, named[i]);
+        }
+
+        private static EventVictims<NetworkBehaviourId> Listed(NetworkArray<NetworkBehaviourId> published)
+        {
+            var named = default(EventVictims<NetworkBehaviourId>);
+            for (int i = 0; i < Slots; i++)
+            {
+                var id = published[i];
+                if (!(id == default(NetworkBehaviourId))) named = EventVictimRules.Note(named, 0, 0, id, out _);
+            }
+            return named;
+        }
 
         private int SlotOf(NetworkBehaviourId victim)
         {
@@ -294,8 +339,8 @@ namespace CluckWars.Gameplay
             var after = DebtBook.Gain(before, facts.Cap, now, facts.Seconds);
             WriteSlot(i, victim.Id, after, true, facts.Seconds);
             if (after.Count <= before.Count) return;
-            DebtGainedVictim = victim.Id;
-            DebtEventId++;   // wraps at 255 by design (ARCH-EVT-02); the victim is written first
+            NameVictim(DebtGainedVictims, ref _gainedNamed, ref _gainedNamedTick, victim.Id);
+            DebtEventId++;   // wraps at 255 by design (ARCH-EVT-02); the victims are written first
         }
     }
 }
