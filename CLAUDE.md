@@ -223,7 +223,7 @@ Full diagnostic playbook: `docs/TESTING.md`.
 
 ## Latest tag
 
-`v0.1+26503375` (2026-12-24) — the second v0.1 alpha build, merged into `main` from `develop` at `b2c7fe3d` (audit fixes, Restock on shared piles, bots that Jump; no progression). The first alpha builds were `v0.1+26458919` and `v0.1+26458925` (package `com.wugnar.games.wars.cluck`). Tags are `v<semver>+<build number>` for a release (made by `tools/build/release.ps1` at the merge to `main`) and `v<semver>-rc+<build number>` for a release candidate on `develop` (made by `build.ps1` after a clean production build); `git describe --tags --abbrev=0` gives the newest. `simplify-abilities` was merged into `balance` and deleted on 2026-11-14. See `docs/STATE.md` and `docs/RELEASE_NOTES_v0.1.md`.
+`v0.1+26503375` (2026-12-24) is the latest release — the second v0.1 alpha build, merged into `main` from `develop` at `b2c7fe3d` (audit fixes, Restock on shared piles, bots that Jump; no progression). The first alpha builds were `v0.1+26458919` and `v0.1+26458925` (package `com.wugnar.games.wars.cluck`). Tags are `v<semver>+<build number>` for a release (made by `tools/build/release.ps1` at the merge to `main`) and `v<semver>-rc+<build number>` for a release candidate on `develop` (made by `build.ps1` after a clean production build); `git describe --tags --abbrev=0` gives the newest, which may be a candidate newer than the release. `simplify-abilities` was merged into `balance` and deleted on 2026-11-14. See `docs/STATE.md` and `docs/RELEASE_NOTES_v0.1.md`.
 
 ---
 
@@ -240,7 +240,7 @@ Where to look, by kind of question. Ask the graph and MemPalace before grepping 
 | Open work | The remote backlog store, project `cluckwars` (`backlog_*` tools through the `/backlog` skill; see "Team" below) |
 
 **Housekeeping** (overrides for the `housekeeping` skill):
-- Last housekeeping: f5a13a4c (2026-12-24)
+- Last housekeeping: 1c2da29d (2027-01-01)
 - MemPalace: enabled, wing `cluckwars`
 - graphify: enabled (server)
 - Docs: enabled, `docs/`, `README.md`
