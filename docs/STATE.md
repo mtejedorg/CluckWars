@@ -11,6 +11,13 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2027-01-01 - Candidate `v0.1-rc+26515082`: PR 16 and the per-victim pops in `develop`
+
+- **Merged into `develop`:** PR 16 (backlog loop of 2026-12-30: NaN-safe amounts BL-312, bot jump legs BL-348 partial, `merge.ps1` grace at `cw_timescale` BL-327 part B, layout probe BL-186, rules docs BL-322) and PR 17 (per-victim pops, BL-313, next entry). `NetworkProtocol.Version` is 6; `feature/couch-tv` holds 5 and needs 7 when it merges `develop`.
+- **Checked:** EditMode suite in batch on `57fda37a`: 5214 of 5214, 0 compile errors. It is the first compile of the branch union of 2026-12-25 (PR 15). `ProjectConfigTests.EveryProjectScriptableObjectAsset_LivesInTheDataFolder` now allows `Resources/MapVariants` (loaded by `MapVariantCatalog`).
+- **Built:** Windows and Android APK, build 26515082, in the main checkout's `Builds/`; the alpha build is kept in `Builds/alpha-v0.1+26503375` for the two-builds-do-not-meet check. The Windows build starts; the APK was not installed.
+- **Not verified:** nothing was played. Maestro's decisions of this round (T1 to T7) and the test plan are on the status page; the Thief StealMultiplier stays 1.6 (BL-342).
+
 ## 2027-01-01 - FRESH! and debt pops name every victim (BL-313, protocol 6; branch `feature/per-victim-pops`)
 
 - **Done:** one Enforcer cast that hits several rivals in a tick now pops FRESH! and the debt once per victim. `EnforcerDebts.FreshHitVictims` / `DebtGainedVictims` (networked lists, filled through `EventVictimRules`) replace the single victim fields; `ChickenLocalEvents` raises once per listed victim. The cash bonus sums the cashes of one rendered frame (`HitStealRules.EventTake`).
