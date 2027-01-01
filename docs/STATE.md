@@ -11,6 +11,13 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2027-01-01 - FRESH! and debt pops name every victim (BL-313, protocol 6; branch `feature/per-victim-pops`)
+
+- **Done:** one Enforcer cast that hits several rivals in a tick now pops FRESH! and the debt once per victim. `EnforcerDebts.FreshHitVictims` / `DebtGainedVictims` (networked lists, filled through `EventVictimRules`) replace the single victim fields; `ChickenLocalEvents` raises once per listed victim. The cash bonus sums the cashes of one rendered frame (`HitStealRules.EventTake`).
+- **Protocol:** 6 (5 is reserved by `feature/couch-tv`), fingerprint `f54a0af1`.
+- **Verified:** EditMode suite in batch at `f4a5cf6e`: 5213 total, 5212 passed, 1 failed, `errorCS=0`. The one failure, `ProjectConfigTests.EveryProjectScriptableObjectAsset_LivesInTheDataFolder` (the map variants under `Assets/_Game/Resources/MapVariants`), comes from `develop` (`491eac04`) and is not touched here. Reverting the list rule fails 4 of the 9 `EventVictimRulesTests`.
+- **Not verified:** not played live (a 4-client session should check the multi-victim pops). Two bumps in different ticks inside one rendered frame still show only the later tick's victims.
+
 ## 2026-12-24 - Alpha `v0.1+26503375` on `main`, progression into `develop`, open branches brought up to date
 
 - **Alpha:** `develop` at `b2c7fe3d` merged into `main` (`4ab53d2b`) and tagged `v0.1+26503375` (candidate `v0.1-rc+26503375`, production build Windows + Android APK). Asked for by Maestro; the human test BL-124 was not done first. No Play bundle built.
@@ -23,7 +30,7 @@ what's shipped, what's in flight, and what's blocked on testing.
 - **Fix:** START reserves a corner for every present player without a chicken, a joining TV whose `RPC_ClaimScreen` has not landed included (`MatchBootstrapper._reservedAtStart`). When the claim lands, `GameManager` raises `MatchSignals.ScreenClaimed(playerId)` and `MatchBootstrapper.HandleScreenClaimed` spawns bots on the now free corners (never past 3), only for a TV that START took for a player. Bot spawning is split into `TrySpawnBots` (once-per-session guard) and `SpawnBots(corners, firstIndex)`.
 - **Invariant:** `RoundInvariants.CheckRoundStart(..., cpuFill)`: the original host, still the master, passes its CPU FILL choice, and CPU FILL off then allows no bot; joiners and promoted masters keep the loose `4 - humans` bound (`InvariantProbe.KnownCpuFill`).
 - **Tests:** `CornerSlotRuleTests` (top-up corner, source checks), `RoundInvariantsTests.RoundStart_TheHostWithCpuFillOff_AllowsNoBot`. No `[Networked]` or `[Rpc]` change (fingerprint `9a33af66`). Not compiled or run: needs `scenario-couch.ps1 -Mode tvjoin` with the host on CPU FILL, plus the suite.
-- **Protocol (2026-12-24 merge of develop):** develop took version 4 for the public nameplate (progression merge), so the TV SCREEN layout is now version 5, fingerprint `7f93681a`. Not compiled.
+- **Protocol (2026-12-24 merge of develop):** develop took version 4 for the public nameplate (progression merge), so the TV SCREEN layout is now version 5, fingerprint `7f93681a`. Not compiled. 2027-01-01 merge: develop kept 5 reserved but took 6 for the per-victim pops (BL-313), so the TV SCREEN layout on top of it is now **version 7**, fingerprint `5975467a`. Owed to `librarian`: ARCH-NET-21 still says "version 5 is reserved by feature/couch-tv"; it should name 7.
 
 ## 2026-12-09 - Couch mode first PC test run and fixes (`feature/couch-tv`, uncommitted)
 

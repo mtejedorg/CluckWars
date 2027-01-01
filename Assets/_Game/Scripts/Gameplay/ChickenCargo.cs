@@ -1125,9 +1125,9 @@ namespace CluckWars.Gameplay
         /// <summary>Magnitude check, with the reason so the caller can log it.</summary>
         private bool IsPlausibleAmount(float amount, out string rejection)
         {
-            if (amount <= 0f)
+            if (!(amount > 0f) || float.IsInfinity(amount)) // positive form: NaN is refused too (BL-312)
             {
-                rejection = "the amount is not positive.";
+                rejection = "the amount is not a positive finite number.";
                 return false;
             }
 

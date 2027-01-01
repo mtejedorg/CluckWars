@@ -281,7 +281,10 @@ namespace CluckWars.Diagnostics
             // finger): judged where layout put it. Ancestors' translate still applies.
             var ownTranslate = rs.translate;
             if (ownTranslate.x != 0f || ownTranslate.y != 0f)
-                wb = UiLayoutRules.Untranslated(wb, ownTranslate.x, ownTranslate.y, ParentScale(ve));
+                wb = ve.parent != null
+                    // resolvedStyle.translate carries no unit (a stylesheet "-50% 0" reads as -50): take the laid-out centre instead.
+                    ? UiLayoutRules.Recentered(wb, ve.parent.worldTransform.MultiplyPoint3x4(ve.layout.center))
+                    : UiLayoutRules.Untranslated(wb, ownTranslate.x, ownTranslate.y, 1f);
             // Inside a ScrollView only the part in its viewport is drawn and takes taps (WP9: the portrait GEAR UP deck).
             bool cut = false;
             if (inScroll) wb = UiLayoutRules.VisibleInViewport(wb, clip, out cut);

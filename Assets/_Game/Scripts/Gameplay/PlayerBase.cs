@@ -397,7 +397,7 @@ namespace CluckWars.Gameplay
         /// <returns>False when this peer is not the authority and the award was dropped.</returns>
         public bool AddFoodAuthoritative(float amount)
         {
-            if (amount <= 0f) return false;
+            if (!(amount > 0f) || float.IsInfinity(amount)) return false; // positive form: NaN is refused too (BL-312)
 
             if (!HasStateAuthority)
             {

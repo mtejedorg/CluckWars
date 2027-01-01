@@ -332,6 +332,12 @@ $rxStateLine = New-Object Text.RegularExpressions.Regex('^Invariant state (\w+)-
 $rxWorldZones = New-Object Text.RegularExpressions.Regex('^World t=(\d+) .*\bzones=\w+/(\d+)(?:.*\bauras=\w+/(\d+))?')
 $leftoverSeen = @{}
 $leftWin = @{}   # src -> @{ From; Until; Round }
+# The intro is 3 s of game time: at cw_timescale N it lasts 3/N wall seconds, and the log clock is wall. The solo runner logs
+# (Source Fusion) `cw_timescale: solo simulation at xN.` once; the grace is divided by that N per source (1 when absent).
+$timeScale = @{}
+foreach ($e in $sorted) {
+    if ($e.Source -eq 'Fusion' -and $e.Message -match 'cw_timescale: solo simulation at x([0-9.]+)') { $ts = [double]::Parse($Matches[1].TrimEnd('.'), [Globalization.CultureInfo]::InvariantCulture); if ($ts -ge 1) { $timeScale[$e.Src] = $ts } }
+}
 foreach ($e in $sorted) {
     if ($e.Source -ne 'Invariant') { continue }
     $m = $rxStartCounts.Match($e.Message)
@@ -348,7 +354,7 @@ foreach ($e in $sorted) {
     if ($m.Success) {
         $from = $m.Groups[1].Value; $to = $m.Groups[2].Value
         if ($from -eq 'Ended' -and $to -ne 'Ended') { $leftWin[$e.Src] = @{ From = $e.Ticks + [long]($LeftoverGraceSec * 1e7); Until = [long]::MaxValue; Round = [int]$m.Groups[3].Value } }
-        elseif ($to -eq 'Active' -and $leftWin.ContainsKey($e.Src) -and $leftWin[$e.Src].Until -eq [long]::MaxValue) { $leftWin[$e.Src].Until = $e.Ticks + [long]($IntroGraceSec * 1e7) }
+        elseif ($to -eq 'Active' -and $leftWin.ContainsKey($e.Src) -and $leftWin[$e.Src].Until -eq [long]::MaxValue) { $leftWin[$e.Src].Until = $e.Ticks + [long](($IntroGraceSec / $(if ($timeScale.ContainsKey($e.Src)) { $timeScale[$e.Src] } else { 1.0 })) * 1e7) }
         elseif ($to -eq 'Ended') { $leftWin.Remove($e.Src) }
         continue
     }

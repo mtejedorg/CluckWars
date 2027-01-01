@@ -138,6 +138,11 @@ namespace CluckWars.Diagnostics
         public static Rect Untranslated(Rect moved, float dx, float dy, float parentScale) =>
             new Rect(moved.x - dx * parentScale, moved.y - dy * parentScale, moved.width, moved.height);
 
+        /// <summary>The same box moved so its centre is <paramref name="center"/> (panel px): where layout put an element whose own
+        /// translate is juice, whatever unit (px or %) the translate was written in.</summary>
+        public static Rect Recentered(Rect moved, Vector2 center) =>
+            new Rect(center.x - moved.width * 0.5f, center.y - moved.height * 0.5f, moved.width, moved.height);
+
         /// <summary>Signed gap between two discs (negative = overlap depth).</summary>
         public static float DiscGap(Vector2 c1, float r1, Vector2 c2, float r2) => Vector2.Distance(c1, c2) - r1 - r2;
 

@@ -67,14 +67,14 @@ namespace CluckWars.Gameplay
         public HitStealTakenEvent(NetworkBehaviourId victim, float take) { Victim = victim; Take = take; }
     }
 
-    /// <summary>An Enforcer's hit stacked the extra debt on a fresh rival (<c>EnforcerDebts.FreshHitEventId</c>): who. Ids only.</summary>
+    /// <summary>An Enforcer's hit stacked the extra debt on a fresh rival (<c>EnforcerDebts.FreshHitEventId</c>): who. Raised once per victim of the tick. Ids only.</summary>
     public readonly struct FreshHitEvent
     {
         public readonly NetworkBehaviourId Victim;
         public FreshHitEvent(NetworkBehaviourId victim) { Victim = victim; }
     }
 
-    /// <summary>An Enforcer gained a debt on a rival (<c>EnforcerDebts.DebtEventId</c>): who. The count is read from the replicated arrays.</summary>
+    /// <summary>An Enforcer gained a debt on a rival (<c>EnforcerDebts.DebtEventId</c>): who. Raised once per victim of the tick. The count is read from the replicated arrays.</summary>
     public readonly struct DebtGainedEvent
     {
         public readonly NetworkBehaviourId Victim;
@@ -153,8 +153,8 @@ namespace CluckWars.Gameplay
         public byte FreshHitEventId;
         public byte DebtEventId;
         public byte DebtCashEventId;
-        public NetworkBehaviourId FreshHitVictim;
-        public NetworkBehaviourId DebtGainedVictim;
+        public EventVictims<NetworkBehaviourId> FreshHitVictims;
+        public EventVictims<NetworkBehaviourId> DebtGainedVictims;
         public NetworkBehaviourId DebtCashedVictim;
         public float DebtCashBonus;
     }
@@ -268,10 +268,10 @@ namespace CluckWars.Gameplay
         /// <summary><c>ChickenHitSteal.HitStealEventId</c> moved: this Bully was credited a hit-steal (every peer; the presenters decide who sees what).</summary>
         public event Action<HitStealTakenEvent> HitStealTaken { add => _hitStealTakenListeners.Add(value); remove => _hitStealTakenListeners.Remove(value); }
 
-        /// <summary><c>EnforcerDebts.FreshHitEventId</c> moved: this Enforcer's hit stacked the extra debt on a fresh rival.</summary>
+        /// <summary><c>EnforcerDebts.FreshHitEventId</c> moved: this Enforcer's hit stacked the extra debt on a fresh rival (once per victim of the tick).</summary>
         public event Action<FreshHitEvent> FreshHit { add => _freshHitListeners.Add(value); remove => _freshHitListeners.Remove(value); }
 
-        /// <summary><c>EnforcerDebts.DebtEventId</c> moved: this Enforcer gained a debt on a rival.</summary>
+        /// <summary><c>EnforcerDebts.DebtEventId</c> moved: this Enforcer gained a debt on a rival (once per victim of the tick).</summary>
         public event Action<DebtGainedEvent> DebtGained { add => _debtGainedListeners.Add(value); remove => _debtGainedListeners.Remove(value); }
 
         /// <summary><c>EnforcerDebts.DebtCashEventId</c> moved: this Enforcer's Steal cashed its debts on a rival.</summary>
@@ -385,8 +385,8 @@ namespace CluckWars.Gameplay
                 s.FreshHitEventId = _debts.FreshHitEventId;
                 s.DebtEventId = _debts.DebtEventId;
                 s.DebtCashEventId = _debts.DebtCashEventId;
-                if (_freshHit.WouldFire(s.FreshHitEventId)) s.FreshHitVictim = _debts.FreshHitVictim;
-                if (_debtGained.WouldFire(s.DebtEventId)) s.DebtGainedVictim = _debts.DebtGainedVictim;
+                if (_freshHit.WouldFire(s.FreshHitEventId)) s.FreshHitVictims = _debts.FreshHitVictimsNow();
+                if (_debtGained.WouldFire(s.DebtEventId)) s.DebtGainedVictims = _debts.DebtGainedVictimsNow();
                 if (_debtCashed.WouldFire(s.DebtCashEventId))
                 {
                     s.DebtCashedVictim = _debts.DebtCashedVictim;
@@ -443,9 +443,11 @@ namespace CluckWars.Gameplay
                 if (s.HasDebts)
                 {
                     if (_freshHit.Observe(s.FreshHitEventId))
-                        LocalRaise.Invoke(_freshHitListeners, nameof(FreshHit), Log, _controller, new FreshHitEvent(s.FreshHitVictim));
+                        for (int i = 0; i < s.FreshHitVictims.Count; i++)
+                            LocalRaise.Invoke(_freshHitListeners, nameof(FreshHit), Log, _controller, new FreshHitEvent(s.FreshHitVictims[i]));
                     if (_debtGained.Observe(s.DebtEventId))
-                        LocalRaise.Invoke(_debtGainedListeners, nameof(DebtGained), Log, _controller, new DebtGainedEvent(s.DebtGainedVictim));
+                        for (int i = 0; i < s.DebtGainedVictims.Count; i++)
+                            LocalRaise.Invoke(_debtGainedListeners, nameof(DebtGained), Log, _controller, new DebtGainedEvent(s.DebtGainedVictims[i]));
                     if (_debtCashed.Observe(s.DebtCashEventId))
                         LocalRaise.Invoke(_debtCashedListeners, nameof(DebtCashed), Log, _controller, new DebtCashedEvent(s.DebtCashedVictim, s.DebtCashBonus));
                 }
