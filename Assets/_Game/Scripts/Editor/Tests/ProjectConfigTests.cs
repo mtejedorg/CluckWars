@@ -394,6 +394,9 @@ namespace CluckWars.Tests
                 .Distinct()
                 .Where(p => p.EndsWith(".asset"))
                 .Where(p => !p.StartsWith(TestAssets.DataRoot))
+                // The test map variants are loaded from Resources by MapVariantCatalog (the solo arena picker), so they are bound
+                // by their folder, not by an inspector slot: the one place outside Data where an SO asset is not dead data.
+                .Where(p => !p.StartsWith("Assets/_Game/Resources/MapVariants/"))
                 .Where(p =>
                 {
                     var so = AssetDatabase.LoadAssetAtPath<ScriptableObject>(p);
