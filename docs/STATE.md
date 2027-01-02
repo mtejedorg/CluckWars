@@ -11,6 +11,13 @@ what's shipped, what's in flight, and what's blocked on testing.
 
 ---
 
+## 2027-01-02 - ScriptableObject definitions all in the Gameplay assembly; doc lines approved (BL-322)
+
+- Maestro approved eight doc sentences on the review page. Seven are in `7d3cae8f` (CLAUDE.md, GDD, CONVENTIONS, ARCH-NET-20 allow-list: solo Dev Mode map pick, solo bots, post-match menu helpers).
+- The eighth became a move: SO definitions live in the Gameplay assembly, in the folder of their system. New folder `Scripts/VisualData/` (Gameplay `.asmref`) holds `FeedbackPaletteSO`, `FencePerformanceMeshesSO`, `SurroundHazeMapSO` and `HazeSettings` (needed by the haze map), moved from `Scripts/Visuals/`; namespaces unchanged, asset references kept by the `.meta` GUIDs.
+- Checked: compiles, full EditMode batch run 5211 of 5214 before the layout test was updated (two `AssemblyLayoutTests` wanting the new folder listed, now fixed and passing; one `MarkScreenEffectTests` PC render test that passes alone, BL-359). Not checked: a build, and the assets opened in the Editor.
+- Open: nothing enforces where SO definitions live (no rule ID, no test); `StateAfterPlayAgain` is not ruled on for ARCH-NET-20 (BL-358).
+
 ## 2027-01-01 - Candidate `v0.1-rc+26515082`: PR 16 and the per-victim pops in `develop`
 
 - **Merged into `develop`:** PR 16 (backlog loop of 2026-12-30: NaN-safe amounts BL-312, bot jump legs BL-348 partial, `merge.ps1` grace at `cw_timescale` BL-327 part B, layout probe BL-186, rules docs BL-322) and PR 17 (per-victim pops, BL-313, next entry). `NetworkProtocol.Version` is 6; `feature/couch-tv` holds 5 and needs 7 when it merges `develop`.

@@ -1535,7 +1535,7 @@ Each line was confirmed at b7c2616e (repo files with `git show HEAD:`, root `CLA
 | docs/TEST_STRATEGY.md:46 | Layer 0 "≈ 1 960 tests" | Quote docs/STATE.md:11 | librarian |
 | docs/TEST_STRATEGY.md:50 | Layer 4 uses a phone | PC-only until a phone is reconnected (CODE-TEST-11) | librarian |
 | docs/CONVENTIONS.md:523-525 | The in-game HUD (`MatchHud`, `TouchControlsHud`, `DebugHud`, `UiGfx`) is a legacy procedural-UGUI island | Top bar, touch controls and overlays are UI Toolkit; `TouchControlsHud` is gone; `MatchHud` keeps only a hit-flash canvas; `DebugHud` is IMGUI (Q1) | librarian after the owner rules on Q1 |
-| docs/CONVENTIONS.md:509 | Source SO `.cs` definitions live in `Scripts/Gameplay/` | They live across layers (`Scripts/Abilities/AbilityBaseSO.cs`, `Scripts/Audio/AudioRegistrySO.cs`, ...); see FILE_STRUCTURE.md | librarian |
+| docs/CONVENTIONS.md:509 | Source SO `.cs` definitions live in `Scripts/Gameplay/` | FIXED (2027-01-02): the line now says SO definitions live in the Gameplay assembly, in the folder of the owning system | done |
 | docs/CONVENTIONS.md:510 | `Resources/` is used for `ProjectContext.prefab` | It also holds `Text/UiText.csv` and four fonts (CODE-STYLE-02) | librarian |
 | docs/CONVENTIONS.md:538 | `Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>` | The model has changed; the attribution line in use differs (Q2) | owner (Q2), then librarian |
 | CLAUDE.md:65 | Latest tag `v0.3.0-alpha` | `v0.4.0-alpha` is the latest tag (`git tag --sort=-creatordate`) | FIXED 2026-11-17 (CLAUDE.md:68 names `v0.1+26458919` / `v0.1+26458925`) |
