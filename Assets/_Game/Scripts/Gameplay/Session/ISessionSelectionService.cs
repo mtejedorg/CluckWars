@@ -83,6 +83,26 @@ namespace CluckWars.Services
         System.Collections.Generic.IReadOnlyList<ChickenSubclass> DevBotSubclasses { get; set; }
 
         /// <summary>
+        /// Couch mode (TV SCREEN): this peer is the shared screen of an online session, which it hosts or joins with the
+        /// code. It spawns no chicken and frames the whole arena; every online session keeps a seat for it. Ignored in
+        /// <see cref="SessionMode.Solo"/> (<see cref="ScreenSeatRules.IsScreen"/>). The default body keeps test fakes compiling.
+        /// </summary>
+        bool TvScreen { get => false; set { } }
+
+        /// <summary>
+        /// Couch mode A3: when this peer hosts an online game, its START fills every corner no player took with a CPU bird
+        /// (<see cref="ScreenSeatRules.BotCorners"/>). Picked in THE COOP (CPU FILL). Solo always has its bots. The default
+        /// body keeps test fakes compiling.
+        /// </summary>
+        bool FillWithBots { get => false; set { } }
+
+        /// <summary>
+        /// Couch mode A3: when this peer hosts, its game is open, so FIND A GAME can bring online players into the free
+        /// seats; off (the default), only people with the code join. The default body keeps test fakes compiling.
+        /// </summary>
+        bool OpenToOnline { get => false; set { } }
+
+        /// <summary>
         /// The public nameplate the local player's chicken spawns with (D5b): the generated display name, or empty for
         /// none. Plain text written by <c>PublicPlateBridge</c> from the progression identity; <c>MatchBootstrapper</c>
         /// stamps it onto the chicken in <c>onBeforeSpawned</c>. Gameplay never reads progression itself (ARCH-PRG-01).

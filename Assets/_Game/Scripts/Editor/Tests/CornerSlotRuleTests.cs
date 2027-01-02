@@ -155,5 +155,73 @@ namespace CluckWars.Tests
             StringAssert.Contains("CornerSlotRules.Resolve(", body);
             StringAssert.Contains("OccupiedCornerMask()", body, "keep the occupied check for leaves/rejoins");
         }
+
+        [Test]
+        public void ReservedMask_CpuFill_KeepsTheJoinersCorners()
+        {
+            var perm = new[] { 0, 2, 3, 1 };
+            // tvhost-cpufill 2026-12-09: Player1 is the screen; P2 and P3 have no chicken yet at START.
+            int mask = CornerSlotRules.ReservedMask(new[] { 2, 3 }, perm, 0);
+            Assert.AreEqual((1 << 2) | (1 << 3), mask);
+            CollectionAssert.AreEqual(new[] { 0, 1 }, ScreenSeatRules.BotCorners(perm, mask, 3), "two bots on the free corners");
+        }
+
+        [Test]
+        public void ReservedMask_ATvThatHasNotClaimedYet_IsReservedLikeAPlayer()
+        {
+            var perm = new[] { 0, 2, 3, 1 };
+            int mask = CornerSlotRules.ReservedMask(new[] { 1, 2, 3 }, perm, 0);
+            Assert.AreEqual(0b1101, mask, "corners 0, 2, 3");
+            Assert.AreEqual(1, ScreenSeatRules.BotCorners(perm, mask, 3).Length, "one fewer bot until the claim lands");
+            // BL-262: once the claim lands the TV is no longer waiting, and the top-up gets its corner.
+            int after = CornerSlotRules.ReservedMask(new[] { 2, 3 }, perm, 1 << 1 /* the first bot */);
+            CollectionAssert.AreEqual(new[] { 0 }, ScreenSeatRules.BotCorners(perm, after, 3 - 1), "the top-up fills corner 0, the one kept for the TV");
+        }
+
+        [Test]
+        public void ScreenClaim_TopsUpCpuFill_OnTheHost()
+        {
+            string boot = System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(UnityEngine.Application.dataPath),
+                "Assets/_Game/Scripts/Gameplay/MatchBootstrapper.cs"));
+            StringAssert.Contains("MatchSignals.ScreenClaimed += HandleScreenClaimed;", boot);
+            StringAssert.Contains("MatchSignals.ScreenClaimed -= HandleScreenClaimed;", boot);
+            StringAssert.Contains("if (!_reservedAtStart.Remove(screenPlayerId)) return;", boot, "only a TV that START took for a player");
+            StringAssert.Contains("ScreenSeatRules.BotCorners(_cornerPermutation, ReservedCornerMask(runner, null), 3 - bots)", boot);
+            string gm = System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(UnityEngine.Application.dataPath),
+                "Assets/_Game/Scripts/Gameplay/GameManager.cs"));
+            int claim = gm.IndexOf("ScreenPlayer = info.Source;", System.StringComparison.Ordinal);
+            int raise = gm.IndexOf("MatchSignals.RaiseScreenClaimed(info.Source.PlayerId, _log);", System.StringComparison.Ordinal);
+            Assert.IsTrue(claim >= 0 && raise > claim, "the signal follows an accepted claim only");
+        }
+
+        [Test]
+        public void ReservedMask_ARejoinWrapsOntoAFreeCorner_LikeTheSpawn()
+        {
+            var perm = new[] { 0, 2, 3, 1 };
+            int live = 1 << 0;                     // P1 is already standing on corner 0
+            // PlayerId 5 prefers slot 0 (corner 0, taken) and scans on to slot 1 (corner 2): the spawn's own answer.
+            int mask = CornerSlotRules.ReservedMask(new[] { 5 }, perm, live);
+            Assert.AreEqual(2, CornerSlotRules.Resolve(CornerSlotRules.PreferredSlot(5), perm, live));
+            Assert.AreEqual(live | (1 << 2), mask);
+        }
+
+        [Test]
+        public void ReservedMask_AllCornersTaken_MeansNoBots()
+        {
+            var perm = new[] { 0, 2, 3, 1 };
+            int mask = CornerSlotRules.ReservedMask(new[] { 1, 2, 3, 4 }, perm, 0);
+            Assert.AreEqual(0b1111, mask);
+            CollectionAssert.IsEmpty(ScreenSeatRules.BotCorners(perm, mask, 3));
+            Assert.AreEqual(0b1111, CornerSlotRules.ReservedMask(new[] { 6 }, perm, 0b1111), "a fifth player reserves nothing more");
+            Assert.AreEqual(0b0010, CornerSlotRules.ReservedMask(null, perm, 0b0010), "no waiting players: the live mask");
+        }
+
+        [Test]
+        public void HandleHostStarting_ReservesThePlayersCorners_NotJustTheReplicatedChickens()
+        {
+            string body = AssassinExecuteCreditTests.MethodBody(BootstrapperPath, "private void HandleHostStarting(");
+            StringAssert.Contains("ReservedCornerMask(runner, _reservedAtStart)", body);
+            StringAssert.DoesNotContain("OccupiedCornerMask()", body);
+        }
     }
 }

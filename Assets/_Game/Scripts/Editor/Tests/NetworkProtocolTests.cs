@@ -16,8 +16,8 @@ namespace CluckWars.Tests
     {
         // The fingerprint of the networked members as of NetworkProtocol.Version below. To update: change the layout, bump NetworkProtocol.Version,
         // run this test, and paste the value it prints into ExpectedFingerprint together with the new version in ExpectedVersion.
-        private const int ExpectedVersion = 6;
-        private const string ExpectedFingerprint = "f54a0af1";
+        private const int ExpectedVersion = 7;
+        private const string ExpectedFingerprint = "5975467a";
 
         private static readonly Regex TypeDecl = new Regex(@"\b(?:class|struct)\s+(\w+)", RegexOptions.Compiled);
         // Networked may share its attribute list: [Networked, Capacity(8)] (BL-314).

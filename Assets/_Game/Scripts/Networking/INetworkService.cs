@@ -32,6 +32,19 @@ namespace CluckWars.Networking
         /// <summary>Joins an existing Shared Mode session by name.</summary>
         Task JoinSessionAsync(string sessionName);
 
+        /// <summary>
+        /// Couch mode A3: hosts a session that is either private (joined by its code only) or open, so FIND A GAME can put
+        /// online players in its free seats. The default body hosts as <see cref="StartHostAsync(string)"/> (test fakes).
+        /// </summary>
+        Task StartHostAsync(string sessionName, bool openToOnline) => StartHostAsync(sessionName);
+
+        /// <summary>
+        /// Couch mode A3, FIND A GAME: joins a random open session of this protocol, or opens a new open one when there is
+        /// none. The session's real name is the runner's <c>SessionInfo.Name</c> once it starts. The default body joins by
+        /// an empty name (test fakes).
+        /// </summary>
+        Task JoinRandomAsync() => JoinSessionAsync(null);
+
         Task ShutdownAsync();
 
         /// <summary>Fires once after a successful <c>StartGame</c>.</summary>

@@ -34,6 +34,7 @@ namespace CluckWars.EditorTools
         private const string BuildsRoot      = "Builds";
         private const string WindowsSubdir   = "Windows";
         private const string AndroidSubdir   = "Android";
+        private const string AndroidTvSubdir = "AndroidTV";
         private const string IosSubdir       = "iOS";
         private const string WindowsFileName = "CluckWars.exe";
         private const string LogTag          = "[Build]";
@@ -232,6 +233,14 @@ namespace CluckWars.EditorTools
         /// (<see cref="PlayVersionCode"/>), so each upload is accepted as an update. ProjectSettings is left as it was.
         /// In -batchmode a failure throws, so the Editor exits non-zero.
         /// </summary>
+        /// <summary>
+        /// Builds the Android TV .apk (couch mode A4): <c>Builds/AndroidTV/CluckWars-&lt;version&gt;-tv.apk</c>.
+        /// Android TV compatibility (leanback launcher entry, the 320x180 banner) is switched on for this build only,
+        /// like the versionCode, so ProjectSettings keeps the phone build as it was and shows no diff.
+        /// </summary>
+        [MenuItem("Cluck Wars/Build/Android TV", priority = 8)]
+        public static void BuildAndroidTv() => WithBuildNumber(DoAndroidTv);
+
         [MenuItem(PlayStoreMenuPath, priority = 7)]
         public static void BuildPlayStore() => WithBuildNumber(BuildPlayStoreCore);
 
@@ -465,6 +474,26 @@ namespace CluckWars.EditorTools
 
         private static bool DoWindows() =>
             Build(BuildTarget.StandaloneWindows64, WindowsSubdir, WindowsFileName);
+
+        private static bool DoAndroidTv()
+        {
+            ConfigureAndroidPlayerSettings();
+            bool tvWas = PlayerSettings.Android.androidTVCompatibility;
+            int codeWas = PlayerSettings.Android.bundleVersionCode;
+            int code = AndroidVersionCode(codeWas);
+            try
+            {
+                PlayerSettings.Android.androidTVCompatibility = true;
+                PlayerSettings.Android.bundleVersionCode = code;
+                Debug.Log($"{LogTag} Android TV .apk: versionCode {code}, versionName {PlayerSettings.bundleVersion}.");
+                return Build(BuildTarget.Android, AndroidTvSubdir, $"CluckWars-{SanitizedVersion()}-tv.apk");
+            }
+            finally
+            {
+                PlayerSettings.Android.bundleVersionCode = codeWas;
+                PlayerSettings.Android.androidTVCompatibility = tvWas;
+            }
+        }
 
         private static bool DoAndroid()
         {
