@@ -649,7 +649,7 @@ Guards: `AssemblyLayoutTests` (folder -> assembly, exact reference lists, settin
 
 - `Assets/_Game/Scripts/Editor/` — editor-only. Unity auto-compiles into the editor assembly. Don't reference editor APIs from runtime scripts. Every other folder under `Scripts/` belongs to one of the five runtime assemblies (see "Assemblies").
 - `Assets/_Game/Data/` — SO assets only (`.asset` files). Source SO `.cs` definitions live in `Scripts/Gameplay/`.
-- `Assets/_Game/Resources/` — Unity loads anything here on demand. Used for `ProjectContext.prefab` which Zenject auto-discovers. **Don't dump general assets here** — bloats the build.
+- `Assets/_Game/Resources/` — only what is loaded by name: `ProjectContext.prefab`, text, fonts, dev UI, map variants. **No general assets**.
 
 ---
 
@@ -662,9 +662,8 @@ Guards: `AssemblyLayoutTests` (folder -> assembly, exact reference lists, settin
 - **Never build menu UI procedurally in C#** (RectTransforms/LayoutGroups from code)
   and **never generate UGUI prefabs via editor scripts** — both approaches were tried
   and failed; see `docs/UI_HANDOFF.md` for the postmortem.
-- The **in-game HUD** (`MatchHud`, `TouchControlsHud`, `DebugHud`, drawn with `UiGfx`)
-  is the one legacy procedural-UGUI island. It works; leave it unless a full HUD
-  migration to UXML is explicitly scheduled.
+- The HUD is UI Toolkit; the `MatchHud` UGUI canvas is the one leftover, to be converted
+  (ruling D01c).
 - **Verify UI changes visually**: with the Editor open, use Unity MCP
   `screenshot-game-view` in play mode after any UXML/USS change. UI work without a
   screenshot check is not done.

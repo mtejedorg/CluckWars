@@ -10,7 +10,7 @@ Read this first. It is the single project config (the former `.claude/CLAUDE.md`
 
 - **Engine:** Unity 6000.3 LTS · **Pipeline:** URP
 - **Networking:** Photon Fusion 2 — Shared Mode for demo (LAN/cloud-relay), Server Mode post-funding
-- **DI:** Zenject (Extenject) · **Backend:** UGS behind `IUGSService` (`NullUGSService` in demo)
+- **DI:** Zenject (Extenject) · **Backend:** UGS behind `IUGSService` (`NullUGSService` only with `UGS_DISABLED`)
 - **Architecture:** MonoBehaviour — no ECS/DOTS
 - **Platforms:** Windows (primary dev), Android (mobile target), iOS (Xcode-export supported, off by default — no Mac to finish it; `Build/Enable iOS Export` to turn on)
 - **Target FPS:** 60 Windows, 30 stable on mid-range Android (2021+)
@@ -131,7 +131,7 @@ etc.) aren't relevant to this Unity/C# project and aren't routed to.
 
 ## Key constraints (enforce in every agent)
 
-- **All services behind interfaces**: `INetworkService`, `IUGSService`, `IAudioService`, `IInputProvider`, `ILogService`. Never call Fusion/UGS/Input directly from gameplay.
+- **All services behind interfaces**: `INetworkService`, `IUGSService`, `IAudioService`, `IInputProvider`, `ILogService`. Session and lobby only through `INetworkService`; never call UGS or device input from gameplay (ARCH-DI-01).
 - **Self-injection** in `Spawned()` / `Awake()`: the one line `SelfInject.Ensure(this, _log != null);` and no other form (ARCH-DI-03) — never `ProjectContext.Instance.Container.Inject(this)` by hand, never gate on `HasInstance` (ARCH-DI-05).
 - **`HasStateAuthority` gate** at top of every `FixedUpdateNetwork`. Cross-authority writes via `[Rpc(RpcSources.All, RpcTargets.StateAuthority)]`.
 - **`ILogService` only** — no `Debug.Log`.
@@ -151,7 +151,7 @@ etc.) aren't relevant to this Unity/C# project and aren't routed to.
 
 - **AI Game Developer MCP** (`mcp__ai-game-developer__*`) — the Unity bridge for this
   project: scene inspection, asset queries, component editing, prefab staging, screenshots,
-  `script-execute`, and `tests-run` for the EditMode suite. Configured in `.mcp.json`.
+  `script-execute`, and `tests-run` for one fixture (full suite: CODE-BUILD-02). Configured in `.mcp.json`.
 - **Do NOT use Unity's own MCP** (`mcp__unity-mcp__*`, the `.unity/relay` server). It is
   gated behind a Unity Pro/AI subscription that this project does not have — it returns
   "Connection revoked" and cannot compile, inspect, or run tests. It was removed from the

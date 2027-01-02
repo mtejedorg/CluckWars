@@ -985,7 +985,7 @@ Every item with a Feathers price is also meant to have a Grain price. The free k
 every kit is balanced against every other with the Oracle.
 In the code there is no Feathers wallet, no store, no price and nothing to spend Grain on yet; Grain is only counted and shown (`ProgressionLedger`).
 (not decided in the files: what Grain and Feathers prices are, how large the Feathers drip from rank is, and what "account rank" is.)
-(not decided in the files: accounts. The build keeps an anonymous local profile; "accounts required and cross-platform" is not built.)
+(Not decided: accounts. Sign-in is anonymous only; required, cross-platform accounts are not built.)
 
 ---
 
