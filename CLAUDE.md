@@ -10,7 +10,7 @@ Read this first. It is the single project config (the former `.claude/CLAUDE.md`
 
 - **Engine:** Unity 6000.3 LTS · **Pipeline:** URP
 - **Networking:** Photon Fusion 2 — Shared Mode for demo (LAN/cloud-relay), Server Mode post-funding
-- **DI:** Zenject (Extenject) · **Backend:** UGS behind `IUGSService` (`NullUGSService` in demo)
+- **DI:** Zenject (Extenject) · **Backend:** UGS behind `IUGSService` (`NullUGSService` only with `UGS_DISABLED`)
 - **Architecture:** MonoBehaviour — no ECS/DOTS
 - **Platforms:** Windows (primary dev), Android (mobile target), iOS (Xcode-export supported, off by default — no Mac to finish it; `Build/Enable iOS Export` to turn on)
 - **Target FPS:** 60 Windows, 30 stable on mid-range Android (2021+)
@@ -131,7 +131,7 @@ etc.) aren't relevant to this Unity/C# project and aren't routed to.
 
 ## Key constraints (enforce in every agent)
 
-- **All services behind interfaces**: `INetworkService`, `IUGSService`, `IAudioService`, `IInputProvider`, `ILogService`. Never call Fusion/UGS/Input directly from gameplay.
+- **All services behind interfaces**: `INetworkService`, `IUGSService`, `IAudioService`, `IInputProvider`, `ILogService`. Session and lobby only through `INetworkService`; never call UGS or device input from gameplay (ARCH-DI-01).
 - **Self-injection** in `Spawned()` / `Awake()`: the one line `SelfInject.Ensure(this, _log != null);` and no other form (ARCH-DI-03) — never `ProjectContext.Instance.Container.Inject(this)` by hand, never gate on `HasInstance` (ARCH-DI-05).
 - **`HasStateAuthority` gate** at top of every `FixedUpdateNetwork`. Cross-authority writes via `[Rpc(RpcSources.All, RpcTargets.StateAuthority)]`.
 - **`ILogService` only** — no `Debug.Log`.
@@ -151,7 +151,7 @@ etc.) aren't relevant to this Unity/C# project and aren't routed to.
 
 - **AI Game Developer MCP** (`mcp__ai-game-developer__*`) — the Unity bridge for this
   project: scene inspection, asset queries, component editing, prefab staging, screenshots,
-  `script-execute`, and `tests-run` for the EditMode suite. Configured in `.mcp.json`.
+  `script-execute`, and `tests-run` for one fixture (full suite: CODE-BUILD-02). Configured in `.mcp.json`.
 - **Do NOT use Unity's own MCP** (`mcp__unity-mcp__*`, the `.unity/relay` server). It is
   gated behind a Unity Pro/AI subscription that this project does not have — it returns
   "Connection revoked" and cannot compile, inspect, or run tests. It was removed from the
@@ -223,7 +223,7 @@ Full diagnostic playbook: `docs/TESTING.md`.
 
 ## Latest tag
 
-`v0.1+26503375` (2026-12-24) — the second v0.1 alpha build, merged into `main` from `develop` at `b2c7fe3d` (audit fixes, Restock on shared piles, bots that Jump; no progression). The first alpha builds were `v0.1+26458919` and `v0.1+26458925` (package `com.wugnar.games.wars.cluck`). Tags are `v<semver>+<build number>` for a release (made by `tools/build/release.ps1` at the merge to `main`) and `v<semver>-rc+<build number>` for a release candidate on `develop` (made by `build.ps1` after a clean production build); `git describe --tags --abbrev=0` gives the newest. `simplify-abilities` was merged into `balance` and deleted on 2026-11-14. See `docs/STATE.md` and `docs/RELEASE_NOTES_v0.1.md`.
+`v0.1+26503375` (2026-12-24) is the latest release — the second v0.1 alpha build, merged into `main` from `develop` at `b2c7fe3d` (audit fixes, Restock on shared piles, bots that Jump; no progression). The first alpha builds were `v0.1+26458919` and `v0.1+26458925` (package `com.wugnar.games.wars.cluck`). Tags are `v<semver>+<build number>` for a release (made by `tools/build/release.ps1` at the merge to `main`) and `v<semver>-rc+<build number>` for a release candidate on `develop` (made by `build.ps1` after a clean production build); `git describe --tags --abbrev=0` gives the newest, which may be a candidate newer than the release. `simplify-abilities` was merged into `balance` and deleted on 2026-11-14. See `docs/STATE.md` and `docs/RELEASE_NOTES_v0.1.md`.
 
 ---
 
@@ -240,7 +240,7 @@ Where to look, by kind of question. Ask the graph and MemPalace before grepping 
 | Open work | The remote backlog store, project `cluckwars` (`backlog_*` tools through the `/backlog` skill; see "Team" below) |
 
 **Housekeeping** (overrides for the `housekeeping` skill):
-- Last housekeeping: f5a13a4c (2026-12-24)
+- Last housekeeping: 1c2da29d (2027-01-01)
 - MemPalace: enabled, wing `cluckwars`
 - graphify: enabled (server)
 - Docs: enabled, `docs/`, `README.md`
